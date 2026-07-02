@@ -53,6 +53,15 @@ impl astral_gateway::ports::CalculatorPort for FakeCalculator {
                 "payload": {
                     "positions": [],
                     "signals": [],
+                    "dominant_themes": {
+                        "houses": [
+                            { "number": 2, "theme": "Resources", "importance": "Very high" },
+                            { "number": 1, "theme": "Self", "importance": "Moderate" },
+                            { "number": 3, "theme": "Communication", "importance": "Low" }
+                        ],
+                        "signs": [],
+                        "objects": []
+                    },
                     "chart_emphasis": {
                         "dominant_houses": [
                             { "house_number": 2, "theme_code": "resources", "score": 0.8 },
@@ -340,6 +349,47 @@ async fn natal_gateway_inspect_builds_llm_request_without_calling_llm() {
             .and_then(Value::as_i64),
         Some(2)
     );
+    assert_eq!(
+        response
+            .llm_request
+            .pointer("/astro_result/data/dominant_themes/houses/0/number")
+            .and_then(Value::as_i64),
+        Some(2)
+    );
+    assert_eq!(
+        response
+            .llm_request
+            .pointer("/astro_result/data/dominant_themes/houses/2/theme")
+            .and_then(Value::as_str),
+        Some("Communication")
+    );
+}
+
+#[tokio::test]
+async fn natal_gateway_inspect_exposes_explicit_dominant_houses_for_llm() {
+    let use_case = GenerateNatalReadingUseCase::new(Arc::new(FakeCalculator), Arc::new(PanicLlm));
+    let response = use_case
+        .inspect(
+            NatalGatewayPolicy {
+                variant: NatalVariant::Full,
+                tier: ProductTier::Basic,
+            },
+            request(Some("14:30:00")),
+        )
+        .await
+        .expect("inspection response");
+
+    let houses = response
+        .llm_request
+        .pointer("/astro_result/data/dominant_themes/houses")
+        .and_then(Value::as_array)
+        .expect("dominant_themes.houses");
+
+    assert_eq!(houses.len(), 3);
+    assert_eq!(houses[0].pointer("/number").and_then(Value::as_i64), Some(2));
+    assert_eq!(houses[0].pointer("/theme").and_then(Value::as_str), Some("Resources"));
+    assert_eq!(houses[1].pointer("/number").and_then(Value::as_i64), Some(1));
+    assert_eq!(houses[2].pointer("/number").and_then(Value::as_i64), Some(3));
 }
 
 #[tokio::test]
