@@ -985,6 +985,97 @@ fn chart_emphasis_scores_do_not_overstate_weak_distributions() {
 }
 
 #[test]
+fn chart_emphasis_keeps_three_scored_houses_below_strength_threshold_for_basic() {
+    let signals = vec![
+        placement_signal_row(1, "object_position:sun", "sun"),
+        placement_signal_row(2, "object_position:moon", "moon"),
+        placement_signal_row(3, "object_position:mercury", "mercury"),
+        placement_signal_row(4, "object_position:venus", "venus"),
+    ];
+    let positions = vec![
+        position(),
+        with_signal_scoring(ObjectPositionFact {
+            chart_object_id: 2,
+            object_code: "moon".to_string(),
+            object_name: "Moon".to_string(),
+            sign_id: 5,
+            sign_code: "leo".to_string(),
+            sign_name: "Leo".to_string(),
+            house_id: Some(11),
+            house_number: Some(11),
+            house_name: Some("Community".to_string()),
+            longitude_deg: 144.0,
+            facts_json: Some(json!({
+                "sign_context": {"element": "fire", "modality": "fixed", "polarity": "yang"},
+                "house_context": {"theme_code": "community"},
+                "house_modality": {"code": "succedent"},
+                "object_context": {"role": "luminary"},
+                "motion_context": {"motion_state": "direct"}
+            })),
+            ..position()
+        }),
+        with_signal_scoring(ObjectPositionFact {
+            chart_object_id: 3,
+            object_code: "mercury".to_string(),
+            object_name: "Mercury".to_string(),
+            sign_id: 3,
+            sign_code: "gemini".to_string(),
+            sign_name: "Gemini".to_string(),
+            house_id: Some(3),
+            house_number: Some(3),
+            house_name: Some("Communication".to_string()),
+            longitude_deg: 70.0,
+            facts_json: Some(json!({
+                "sign_context": {"element": "air", "modality": "mutable", "polarity": "yang"},
+                "house_context": {"theme_code": "communication"},
+                "house_modality": {"code": "cadent"},
+                "object_context": {"role": "planet"},
+                "motion_context": {"motion_state": "direct"}
+            })),
+            ..position()
+        }),
+        with_signal_scoring(ObjectPositionFact {
+            chart_object_id: 4,
+            object_code: "venus".to_string(),
+            object_name: "Venus".to_string(),
+            sign_id: 7,
+            sign_code: "libra".to_string(),
+            sign_name: "Libra".to_string(),
+            house_id: Some(5),
+            house_number: Some(5),
+            house_name: Some("Creativity".to_string()),
+            longitude_deg: 190.0,
+            facts_json: Some(json!({
+                "sign_context": {"element": "air", "modality": "cardinal", "polarity": "yang"},
+                "house_context": {"theme_code": "creativity"},
+                "house_modality": {"code": "cadent"},
+                "object_context": {"role": "planet"},
+                "motion_context": {"motion_state": "direct"}
+            })),
+            ..position()
+        }),
+    ];
+
+    let payload = build_basic_payload(42, &input(), &positions, &signals);
+    let houses = payload
+        .chart_emphasis
+        .dominant_houses
+        .iter()
+        .collect::<Vec<_>>();
+    let threshold = test_catalog().product_scoring.sign_house_emphasis_min_score;
+
+    assert_eq!(houses.len(), 3);
+    assert!(houses
+        .windows(2)
+        .all(|window| window[0].score >= window[1].score));
+    assert!(houses.iter().all(|entry| entry.score > 0.0));
+    assert!(
+        houses.iter().any(|entry| entry.score < threshold),
+        "basic must keep scored houses below the old strong-emphasis threshold"
+    );
+}
+
+#[test]
 fn basic_payload_exposes_structured_dignities() {
     let signal = InterpretationSignalRow {
         id: 1,

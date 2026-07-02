@@ -1673,3 +1673,28 @@ Note:
 - `cargo test -p astral_llm_api --test astral_llm_editorial_fixtures` reste une
   verification plus large, mais la suite contient encore des echecs de baseline
   premium sans lien avec cette vague.
+
+## 2026-07-02 - basic standard: trois maisons dominantes LLM
+
+Resume court:
+- passage DB-backed de la projection `llm_projection_natal_v1` / `standard` a 3 maisons dominantes;
+- maintien du mapping gateway existant: le full natal basic continue d'utiliser le niveau `standard`;
+- ajout d'une regression qui verrouille la limite effective et la presence de 3 maisons quand le payload calcule en fournit 3.
+
+Invariants de couche:
+- la limite reste dans `astral_llm_projection_profiles`, importee depuis `json_db`, sans constante Rust metier;
+- le calculateur ne fabrique pas de maisons sans score: la projection expose jusqu'a 3 entrees deja presentes dans `chart_emphasis.dominant_houses`;
+- aucun contrat JSON public ni schema n'est modifie.
+
+Commandes de verification:
+- `python scripts/import_json_db_to_postgres.py`
+- `cargo test -p astral_calculator --test payload_tests chart_emphasis_keeps_three_scored_houses_below_strength_threshold_for_basic`
+- `cargo test -p astral_calculator --test engine_contract_tests standard_projection_exposes_three_dominant_houses_when_payload_has_three`
+- `cargo test -p astral_calculator --test engine_contract_tests llm_projection_golden_compact_standard_rich`
+- `cargo test -p astral_calculator --test engine_contract_tests`
+- `cargo test -p astral_calculator`
+- `cargo test -p astral_gateway --test gateway_natal_v2_tests`
+
+Reviews:
+- `docs/reviews/astral_calculator_refactor/REV-BASIC-STANDARD-THREE-DOMINANT-HOUSES-2026-07-02.md`
+- `docs/reviews/astral_calculator_refactor_feature_boundaries/REV-BASIC-STANDARD-THREE-DOMINANT-HOUSES-2026-07-02.md`

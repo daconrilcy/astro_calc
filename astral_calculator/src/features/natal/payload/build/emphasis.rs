@@ -352,7 +352,6 @@ fn normalized_houses(
             &right.house_number,
         )
     });
-    retain_strong_or_top_houses(&mut values, scoring);
     values.truncate(scoring.max_dominant_houses);
     values
 }
@@ -385,19 +384,6 @@ fn normalized_objects(
 
 fn retain_strong_or_top_signs(
     values: &mut Vec<BasicDominantSign>,
-    scoring: &crate::domain::BasicProductScoringProfile,
-) {
-    let top = values.first().cloned();
-    values.retain(|entry| entry.score >= scoring.sign_house_emphasis_min_score);
-    if values.is_empty() {
-        if let Some(top) = top {
-            values.push(top);
-        }
-    }
-}
-
-fn retain_strong_or_top_houses(
-    values: &mut Vec<BasicDominantHouse>,
     scoring: &crate::domain::BasicProductScoringProfile,
 ) {
     let top = values.first().cloned();

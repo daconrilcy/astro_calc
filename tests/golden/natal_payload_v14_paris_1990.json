@@ -1791,6 +1791,28 @@
             "reason_code": "multiple_objects"
           }
         ]
+      },
+      {
+        "house_number": 3,
+        "theme_code": "communication",
+        "score": 0.3261,
+        "reason_details": [
+          {
+            "reason_code": "object_in_house",
+            "object_code": "mercury",
+            "house_number": 3,
+            "theme_code": "communication"
+          },
+          {
+            "reason_code": "object_in_house",
+            "object_code": "venus",
+            "house_number": 3,
+            "theme_code": "communication"
+          },
+          {
+            "reason_code": "multiple_objects"
+          }
+        ]
       }
     ],
     "dominant_objects": [

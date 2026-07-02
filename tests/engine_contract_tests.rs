@@ -667,6 +667,31 @@ fn llm_projection_golden_compact_standard_rich() {
 }
 
 #[test]
+fn standard_projection_exposes_three_dominant_houses_when_payload_has_three() {
+    let payload = load_v14_golden();
+    let expected_count = payload.chart_emphasis.dominant_houses.len().min(3);
+    assert_eq!(
+        expected_count, 3,
+        "fixture must keep three dominant houses to guard the basic projection cap"
+    );
+
+    let standard = build_level("standard");
+    assert_eq!(
+        standard["projection_limits"]["effective_limits"]["max_dominant_houses"].as_u64(),
+        Some(3),
+        "basic/standard projection must expose a three-house cap"
+    );
+    assert_eq!(
+        standard["dominant_themes"]["houses"]
+            .as_array()
+            .expect("dominant houses")
+            .len(),
+        expected_count,
+        "standard projection must keep up to three scored dominant houses"
+    );
+}
+
+#[test]
 fn write_llm_projection_goldens_when_env_set() {
     if std::env::var("UPDATE_LLM_GOLDENS").ok().as_deref() != Some("1") {
         return;

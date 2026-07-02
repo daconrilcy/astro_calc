@@ -47,8 +47,6 @@ pub(super) fn has_current_chart_emphasis(
                 && !entry.theme_code.trim().is_empty()
                 && valid_emphasis_score(entry.score)
                 && valid_projection_reasons(&entry.reason_details, projection_reason_definitions)
-                && (payload.chart_emphasis.dominant_houses.len() == 1
-                    || entry.score >= scoring.sign_house_emphasis_min_score)
         })
         && payload.chart_emphasis.dominant_objects.iter().all(|entry| {
             !entry.object_code.trim().is_empty()

@@ -162,6 +162,16 @@
           "Several chart factors are concentrated in the same sign and house"
         ],
         "theme": "Self"
+      },
+      {
+        "importance": "Low",
+        "number": 3,
+        "supporting_factors": [
+          "Mercury in house",
+          "Venus in house",
+          "Several chart factors are concentrated in the same sign and house"
+        ],
+        "theme": "Communication"
       }
     ],
     "objects": [
@@ -567,7 +577,7 @@
       "max_aspects": 2,
       "max_background_placements": 3,
       "max_core_placements": 3,
-      "max_dominant_houses": 2,
+      "max_dominant_houses": 3,
       "max_dominant_objects": 3,
       "max_dominant_signs": 2,
       "max_house_axes": 2,
