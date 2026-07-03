@@ -310,3 +310,274 @@ pub fn bootstrap_house_theme_labels() -> HashMap<(String, u8), I18nLabelPair> {
     }
     m
 }
+
+pub fn bootstrap_public_evidence_strength_labels() -> HashMap<(String, String, String), String> {
+    let mut m = HashMap::new();
+    for (band, fr, en, es, de) in [
+        (
+            "very_strong",
+            "Très fort",
+            "Very strong",
+            "Muy fuerte",
+            "Sehr stark",
+        ),
+        ("strong", "Fort", "Strong", "Fuerte", "Stark"),
+        ("medium", "Moyen", "Medium", "Medio", "Mittel"),
+        ("light", "Faible", "Light", "Leve", "Schwach"),
+        (
+            "minimal",
+            "Très faible",
+            "Very light",
+            "Muy leve",
+            "Sehr schwach",
+        ),
+        ("none", "Absent", "Absent", "Ausente", "Nicht vorhanden"),
+    ] {
+        m.insert(
+            ("evidence_strength_v1".into(), band.into(), "fr".into()),
+            fr.into(),
+        );
+        m.insert(
+            ("evidence_strength_v1".into(), band.into(), "en".into()),
+            en.into(),
+        );
+        m.insert(
+            ("evidence_strength_v1".into(), band.into(), "es".into()),
+            es.into(),
+        );
+        m.insert(
+            ("evidence_strength_v1".into(), band.into(), "de".into()),
+            de.into(),
+        );
+    }
+    m
+}
+
+pub fn bootstrap_public_evidence_theme_labels() -> HashMap<(String, String), String> {
+    let mut m = HashMap::new();
+    for (code, fr, en, es, de) in [
+        ("identity", "Identité", "Identity", "Identidad", "Identität"),
+        (
+            "resources",
+            "Ressources",
+            "Resources",
+            "Recursos",
+            "Ressourcen",
+        ),
+        (
+            "communication",
+            "Communication",
+            "Communication",
+            "Comunicación",
+            "Kommunikation",
+        ),
+        ("roots", "Foyer", "Home", "Hogar", "Zuhause"),
+        (
+            "creativity",
+            "Créativité",
+            "Creativity",
+            "Creatividad",
+            "Kreativität",
+        ),
+        (
+            "work_health",
+            "Routines / hygiène de vie",
+            "Routines / health",
+            "Rutinas / salud",
+            "Routinen / Gesundheit",
+        ),
+        (
+            "relationships",
+            "Relations",
+            "Relationships",
+            "Relaciones",
+            "Beziehungen",
+        ),
+        (
+            "shared_resources",
+            "Transformation",
+            "Transformation",
+            "Transformación",
+            "Transformation",
+        ),
+        (
+            "beliefs",
+            "Horizons",
+            "Beliefs",
+            "Creencias",
+            "Überzeugungen",
+        ),
+        ("career", "Carrière", "Career", "Carrera", "Beruf"),
+        (
+            "community",
+            "Collectif",
+            "Community",
+            "Comunidad",
+            "Gemeinschaft",
+        ),
+        (
+            "inner_world",
+            "Inconscient",
+            "Inner world",
+            "Mundo interior",
+            "Innenwelt",
+        ),
+        ("aspect", "Aspect", "Aspect", "Aspecto", "Aspekt"),
+    ] {
+        m.insert((code.into(), "fr".into()), fr.into());
+        m.insert((code.into(), "en".into()), en.into());
+        m.insert((code.into(), "es".into()), es.into());
+        m.insert((code.into(), "de".into()), de.into());
+    }
+    m
+}
+
+pub fn bootstrap_public_evidence_house_labels() -> HashMap<(u8, String), String> {
+    let mut m = HashMap::new();
+    for (house, fr, en, es, de) in [
+        (
+            1,
+            "Maison I - Identité",
+            "House I - Identity",
+            "Casa I - Identidad",
+            "Haus I - Identität",
+        ),
+        (
+            2,
+            "Maison II - Ressources",
+            "House II - Resources",
+            "Casa II - Recursos",
+            "Haus II - Ressourcen",
+        ),
+        (
+            3,
+            "Maison III - Communication",
+            "House III - Communication",
+            "Casa III - Comunicación",
+            "Haus III - Kommunikation",
+        ),
+        (
+            4,
+            "Maison IV - Foyer",
+            "House IV - Home",
+            "Casa IV - Hogar",
+            "Haus IV - Zuhause",
+        ),
+        (
+            5,
+            "Maison V - Créativité",
+            "House V - Creativity",
+            "Casa V - Creatividad",
+            "Haus V - Kreativität",
+        ),
+        (
+            6,
+            "Maison VI - Routines / hygiène de vie",
+            "House VI - Routines / health",
+            "Casa VI - Rutinas / salud",
+            "Haus VI - Routinen / Gesundheit",
+        ),
+        (
+            7,
+            "Maison VII - Relations",
+            "House VII - Relationships",
+            "Casa VII - Relaciones",
+            "Haus VII - Beziehungen",
+        ),
+        (
+            8,
+            "Maison VIII - Transformation",
+            "House VIII - Transformation",
+            "Casa VIII - Transformación",
+            "Haus VIII - Transformation",
+        ),
+        (
+            9,
+            "Maison IX - Horizons",
+            "House IX - Beliefs",
+            "Casa IX - Creencias",
+            "Haus IX - Überzeugungen",
+        ),
+        (
+            10,
+            "Maison X - Carrière",
+            "House X - Career",
+            "Casa X - Carrera",
+            "Haus X - Beruf",
+        ),
+        (
+            11,
+            "Maison XI - Collectif",
+            "House XI - Community",
+            "Casa XI - Comunidad",
+            "Haus XI - Gemeinschaft",
+        ),
+        (
+            12,
+            "Maison XII - Inconscient",
+            "House XII - Inner world",
+            "Casa XII - Mundo interior",
+            "Haus XII - Innenwelt",
+        ),
+    ] {
+        m.insert((house, "fr".into()), fr.into());
+        m.insert((house, "en".into()), en.into());
+        m.insert((house, "es".into()), es.into());
+        m.insert((house, "de".into()), de.into());
+    }
+    m
+}
+
+pub fn bootstrap_public_evidence_term_labels() -> HashMap<(String, String), String> {
+    let mut m = HashMap::new();
+    for (code, fr, en, es, de) in [
+        ("flow", "Flux", "Flow", "Flujo", "Fluss"),
+        ("tension", "Tension", "Tension", "Tensión", "Spannung"),
+        ("fusion", "Fusion", "Fusion", "Fusión", "Fusion"),
+        (
+            "separating",
+            "Séparant",
+            "Separating",
+            "Separativo",
+            "Separierend",
+        ),
+        (
+            "applying",
+            "Appliquant",
+            "Applying",
+            "Aplicativo",
+            "Annähernd",
+        ),
+        ("exact", "Exact", "Exact", "Exacto", "Exakt"),
+        (
+            "multiple_objects",
+            "Concentration de plusieurs facteurs",
+            "Multiple-factor concentration",
+            "Concentración de varios factores",
+            "Konzentration mehrerer Faktoren",
+        ),
+        (
+            "essential_dignity",
+            "Dignité essentielle",
+            "Essential dignity",
+            "Dignidad esencial",
+            "Essenzielle Würde",
+        ),
+        ("domicile", "Domicile", "Domicile", "Domicilio", "Domizil"),
+        ("detriment", "Exil", "Detriment", "Exilio", "Exil"),
+        (
+            "exaltation",
+            "Exaltation",
+            "Exaltation",
+            "Exaltación",
+            "Erhöhung",
+        ),
+        ("fall", "Chute", "Fall", "Caída", "Fall"),
+    ] {
+        m.insert((code.into(), "fr".into()), fr.into());
+        m.insert((code.into(), "en".into()), en.into());
+        m.insert((code.into(), "es".into()), es.into());
+        m.insert((code.into(), "de".into()), de.into());
+    }
+    m
+}

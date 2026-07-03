@@ -386,10 +386,22 @@ async fn natal_gateway_inspect_exposes_explicit_dominant_houses_for_llm() {
         .expect("dominant_themes.houses");
 
     assert_eq!(houses.len(), 3);
-    assert_eq!(houses[0].pointer("/number").and_then(Value::as_i64), Some(2));
-    assert_eq!(houses[0].pointer("/theme").and_then(Value::as_str), Some("Resources"));
-    assert_eq!(houses[1].pointer("/number").and_then(Value::as_i64), Some(1));
-    assert_eq!(houses[2].pointer("/number").and_then(Value::as_i64), Some(3));
+    assert_eq!(
+        houses[0].pointer("/number").and_then(Value::as_i64),
+        Some(2)
+    );
+    assert_eq!(
+        houses[0].pointer("/theme").and_then(Value::as_str),
+        Some("Resources")
+    );
+    assert_eq!(
+        houses[1].pointer("/number").and_then(Value::as_i64),
+        Some(1)
+    );
+    assert_eq!(
+        houses[2].pointer("/number").and_then(Value::as_i64),
+        Some(3)
+    );
 }
 
 #[tokio::test]

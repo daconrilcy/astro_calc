@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use astral_llm_application::prompt_compiler::PromptCompilationInput;
+use astral_llm_application::public_evidence_summary::build_public_evidence_summary;
 use astral_llm_application::reading_response_enrichment::attach_significant_houses;
 use astral_llm_application::{
     build_provider_map, ensure_symbolic_framing_text, AstroPayloadNormalizer,
@@ -24,12 +25,12 @@ use astral_llm_domain::{
 };
 use astral_llm_infra::{
     bootstrap_astro_basis_roles, bootstrap_domains, bootstrap_interpretation_profiles,
-    bootstrap_product_policies, CanonicalCatalog, SafetyPattern,
+    bootstrap_product_policies, enrich_catalog_from_bootstrap, CanonicalCatalog, SafetyPattern,
 };
 use astral_llm_providers::FakeProvider;
 
 fn test_catalog() -> Arc<CanonicalCatalog> {
-    Arc::new(CanonicalCatalog {
+    let mut catalog = CanonicalCatalog {
         astrological_domains: bootstrap_domains(),
         astro_basis_roles: bootstrap_astro_basis_roles(),
         product_generation_policies: bootstrap_product_policies(),
@@ -47,7 +48,9 @@ fn test_catalog() -> Arc<CanonicalCatalog> {
             },
         ],
         ..Default::default()
-    })
+    };
+    enrich_catalog_from_bootstrap(&mut catalog);
+    Arc::new(catalog)
 }
 
 fn test_router(fallback: FallbackPolicy) -> ProviderRouter {
@@ -250,6 +253,174 @@ fn prompt_compiler_exposes_three_significant_houses_when_upstream_has_three() {
 }
 
 #[test]
+fn provider_schema_does_not_ask_llm_for_public_evidence_summary() {
+    let registry = SchemaRegistry::new();
+    let public_schema = registry.get("natal_reading_v1").expect("public schema");
+    let provider_schema = registry
+        .provider_schema("natal_reading_v1")
+        .expect("provider schema");
+
+    assert!(
+        public_schema
+            .pointer("/properties/evidence_summary")
+            .is_some(),
+        "public schema must expose server-enriched evidence_summary"
+    );
+    assert!(
+        provider_schema
+            .pointer("/properties/evidence_summary")
+            .is_none(),
+        "provider schema must not ask the LLM to generate evidence_summary"
+    );
+}
+
+#[test]
+fn public_evidence_summary_localizes_frontend_proof_section_in_french() {
+    let catalog = test_catalog();
+    let data = frontend_evidence_payload();
+
+    let summary =
+        build_public_evidence_summary(&data, "fr", &catalog).expect("public evidence summary");
+
+    assert_eq!(summary.language, "fr");
+    assert_eq!(summary.score_scale_version, "evidence_strength_v1");
+    assert_eq!(
+        summary.dominant_houses[0].house_label,
+        "Maison X - Carrière"
+    );
+    assert_eq!(
+        summary.dominant_houses[0].theme_label.as_deref(),
+        Some("Carrière")
+    );
+    assert_eq!(summary.dominant_houses[0].strength_code, "very_strong");
+    assert_eq!(summary.dominant_houses[0].strength_label, "Très fort");
+    assert_eq!(summary.dominant_houses[1].strength_label, "Moyen");
+    assert_eq!(summary.dominant_houses[2].strength_label, "Faible");
+
+    let labels: Vec<_> = summary.dominant_houses[0]
+        .evidence
+        .iter()
+        .map(|item| item.label.as_str())
+        .collect();
+    assert!(labels.contains(&"Soleil en maison X"));
+    assert!(labels.contains(&"Mercure en maison X"));
+    assert!(labels.contains(&"Vénus en maison X"));
+    assert!(labels.contains(&"Milieu du Ciel en maison X"));
+    assert!(labels.contains(&"Concentration de plusieurs facteurs en maison X"));
+    assert!(labels.contains(&"Vénus en domicile"));
+
+    let serialized = serde_json::to_string(&summary).expect("serialize");
+    for forbidden in ["Career", "Very high", "Sun in house"] {
+        assert!(
+            !serialized.contains(forbidden),
+            "French evidence summary must not expose raw English label: {forbidden}"
+        );
+    }
+}
+
+#[test]
+fn public_evidence_summary_uses_requested_language_for_display_labels() {
+    let catalog = test_catalog();
+    let data = frontend_evidence_payload();
+
+    let en = build_public_evidence_summary(&data, "en", &catalog).expect("en summary");
+    let es = build_public_evidence_summary(&data, "es", &catalog).expect("es summary");
+    let de = build_public_evidence_summary(&data, "de", &catalog).expect("de summary");
+
+    assert_eq!(en.dominant_houses[0].house_label, "House X - Career");
+    assert_eq!(en.dominant_houses[0].strength_label, "Very strong");
+    assert_eq!(es.dominant_houses[0].house_label, "Casa X - Carrera");
+    assert_eq!(es.dominant_houses[0].strength_label, "Muy fuerte");
+    assert_eq!(de.dominant_houses[0].house_label, "Haus X - Beruf");
+    assert_eq!(de.dominant_houses[0].strength_label, "Sehr stark");
+}
+
+#[test]
+fn public_evidence_summary_uses_first_available_alternative_source_without_duplicates() {
+    let catalog = test_catalog();
+    let mut data = frontend_evidence_payload();
+    data["llm_payload"]["chart_emphasis"] = data["chart_emphasis"].clone();
+    data["llm_payload"]["house_axis_emphasis"] = data["house_axis_emphasis"].clone();
+
+    let summary =
+        build_public_evidence_summary(&data, "fr", &catalog).expect("public evidence summary");
+
+    assert_eq!(summary.dominant_houses.len(), 3);
+    assert_eq!(summary.house_axes.len(), 1);
+}
+
+fn frontend_evidence_payload() -> serde_json::Value {
+    serde_json::json!({
+        "chart_emphasis": {
+            "dominant_houses": [
+                {
+                    "house_number": 10,
+                    "theme_code": "career",
+                    "score": 0.8587,
+                    "reason_details": [
+                        { "reason_code": "object_in_house", "object_code": "sun", "house_number": 10, "theme_code": "career" },
+                        { "reason_code": "object_in_house", "object_code": "mercury", "house_number": 10, "theme_code": "career" },
+                        { "reason_code": "object_in_house", "object_code": "venus", "house_number": 10, "theme_code": "career" },
+                        { "reason_code": "object_in_house", "object_code": "mc", "house_number": 10, "theme_code": "career" },
+                        { "reason_code": "multiple_objects", "house_number": 10, "theme_code": "career" },
+                        { "reason_code": "essential_dignity", "object_code": "venus", "dignity_type": "domicile" }
+                    ]
+                },
+                {
+                    "house_number": 6,
+                    "theme_code": "work_health",
+                    "score": 0.3152,
+                    "reason_details": [
+                        { "reason_code": "object_in_house", "object_code": "moon", "house_number": 6, "theme_code": "work_health" },
+                        { "reason_code": "essential_dignity", "object_code": "moon", "dignity_type": "detriment" }
+                    ]
+                },
+                {
+                    "house_number": 1,
+                    "theme_code": "identity",
+                    "score": 0.2174,
+                    "reason_details": [
+                        { "reason_code": "object_in_house", "object_code": "ascendant", "house_number": 1, "theme_code": "identity" }
+                    ]
+                }
+            ]
+        },
+        "house_axis_emphasis": [
+            {
+                "axis_code": "private_public",
+                "primary_house": 10,
+                "axis_score": 1.0,
+                "houses": [
+                    { "house_number": 4, "score": 0.505 },
+                    { "house_number": 10, "score": 1.0 }
+                ]
+            }
+        ],
+        "llm_payload": {
+            "placements": {
+                "primary": [
+                    { "object": "Mercury", "sign": "Aries", "house": { "number": 10 } }
+                ],
+                "supporting": [
+                    { "object": "Venus", "sign": "Taurus", "house": { "number": 10 } }
+                ]
+            },
+            "dynamics": {
+                "major_aspects": [
+                    {
+                        "aspect": "Mars trine Uranus",
+                        "objects": ["Mars", "Uranus"],
+                        "orb_degrees": 0.20,
+                        "quality": "Flow",
+                        "phase": "Separating"
+                    }
+                ]
+            }
+        }
+    })
+}
+
+#[test]
 fn safety_guard_checks_chapter_summary_sentence() {
     let catalog = test_catalog();
     let reading = NatalReadingResponse {
@@ -261,6 +432,7 @@ fn safety_guard_checks_chapter_summary_sentence() {
             short_text: "Lecture symbolique.".into(),
         },
         calculation_reference: None,
+        evidence_summary: None,
         chapters: vec![ReadingChapter {
             code: "identity".into(),
             title: "Identite".into(),

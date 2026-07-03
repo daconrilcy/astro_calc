@@ -4712,3 +4712,13 @@ cargo test -p astral_calculator --test horoscope_builders_tests
 Reviews:
 - `docs/reviews/astral_calculator_refactor/REV-GOVERNANCE-SPLIT-2026-06-21.md`
 - `docs/reviews/astral_calculator_refactor_feature_boundaries/REV-GOVERNANCE-SPLIT-2026-06-21.md`
+# 2026-07-03 - Public reading evidence summary
+
+- Ajout de `reading.evidence_summary` dans la sortie `NatalReadingResponse`.
+- La section est construite post-LLM par `astral_llm_application`, depuis le payload astrologique calcule, sans generation LLM.
+- Tous les champs affichables sont localises dans la langue effective de la lecture (`fr`, `en`, `es`, `de`).
+- Les scores publics utilisent `evidence_strength_v1` avec `score`, `strength_code` et `strength_label`.
+- Les labels de force, themes publics et termes de preuve sont charges depuis le catalogue canonique LLM, avec bootstrap SQL dans `llm_i18n_canonical.sql`.
+- Le frontend doit lire `reading.evidence_summary` pour la section de preuves et ne plus exposer les champs bruts `calculation`, `chart_emphasis`, `reason_details`, `supporting_factors` ou `importance`.
+- Verification ciblee : `cargo test -p astral_llm_api --test astral_llm_tests`.
+- Verification contrats : `cargo test -p astral_llm_api --test contracts_publish_tests`.

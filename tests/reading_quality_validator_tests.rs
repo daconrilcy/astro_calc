@@ -101,6 +101,7 @@ fn good_reading() -> NatalReadingResponse {
             short_text: "Resume".into(),
         },
         calculation_reference: None,
+        evidence_summary: None,
         chapters: vec![ReadingChapter {
             code: "identity".into(),
             title: "Identite".into(),

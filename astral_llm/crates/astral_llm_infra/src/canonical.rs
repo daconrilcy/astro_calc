@@ -37,6 +37,10 @@ pub struct CanonicalCatalog {
     pub sect_labels: HashMap<(String, String), I18nLabelPair>,
     pub house_theme_labels: HashMap<(String, u8), I18nLabelPair>,
     pub house_axis_labels: HashMap<(String, String), I18nLabelPair>,
+    pub public_evidence_strength_labels: HashMap<(String, String, String), String>,
+    pub public_evidence_house_labels: HashMap<(u8, String), String>,
+    pub public_evidence_theme_labels: HashMap<(String, String), String>,
+    pub public_evidence_term_labels: HashMap<(String, String), String>,
     /// profile_code -> profil actif
     pub interpretation_profiles: HashMap<String, InterpretationProfile>,
     /// service_code -> service integration catalogue
@@ -350,6 +354,22 @@ pub fn enrich_catalog_from_bootstrap(catalog: &mut CanonicalCatalog) {
     if catalog.house_axis_labels.is_empty() {
         catalog.house_axis_labels = bootstrap_house_axis_labels();
     }
+    if catalog.public_evidence_strength_labels.is_empty() {
+        catalog.public_evidence_strength_labels =
+            crate::i18n_canonical::bootstrap_public_evidence_strength_labels();
+    }
+    if catalog.public_evidence_house_labels.is_empty() {
+        catalog.public_evidence_house_labels =
+            crate::i18n_canonical::bootstrap_public_evidence_house_labels();
+    }
+    if catalog.public_evidence_theme_labels.is_empty() {
+        catalog.public_evidence_theme_labels =
+            crate::i18n_canonical::bootstrap_public_evidence_theme_labels();
+    }
+    if catalog.public_evidence_term_labels.is_empty() {
+        catalog.public_evidence_term_labels =
+            crate::i18n_canonical::bootstrap_public_evidence_term_labels();
+    }
     if catalog.interpretation_profiles.is_empty() {
         catalog.interpretation_profiles = bootstrap_interpretation_profiles();
         apply_profile_evidence_to_catalog(catalog);
@@ -530,6 +550,64 @@ async fn load_i18n_from_db(pool: &sqlx::PgPool, catalog: &mut CanonicalCatalog) 
             );
         }
     }
+
+    if let Ok(rows) = sqlx::query_as::<_, (String, String, String, String)>(
+        "SELECT scale_code, band_code, locale, label \
+         FROM llm_public_evidence_strength_labels WHERE is_active = true",
+    )
+    .fetch_all(pool)
+    .await
+    {
+        for (scale_code, band_code, locale, label) in rows {
+            catalog
+                .public_evidence_strength_labels
+                .insert((scale_code, band_code, locale), label);
+        }
+    }
+
+    if let Ok(rows) = sqlx::query_as::<_, (String, String, String)>(
+        "SELECT theme_code, locale, label \
+         FROM llm_public_evidence_theme_labels WHERE is_active = true",
+    )
+    .fetch_all(pool)
+    .await
+    {
+        for (theme_code, locale, label) in rows {
+            catalog
+                .public_evidence_theme_labels
+                .insert((theme_code, locale), label);
+        }
+    }
+
+    if let Ok(rows) = sqlx::query_as::<_, (i16, String, String)>(
+        "SELECT house_number, locale, label \
+         FROM llm_public_evidence_house_labels WHERE is_active = true",
+    )
+    .fetch_all(pool)
+    .await
+    {
+        for (house_number, locale, label) in rows {
+            if let Ok(house) = u8::try_from(house_number) {
+                catalog
+                    .public_evidence_house_labels
+                    .insert((house, locale), label);
+            }
+        }
+    }
+
+    if let Ok(rows) = sqlx::query_as::<_, (String, String, String)>(
+        "SELECT term_code, locale, label \
+         FROM llm_public_evidence_term_labels WHERE is_active = true",
+    )
+    .fetch_all(pool)
+    .await
+    {
+        for (term_code, locale, label) in rows {
+            catalog
+                .public_evidence_term_labels
+                .insert((term_code, locale), label);
+        }
+    }
 }
 
 fn locale_fallback_chain(locale: &str) -> Vec<&'static str> {
@@ -686,6 +764,57 @@ impl CanonicalCatalog {
     pub fn aspect_label(&self, locale: &str, aspect_code: &str) -> Option<&str> {
         self.aspect_type_labels
             .get(&(locale.to_string(), aspect_code.to_string()))
+            .map(String::as_str)
+    }
+
+    pub fn aspect_code_for_label(&self, locale: &str, label: &str) -> Option<String> {
+        let needle = normalized_lookup_key(label);
+        for loc in locale_fallback_chain(locale) {
+            if let Some(code) = self.aspect_type_labels.iter().find_map(
+                |((entry_locale, entry_code), entry_label)| {
+                    if entry_locale == loc && normalized_lookup_key(entry_label) == needle {
+                        Some(entry_code.clone())
+                    } else {
+                        None
+                    }
+                },
+            ) {
+                return Some(code);
+            }
+        }
+        None
+    }
+
+    pub fn public_evidence_strength_label(
+        &self,
+        scale_code: &str,
+        band_code: &str,
+        locale: &str,
+    ) -> Option<&str> {
+        self.public_evidence_strength_labels
+            .get(&(
+                scale_code.to_string(),
+                band_code.to_string(),
+                locale.to_string(),
+            ))
+            .map(String::as_str)
+    }
+
+    pub fn public_evidence_theme_label(&self, theme_code: &str, locale: &str) -> Option<&str> {
+        self.public_evidence_theme_labels
+            .get(&(theme_code.to_string(), locale.to_string()))
+            .map(String::as_str)
+    }
+
+    pub fn public_evidence_house_label(&self, house_number: u8, locale: &str) -> Option<&str> {
+        self.public_evidence_house_labels
+            .get(&(house_number, locale.to_string()))
+            .map(String::as_str)
+    }
+
+    pub fn public_evidence_term_label(&self, term_code: &str, locale: &str) -> Option<&str> {
+        self.public_evidence_term_labels
+            .get(&(term_code.to_string(), locale.to_string()))
             .map(String::as_str)
     }
 

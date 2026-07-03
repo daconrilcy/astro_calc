@@ -825,6 +825,7 @@ fn text_reprocessing_adapter_natal_simplified_preserves_technical_fields() {
             short_text: "d une synthese संकेत".into(),
         },
         calculation_reference: None,
+        evidence_summary: None,
         chapters: vec![ReadingChapter {
             code: "identity_core".into(),
             title: "d une dynamique".into(),
@@ -899,6 +900,7 @@ fn text_reprocessing_adapter_natal_theme_preserves_standard_punctuation() {
             short_text: "Une synthese, courte; claire: et ponctuee.".into(),
         },
         calculation_reference: None,
+        evidence_summary: None,
         chapters: vec![ReadingChapter {
             code: "identity".into(),
             title: "Identite — Soleil".into(),
@@ -967,6 +969,7 @@ fn text_reprocessing_adapter_natal_theme_removes_chapter_disclaimer_boilerplate(
             short_text: "Une synthese lisible.".into(),
         },
         calculation_reference: None,
+        evidence_summary: None,
         chapters: vec![ReadingChapter {
             code: "identity".into(),
             title: "Identite".into(),

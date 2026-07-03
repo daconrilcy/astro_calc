@@ -163,3 +163,113 @@ INSERT INTO llm_house_axis_labels (axis_code, locale, display_label, interpretiv
     ('control_surrender', 'en', 'Control / surrender axis',
      'Control / surrender axis: tension between daily order and inner release')
 ON CONFLICT (axis_code, locale) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS llm_public_evidence_strength_labels (
+    id SERIAL PRIMARY KEY,
+    scale_code TEXT NOT NULL,
+    band_code TEXT NOT NULL,
+    locale TEXT NOT NULL,
+    label TEXT NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    UNIQUE (scale_code, band_code, locale)
+);
+
+CREATE TABLE IF NOT EXISTS llm_public_evidence_theme_labels (
+    id SERIAL PRIMARY KEY,
+    theme_code TEXT NOT NULL,
+    locale TEXT NOT NULL,
+    label TEXT NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    UNIQUE (theme_code, locale)
+);
+
+CREATE TABLE IF NOT EXISTS llm_public_evidence_house_labels (
+    id SERIAL PRIMARY KEY,
+    house_number SMALLINT NOT NULL,
+    locale TEXT NOT NULL,
+    label TEXT NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    UNIQUE (house_number, locale)
+);
+
+CREATE TABLE IF NOT EXISTS llm_public_evidence_term_labels (
+    id SERIAL PRIMARY KEY,
+    term_code TEXT NOT NULL,
+    locale TEXT NOT NULL,
+    label TEXT NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    UNIQUE (term_code, locale)
+);
+
+INSERT INTO llm_public_evidence_strength_labels (scale_code, band_code, locale, label) VALUES
+    ('evidence_strength_v1', 'very_strong', 'fr', 'Très fort'),
+    ('evidence_strength_v1', 'strong', 'fr', 'Fort'),
+    ('evidence_strength_v1', 'medium', 'fr', 'Moyen'),
+    ('evidence_strength_v1', 'light', 'fr', 'Faible'),
+    ('evidence_strength_v1', 'minimal', 'fr', 'Très faible'),
+    ('evidence_strength_v1', 'none', 'fr', 'Absent'),
+    ('evidence_strength_v1', 'very_strong', 'en', 'Very strong'),
+    ('evidence_strength_v1', 'strong', 'en', 'Strong'),
+    ('evidence_strength_v1', 'medium', 'en', 'Medium'),
+    ('evidence_strength_v1', 'light', 'en', 'Light'),
+    ('evidence_strength_v1', 'minimal', 'en', 'Very light'),
+    ('evidence_strength_v1', 'none', 'en', 'Absent'),
+    ('evidence_strength_v1', 'very_strong', 'es', 'Muy fuerte'),
+    ('evidence_strength_v1', 'strong', 'es', 'Fuerte'),
+    ('evidence_strength_v1', 'medium', 'es', 'Medio'),
+    ('evidence_strength_v1', 'light', 'es', 'Leve'),
+    ('evidence_strength_v1', 'minimal', 'es', 'Muy leve'),
+    ('evidence_strength_v1', 'none', 'es', 'Ausente'),
+    ('evidence_strength_v1', 'very_strong', 'de', 'Sehr stark'),
+    ('evidence_strength_v1', 'strong', 'de', 'Stark'),
+    ('evidence_strength_v1', 'medium', 'de', 'Mittel'),
+    ('evidence_strength_v1', 'light', 'de', 'Schwach'),
+    ('evidence_strength_v1', 'minimal', 'de', 'Sehr schwach'),
+    ('evidence_strength_v1', 'none', 'de', 'Nicht vorhanden')
+ON CONFLICT (scale_code, band_code, locale) DO NOTHING;
+
+INSERT INTO llm_public_evidence_theme_labels (theme_code, locale, label) VALUES
+    ('identity', 'fr', 'Identité'), ('identity', 'en', 'Identity'), ('identity', 'es', 'Identidad'), ('identity', 'de', 'Identität'),
+    ('resources', 'fr', 'Ressources'), ('resources', 'en', 'Resources'), ('resources', 'es', 'Recursos'), ('resources', 'de', 'Ressourcen'),
+    ('communication', 'fr', 'Communication'), ('communication', 'en', 'Communication'), ('communication', 'es', 'Comunicación'), ('communication', 'de', 'Kommunikation'),
+    ('roots', 'fr', 'Foyer'), ('roots', 'en', 'Home'), ('roots', 'es', 'Hogar'), ('roots', 'de', 'Zuhause'),
+    ('creativity', 'fr', 'Créativité'), ('creativity', 'en', 'Creativity'), ('creativity', 'es', 'Creatividad'), ('creativity', 'de', 'Kreativität'),
+    ('work_health', 'fr', 'Routines / hygiène de vie'), ('work_health', 'en', 'Routines / health'), ('work_health', 'es', 'Rutinas / salud'), ('work_health', 'de', 'Routinen / Gesundheit'),
+    ('relationships', 'fr', 'Relations'), ('relationships', 'en', 'Relationships'), ('relationships', 'es', 'Relaciones'), ('relationships', 'de', 'Beziehungen'),
+    ('shared_resources', 'fr', 'Transformation'), ('shared_resources', 'en', 'Transformation'), ('shared_resources', 'es', 'Transformación'), ('shared_resources', 'de', 'Transformation'),
+    ('beliefs', 'fr', 'Horizons'), ('beliefs', 'en', 'Beliefs'), ('beliefs', 'es', 'Creencias'), ('beliefs', 'de', 'Überzeugungen'),
+    ('career', 'fr', 'Carrière'), ('career', 'en', 'Career'), ('career', 'es', 'Carrera'), ('career', 'de', 'Beruf'),
+    ('community', 'fr', 'Collectif'), ('community', 'en', 'Community'), ('community', 'es', 'Comunidad'), ('community', 'de', 'Gemeinschaft'),
+    ('inner_world', 'fr', 'Inconscient'), ('inner_world', 'en', 'Inner world'), ('inner_world', 'es', 'Mundo interior'), ('inner_world', 'de', 'Innenwelt'),
+    ('aspect', 'fr', 'Aspect'), ('aspect', 'en', 'Aspect'), ('aspect', 'es', 'Aspecto'), ('aspect', 'de', 'Aspekt')
+ON CONFLICT (theme_code, locale) DO NOTHING;
+
+INSERT INTO llm_public_evidence_house_labels (house_number, locale, label) VALUES
+    (1, 'fr', 'Maison I - Identité'), (1, 'en', 'House I - Identity'), (1, 'es', 'Casa I - Identidad'), (1, 'de', 'Haus I - Identität'),
+    (2, 'fr', 'Maison II - Ressources'), (2, 'en', 'House II - Resources'), (2, 'es', 'Casa II - Recursos'), (2, 'de', 'Haus II - Ressourcen'),
+    (3, 'fr', 'Maison III - Communication'), (3, 'en', 'House III - Communication'), (3, 'es', 'Casa III - Comunicación'), (3, 'de', 'Haus III - Kommunikation'),
+    (4, 'fr', 'Maison IV - Foyer'), (4, 'en', 'House IV - Home'), (4, 'es', 'Casa IV - Hogar'), (4, 'de', 'Haus IV - Zuhause'),
+    (5, 'fr', 'Maison V - Créativité'), (5, 'en', 'House V - Creativity'), (5, 'es', 'Casa V - Creatividad'), (5, 'de', 'Haus V - Kreativität'),
+    (6, 'fr', 'Maison VI - Routines / hygiène de vie'), (6, 'en', 'House VI - Routines / health'), (6, 'es', 'Casa VI - Rutinas / salud'), (6, 'de', 'Haus VI - Routinen / Gesundheit'),
+    (7, 'fr', 'Maison VII - Relations'), (7, 'en', 'House VII - Relationships'), (7, 'es', 'Casa VII - Relaciones'), (7, 'de', 'Haus VII - Beziehungen'),
+    (8, 'fr', 'Maison VIII - Transformation'), (8, 'en', 'House VIII - Transformation'), (8, 'es', 'Casa VIII - Transformación'), (8, 'de', 'Haus VIII - Transformation'),
+    (9, 'fr', 'Maison IX - Horizons'), (9, 'en', 'House IX - Beliefs'), (9, 'es', 'Casa IX - Creencias'), (9, 'de', 'Haus IX - Überzeugungen'),
+    (10, 'fr', 'Maison X - Carrière'), (10, 'en', 'House X - Career'), (10, 'es', 'Casa X - Carrera'), (10, 'de', 'Haus X - Beruf'),
+    (11, 'fr', 'Maison XI - Collectif'), (11, 'en', 'House XI - Community'), (11, 'es', 'Casa XI - Comunidad'), (11, 'de', 'Haus XI - Gemeinschaft'),
+    (12, 'fr', 'Maison XII - Inconscient'), (12, 'en', 'House XII - Inner world'), (12, 'es', 'Casa XII - Mundo interior'), (12, 'de', 'Haus XII - Innenwelt')
+ON CONFLICT (house_number, locale) DO NOTHING;
+
+INSERT INTO llm_public_evidence_term_labels (term_code, locale, label) VALUES
+    ('flow', 'fr', 'Flux'), ('flow', 'en', 'Flow'), ('flow', 'es', 'Flujo'), ('flow', 'de', 'Fluss'),
+    ('tension', 'fr', 'Tension'), ('tension', 'en', 'Tension'), ('tension', 'es', 'Tensión'), ('tension', 'de', 'Spannung'),
+    ('fusion', 'fr', 'Fusion'), ('fusion', 'en', 'Fusion'), ('fusion', 'es', 'Fusión'), ('fusion', 'de', 'Fusion'),
+    ('separating', 'fr', 'Séparant'), ('separating', 'en', 'Separating'), ('separating', 'es', 'Separativo'), ('separating', 'de', 'Separierend'),
+    ('applying', 'fr', 'Appliquant'), ('applying', 'en', 'Applying'), ('applying', 'es', 'Aplicativo'), ('applying', 'de', 'Annähernd'),
+    ('exact', 'fr', 'Exact'), ('exact', 'en', 'Exact'), ('exact', 'es', 'Exacto'), ('exact', 'de', 'Exakt'),
+    ('multiple_objects', 'fr', 'Concentration de plusieurs facteurs'), ('multiple_objects', 'en', 'Multiple-factor concentration'), ('multiple_objects', 'es', 'Concentración de varios factores'), ('multiple_objects', 'de', 'Konzentration mehrerer Faktoren'),
+    ('essential_dignity', 'fr', 'Dignité essentielle'), ('essential_dignity', 'en', 'Essential dignity'), ('essential_dignity', 'es', 'Dignidad esencial'), ('essential_dignity', 'de', 'Essenzielle Würde'),
+    ('domicile', 'fr', 'Domicile'), ('domicile', 'en', 'Domicile'), ('domicile', 'es', 'Domicilio'), ('domicile', 'de', 'Domizil'),
+    ('detriment', 'fr', 'Exil'), ('detriment', 'en', 'Detriment'), ('detriment', 'es', 'Exilio'), ('detriment', 'de', 'Exil'),
+    ('exaltation', 'fr', 'Exaltation'), ('exaltation', 'en', 'Exaltation'), ('exaltation', 'es', 'Exaltación'), ('exaltation', 'de', 'Erhöhung'),
+    ('fall', 'fr', 'Chute'), ('fall', 'en', 'Fall'), ('fall', 'es', 'Caída'), ('fall', 'de', 'Fall')
+ON CONFLICT (term_code, locale) DO NOTHING;

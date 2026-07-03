@@ -421,7 +421,7 @@ impl GenerateReadingUseCase {
             }
         };
 
-        enrich_reading_response(&mut reading, &request);
+        enrich_reading_response(&mut reading, &request, self.catalog.canonical_catalog());
 
         if !matches!(
             request.response_contract.generation_mode,

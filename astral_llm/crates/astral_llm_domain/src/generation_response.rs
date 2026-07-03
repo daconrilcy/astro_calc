@@ -45,9 +45,113 @@ pub struct NatalReadingResponse {
     pub summary: ReadingSummary,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calculation_reference: Option<CalculationReferenceMetadata>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence_summary: Option<PublicEvidenceSummary>,
     pub chapters: Vec<ReadingChapter>,
     pub legal: LegalBlock,
     pub quality: QualityMetadata,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct PublicEvidenceSummary {
+    pub language: String,
+    pub score_scale_version: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dominant_houses: Vec<PublicDominantHouseEvidence>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub house_axes: Vec<PublicHouseAxisEvidence>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sensitive_positions: Vec<PublicSensitivePositionEvidence>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub major_aspects: Vec<PublicMajorAspectEvidence>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct PublicDominantHouseEvidence {
+    pub house_number: u8,
+    pub house_label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme_label: Option<String>,
+    pub score: f64,
+    pub strength_code: String,
+    pub strength_label: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<PublicEvidenceItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct PublicHouseAxisEvidence {
+    pub axis_code: String,
+    pub axis_label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub primary_house_number: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub primary_house_label: Option<String>,
+    pub score: f64,
+    pub strength_code: String,
+    pub strength_label: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub houses: Vec<PublicScoredHouseEvidence>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<PublicEvidenceItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct PublicScoredHouseEvidence {
+    pub house_number: u8,
+    pub house_label: String,
+    pub score: f64,
+    pub strength_code: String,
+    pub strength_label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct PublicSensitivePositionEvidence {
+    pub object_code: String,
+    pub object_label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub house_number: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub house_label: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct PublicMajorAspectEvidence {
+    pub label: String,
+    pub source_object_code: String,
+    pub source_object_label: String,
+    pub target_object_code: String,
+    pub target_object_label: String,
+    pub aspect_code: String,
+    pub aspect_label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orb_degrees: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_label: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct PublicEvidenceItem {
+    pub kind_code: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub object_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub house_number: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dignity_code: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

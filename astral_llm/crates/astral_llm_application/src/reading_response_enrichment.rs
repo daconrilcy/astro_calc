@@ -2,14 +2,20 @@ use astral_llm_domain::{
     generation_response::{CalculationReferenceMetadata, NatalReadingResponse, ReadingChapter},
     GenerateReadingRequest,
 };
+use astral_llm_infra::CanonicalCatalog;
 use serde_json::{json, Value};
+
+use crate::public_evidence_summary::build_public_evidence_summary;
 
 pub fn enrich_reading_response(
     reading: &mut NatalReadingResponse,
     request: &GenerateReadingRequest,
+    catalog: &CanonicalCatalog,
 ) {
     fill_chapter_summaries(reading);
     reading.calculation_reference = calculation_reference_from_payload(&request.astro_result.data);
+    reading.evidence_summary =
+        build_public_evidence_summary(&request.astro_result.data, &reading.language, catalog);
 }
 
 pub fn fill_chapter_summaries(reading: &mut NatalReadingResponse) {

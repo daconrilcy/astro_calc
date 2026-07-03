@@ -145,6 +145,16 @@
           },
           "type": "array"
         },
+        "evidence_summary": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/PublicEvidenceSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "language": {
           "type": "string"
         },
@@ -172,6 +182,319 @@
         "reading_type",
         "schema_version",
         "summary"
+      ],
+      "type": "object"
+    },
+    "PublicDominantHouseEvidence": {
+      "properties": {
+        "evidence": {
+          "items": {
+            "$ref": "#/definitions/PublicEvidenceItem"
+          },
+          "type": "array"
+        },
+        "house_label": {
+          "type": "string"
+        },
+        "house_number": {
+          "format": "uint8",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "score": {
+          "format": "double",
+          "type": "number"
+        },
+        "strength_code": {
+          "type": "string"
+        },
+        "strength_label": {
+          "type": "string"
+        },
+        "theme_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "theme_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "house_label",
+        "house_number",
+        "score",
+        "strength_code",
+        "strength_label"
+      ],
+      "type": "object"
+    },
+    "PublicEvidenceItem": {
+      "properties": {
+        "dignity_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "house_number": {
+          "format": "uint8",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "kind_code": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "object_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind_code",
+        "label"
+      ],
+      "type": "object"
+    },
+    "PublicEvidenceSummary": {
+      "properties": {
+        "dominant_houses": {
+          "items": {
+            "$ref": "#/definitions/PublicDominantHouseEvidence"
+          },
+          "type": "array"
+        },
+        "house_axes": {
+          "items": {
+            "$ref": "#/definitions/PublicHouseAxisEvidence"
+          },
+          "type": "array"
+        },
+        "language": {
+          "type": "string"
+        },
+        "major_aspects": {
+          "items": {
+            "$ref": "#/definitions/PublicMajorAspectEvidence"
+          },
+          "type": "array"
+        },
+        "score_scale_version": {
+          "type": "string"
+        },
+        "sensitive_positions": {
+          "items": {
+            "$ref": "#/definitions/PublicSensitivePositionEvidence"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "language",
+        "score_scale_version"
+      ],
+      "type": "object"
+    },
+    "PublicHouseAxisEvidence": {
+      "properties": {
+        "axis_code": {
+          "type": "string"
+        },
+        "axis_label": {
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/definitions/PublicEvidenceItem"
+          },
+          "type": "array"
+        },
+        "houses": {
+          "items": {
+            "$ref": "#/definitions/PublicScoredHouseEvidence"
+          },
+          "type": "array"
+        },
+        "primary_house_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "primary_house_number": {
+          "format": "uint8",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "score": {
+          "format": "double",
+          "type": "number"
+        },
+        "strength_code": {
+          "type": "string"
+        },
+        "strength_label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "axis_code",
+        "axis_label",
+        "score",
+        "strength_code",
+        "strength_label"
+      ],
+      "type": "object"
+    },
+    "PublicMajorAspectEvidence": {
+      "properties": {
+        "aspect_code": {
+          "type": "string"
+        },
+        "aspect_label": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "orb_degrees": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "phase_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "phase_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "quality_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "quality_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_object_code": {
+          "type": "string"
+        },
+        "source_object_label": {
+          "type": "string"
+        },
+        "target_object_code": {
+          "type": "string"
+        },
+        "target_object_label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "aspect_code",
+        "aspect_label",
+        "label",
+        "source_object_code",
+        "source_object_label",
+        "target_object_code",
+        "target_object_label"
+      ],
+      "type": "object"
+    },
+    "PublicScoredHouseEvidence": {
+      "properties": {
+        "house_label": {
+          "type": "string"
+        },
+        "house_number": {
+          "format": "uint8",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "score": {
+          "format": "double",
+          "type": "number"
+        },
+        "strength_code": {
+          "type": "string"
+        },
+        "strength_label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "house_label",
+        "house_number",
+        "score",
+        "strength_code",
+        "strength_label"
+      ],
+      "type": "object"
+    },
+    "PublicSensitivePositionEvidence": {
+      "properties": {
+        "house_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "house_number": {
+          "format": "uint8",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "object_code": {
+          "type": "string"
+        },
+        "object_label": {
+          "type": "string"
+        },
+        "sign_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sign_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "object_code",
+        "object_label"
       ],
       "type": "object"
     },

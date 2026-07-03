@@ -403,6 +403,7 @@ fn build_full_reading(request: &ProviderGenerationRequest) -> NatalReadingRespon
             short_text: "Interpretation symbolique de demonstration via FakeProvider.".to_string(),
         },
         calculation_reference: None,
+        evidence_summary: None,
         chapters: vec![ReadingChapter {
             code: chapter_code,
             title: title.to_string(),

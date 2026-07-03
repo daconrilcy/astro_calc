@@ -63,7 +63,8 @@ impl SchemaRegistry {
     fn register_natal_reading_v1(&mut self) {
         let schema = schema_for!(NatalReadingResponse);
         let value = serde_json::to_value(schema).expect("schema serializable");
-        let provider_schema = strip_schema_for_provider(&value);
+        let mut provider_schema = strip_schema_for_provider(&value);
+        strip_server_enriched_reading_fields(&mut provider_schema);
         let validator = JSONSchema::compile(&value).expect("valid schema");
         self.schemas.insert("natal_reading_v1".to_string(), value);
         self.provider_schemas
@@ -124,4 +125,13 @@ fn strip_schema_for_provider(schema: &serde_json::Value) -> serde_json::Value {
         obj.remove("$schema");
     }
     out
+}
+
+fn strip_server_enriched_reading_fields(schema: &mut serde_json::Value) {
+    if let Some(properties) = schema
+        .get_mut("properties")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        properties.remove("evidence_summary");
+    }
 }

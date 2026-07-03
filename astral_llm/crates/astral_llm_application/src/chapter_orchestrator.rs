@@ -828,6 +828,7 @@ impl<'a> ChapterOrchestrator<'a> {
             reading_type: request.product_context.product_code.clone(),
             summary: summary_result.summary,
             calculation_reference: None,
+            evidence_summary: None,
             chapters: generated,
             legal: LegalBlock {
                 disclaimer: default_legal_disclaimer(

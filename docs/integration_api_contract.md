@@ -46,6 +46,54 @@ Pour les services `*_from_payload`, une **gate applicative** supplémentaire exi
 
 Le contrat métier exact est documenté via `GET /v1/services/{code}/contract`.
 
+## Résumé public des preuves astrologiques
+
+Les réponses de lecture natale peuvent exposer `reading.evidence_summary`. Cette section est additive et directement affichable côté frontend.
+
+- `reading.evidence_summary.language` reprend la langue effective de la lecture (`fr`, `en`, `es`, `de`).
+- Tous les champs affichables sont localisés dans cette langue : maisons, thèmes, objets, signes, axes, aspects, qualités, phases, preuves et niveaux de score.
+- Le frontend doit afficher les champs `*_label` et `evidence[].label`, pas les champs bruts de `calculation`.
+- Les champs techniques (`kind_code`, `object_code`, `axis_code`, `house_number`) servent uniquement de clés stables.
+- Chaque score public expose `score`, `strength_code` et `strength_label` avec l'échelle `evidence_strength_v1`.
+
+Seuils `evidence_strength_v1` :
+
+| Code | Condition | Exemple FR |
+|------|-----------|------------|
+| `very_strong` | `score >= 0.80` | Très fort |
+| `strong` | `0.60 <= score < 0.80` | Fort |
+| `medium` | `0.30 <= score < 0.60` | Moyen |
+| `light` | `0.10 <= score < 0.30` | Faible |
+| `minimal` | `0 < score < 0.10` | Très faible |
+| `none` | `score == 0` | Absent |
+
+Exemple :
+
+```json
+{
+  "reading": {
+    "evidence_summary": {
+      "language": "fr",
+      "score_scale_version": "evidence_strength_v1",
+      "dominant_houses": [
+        {
+          "house_number": 10,
+          "house_label": "Maison X - Carrière",
+          "theme_code": "career",
+          "theme_label": "Carrière",
+          "score": 0.8587,
+          "strength_code": "very_strong",
+          "strength_label": "Très fort",
+          "evidence": [
+            { "kind_code": "placement", "label": "Soleil en maison X", "object_code": "sun", "house_number": 10 }
+          ]
+        }
+      ]
+    }
+  }
+}
+```
+
 ## Machine d'état — `queued` partout
 
 **Règle stricte V1** : le statut initial et la sémantique publique utilisent **`queued`** uniquement. Pas de `pending` en DB, worker, API ni tests E2E.

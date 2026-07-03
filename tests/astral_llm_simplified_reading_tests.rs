@@ -287,6 +287,7 @@ fn simplified_postprocess_compacts_summary_without_resolved_profile() {
             short_text: body.into(),
         },
         calculation_reference: None,
+        evidence_summary: None,
         chapters: vec![ReadingChapter {
             code: SIMPLIFIED_CHAPTER_IDENTITY.into(),
             title: "Identité (lecture simplifiée)".into(),
@@ -338,6 +339,7 @@ fn simplified_interpretive_roles_exclude_domain_score() {
             short_text: "S".into(),
         },
         calculation_reference: None,
+        evidence_summary: None,
         chapters: vec![ReadingChapter {
             code: SIMPLIFIED_CHAPTER_AMBIGUOUS_CORE.into(),
             title: "T".into(),
@@ -389,6 +391,7 @@ fn ambiguous_fallback_chain_repairs_non_conformant_equinox_reading() {
             short_text: "Résumé".into(),
         },
         calculation_reference: None,
+        evidence_summary: None,
         chapters: vec![ReadingChapter {
             code: "identity".into(),
             title: "Identité".into(),
