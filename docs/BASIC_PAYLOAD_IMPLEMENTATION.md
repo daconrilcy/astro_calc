@@ -1,3 +1,22 @@
+# 2026-07-03 - Cardinalite upstream des maisons significatives LLM
+
+Resume court:
+- apres analyse du run public `9563c7ff-91e8-4bdb-b9cd-87871274f8d4` et
+  du run LLM interne `56ea37fb-fa19-40dd-965d-d8e116876c4b`, le plafonnement
+  local a deux maisons a ete retire de l'enrichissement `significant_houses`;
+- le prompt natal reflete maintenant les maisons dominantes valides fournies
+  par l'amont, sans recalcul ni cap local supplementaire.
+
+Invariants de couche:
+- le calculateur reste responsable de la cardinalite produit des maisons
+  dominantes;
+- la couche LLM ne fabrique pas de maison supplementaire et conserve la forme
+  JSON interne existante: `house_number`, `theme_code`, `score`.
+
+Commandes de verification:
+- `cargo test -p astral_llm_api --test astral_llm_tests significant_houses_are_attached_to_prompt_payload`
+- `cargo test -p astral_llm_api --test astral_llm_tests`
+
 # 2026-06-30 - Enrichissement JSON theme natal interprete
 
 Resume court:
@@ -7,9 +26,9 @@ Resume court:
 - le JSON final expose `reading.calculation_reference` avec les valeurs deja
   presentes dans le payload calculateur: systeme zodiacal, coordonnees,
   systeme de maisons, reference d'ephemerides et precision si fournie;
-- le prompt natal recoit un contexte `significant_houses` limite a une ou deux
-  maisons dominantes quand `dominant_houses` est deja disponible dans le
-  payload, sans recalcul ni constante canonique;
+- le prompt natal recoit un contexte `significant_houses` quand
+  `dominant_houses` est deja disponible dans le payload, sans recalcul ni
+  constante canonique;
 - les schemas LLM publies ont ete regeneres via le test d'export existant.
 
 Invariants de couche:

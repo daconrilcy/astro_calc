@@ -2,11 +2,12 @@
 
 use std::sync::Arc;
 
+use astral_llm_application::prompt_compiler::PromptCompilationInput;
 use astral_llm_application::reading_response_enrichment::attach_significant_houses;
 use astral_llm_application::{
-    build_provider_map, ensure_symbolic_framing_text, GenerateReadingUseCase,
-    ModelCapabilityRegistry, PromptCompiler, ProviderCircuitBreaker, ProviderRouter,
-    ResponseValidator, SafetyGuard, SchemaRegistry,
+    build_provider_map, ensure_symbolic_framing_text, AstroPayloadNormalizer,
+    GenerateReadingUseCase, ModelCapabilityRegistry, PromptCompiler, ProviderCircuitBreaker,
+    ProviderRouter, ResolvedInterpretationContext, ResponseValidator, SafetyGuard, SchemaRegistry,
 };
 use astral_llm_domain::{
     astrologer_profile::{JargonLevel, ToneProfile, WordingStyle},
@@ -191,9 +192,61 @@ fn significant_houses_are_attached_to_prompt_payload() {
     let houses = prompt_payload["significant_houses"]
         .as_array()
         .expect("significant_houses");
-    assert_eq!(houses.len(), 2);
+    assert_eq!(houses.len(), 3);
     assert_eq!(houses[0]["house_number"], 2);
     assert_eq!(houses[1]["theme_code"], "identity");
+    assert_eq!(houses[2]["house_number"], 10);
+    assert_eq!(houses[2]["theme_code"], "career");
+    assert_eq!(houses[2]["score"], 0.4);
+}
+
+#[test]
+fn prompt_compiler_exposes_three_significant_houses_when_upstream_has_three() {
+    let catalog = test_catalog();
+    let mut request = sample_request(GenerationMode::ChapterOrchestrated);
+    request.astro_result.data["chart_emphasis"]["dominant_houses"] = serde_json::json!([
+        { "house_number": 2, "theme_code": "resources", "score": 0.8 },
+        { "house_number": 1, "theme_code": "identity", "score": 0.6 },
+        { "house_number": 10, "theme_code": "career", "score": 0.4 }
+    ]);
+
+    let profile = catalog
+        .interpretation_profile("natal_basic")
+        .expect("natal_basic profile");
+    let interpretation = ResolvedInterpretationContext {
+        profile: profile.clone(),
+        effective_policy: profile.to_product_generation_policy(),
+    };
+    let facts = AstroPayloadNormalizer::normalize(
+        &request.astro_result,
+        &PrivacyPolicy::default(),
+        &catalog,
+        &request.product_context.user_language,
+    )
+    .expect("normalize");
+    let prompts = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../prompts");
+    let safety = SafetyPolicy::mandatory();
+    let bundle = PromptCompiler::new(prompts)
+        .compile(PromptCompilationInput {
+            request: &request,
+            safety_policy: &safety,
+            astro_facts: &facts,
+            selected_domains: &["identity".to_string()],
+            chapter_code: Some("identity"),
+            chapter_evidence_pack: None,
+            catalog: &catalog,
+            interpretation: Some(&interpretation),
+            repair_instruction: None,
+        })
+        .expect("compile prompt");
+
+    let houses = bundle.data_payload["significant_houses"]
+        .as_array()
+        .expect("significant_houses");
+    assert_eq!(houses.len(), 3);
+    assert_eq!(houses[0]["house_number"], 2);
+    assert_eq!(houses[1]["house_number"], 1);
+    assert_eq!(houses[2]["house_number"], 10);
 }
 
 #[test]

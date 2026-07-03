@@ -92,7 +92,6 @@ fn significant_houses_from_payload(data: &Value) -> Vec<Value> {
         .map(|items| {
             items
                 .iter()
-                .take(2)
                 .filter_map(|item| {
                     let house_number = item.get("house_number").and_then(Value::as_i64)?;
                     let mut house = json!({ "house_number": house_number });
