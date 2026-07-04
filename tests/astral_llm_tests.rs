@@ -530,14 +530,33 @@ async fn generate_chapter_orchestrated_multi_domain() {
     let mut request = sample_request(GenerationMode::ChapterOrchestrated);
     request.product_context.product_code = "natal_prompter".into();
     request.product_context.interpretation_profile_code = Some("natal_basic".into());
-    // natal_basic utilise une sequence fixe de 6 chapitres (domain_count ignore).
+    // natal_basic utilise une sequence fixe de 10 chapitres (domain_count ignore).
     request.engine.domain_count = Some(2);
     request.astrologer_profile.preferred_domains = vec!["identity".into(), "relationships".into()];
 
     let response = use_case.execute(request).await;
     match response {
         GenerateReadingResponse::Success { reading, .. } => {
-            assert_eq!(reading.chapters.len(), 6);
+            let chapter_codes: Vec<_> = reading
+                .chapters
+                .iter()
+                .map(|chapter| chapter.code.as_str())
+                .collect();
+            assert_eq!(
+                chapter_codes,
+                vec![
+                    "identity",
+                    "emotional_life",
+                    "relationships",
+                    "career",
+                    "communication_mind",
+                    "family_roots",
+                    "resources",
+                    "inner_conflicts",
+                    "talents",
+                    "growth_path",
+                ]
+            );
             assert_eq!(
                 reading.quality.generation_mode,
                 GenerationMode::ChapterOrchestrated

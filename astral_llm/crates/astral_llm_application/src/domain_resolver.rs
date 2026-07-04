@@ -17,11 +17,11 @@ impl DomainResolver {
         interpretation: Option<&ResolvedInterpretationContext>,
     ) -> Vec<String> {
         let mut allowed = catalog.domains_or_fallback(&[]);
-        if let Some(ctx) = interpretation {
-            let chapter_types = ctx.profile.astrological_chapter_types();
-            if !chapter_types.is_empty() {
-                allowed.retain(|d| chapter_types.contains(d));
-            }
+        let profile_chapter_types = interpretation
+            .map(|ctx| ctx.profile.astrological_chapter_types())
+            .unwrap_or_default();
+        if !profile_chapter_types.is_empty() {
+            allowed.retain(|d| profile_chapter_types.contains(d));
         }
         let fixed_sequence = interpretation
             .map(|ctx| ctx.profile.uses_fixed_chapter_sequence())
@@ -40,6 +40,14 @@ impl DomainResolver {
             .min(product_policy.max_domains)
             .min(limits.max_domain_count) as usize;
         let max_count = count;
+
+        if fixed_sequence && !profile_chapter_types.is_empty() {
+            return profile_chapter_types
+                .into_iter()
+                .filter(|d| allowed.is_empty() || allowed.contains(d))
+                .take(count)
+                .collect();
+        }
 
         if !request.astrologer_profile.preferred_domains.is_empty() && !fixed_sequence {
             return request

@@ -63,6 +63,60 @@ fn premium_profile_enables_evidence_and_blocking_gate() {
 }
 
 #[test]
+fn basic_profile_targets_ten_compact_chapters_without_premium_gates() {
+    let profiles = bootstrap_interpretation_profiles();
+    let profile = profiles.get("natal_basic").expect("natal_basic");
+
+    assert!(!profile.evidence_enabled());
+    assert!(!profile.blocking_quality_gate());
+    assert!(profile.allows_chapter_orchestration());
+    assert!(profile.uses_fixed_chapter_sequence());
+    assert_eq!(profile.planned_chapter_count(None), 10);
+
+    let chapters = profile.astrological_chapter_types();
+    assert_eq!(
+        chapters,
+        vec![
+            "identity",
+            "emotional_life",
+            "relationships",
+            "career",
+            "communication_mind",
+            "family_roots",
+            "resources",
+            "inner_conflicts",
+            "talents",
+            "growth_path",
+        ]
+    );
+
+    assert_eq!(profile.document.max_domains, 10);
+    assert_eq!(profile.document.max_chapters, 10);
+    assert_eq!(profile.default_domain_count(), 10);
+    assert_eq!(profile.document.max_output_tokens, 12_000);
+    assert_eq!(profile.document.chapter_word_targets.min, 85);
+    assert_eq!(profile.document.chapter_word_targets.target, 155);
+    assert_eq!(profile.document.chapter_word_targets.max, 300);
+    assert_eq!(profile.document.quality.min_words_per_chapter, 85);
+    assert_eq!(profile.document.quality.max_repeated_trigrams, 3);
+    assert_eq!(profile.document.quality.min_astro_basis_refs_per_chapter, 0);
+    assert_eq!(
+        profile
+            .document
+            .quality
+            .min_interpretive_astro_basis_refs_per_chapter,
+        0
+    );
+    assert!(profile.document.quality.require_disclaimer);
+
+    let body = profile.body_structure().expect("basic body structure");
+    assert_eq!(body.paragraph_count, 4);
+    assert_eq!(body.paragraph_min_words, 30);
+    assert_eq!(body.paragraph_max_words, 60);
+    assert_eq!(body.style, "compact_flow");
+}
+
+#[test]
 fn light_profile_single_pass_no_evidence() {
     let profiles = bootstrap_interpretation_profiles();
     let profile = profiles.get("natal_light").expect("natal_light");

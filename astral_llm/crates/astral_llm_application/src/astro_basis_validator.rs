@@ -12,6 +12,29 @@ use crate::reading_catalog::AstroBasisRoleCatalogView;
 pub struct AstroBasisValidator;
 
 impl AstroBasisValidator {
+    pub fn drop_unknown_optional_fact_ids(
+        chapter: &mut ReadingChapter,
+        facts: &NormalizedAstroFacts,
+        pack: Option<&ChapterEvidencePack>,
+        policy: &ProductGenerationPolicy,
+    ) {
+        if pack.is_some()
+            || policy.min_astro_basis_refs_per_chapter > 0
+            || policy.min_interpretive_astro_basis_refs_per_chapter > 0
+        {
+            return;
+        }
+
+        chapter.astro_basis.retain(|basis| {
+            let Some(fact_id) = &basis.fact_id else {
+                return true;
+            };
+            fact_id.starts_with("domain_score:")
+                || crate::evidence_fact_parse::resolve_canonical_fact_id(fact_id, facts)
+                    .is_some_and(|resolved| facts.contains_fact(&resolved))
+        });
+    }
+
     pub fn validate_chapters(
         chapters: &[ReadingChapter],
         facts: &NormalizedAstroFacts,

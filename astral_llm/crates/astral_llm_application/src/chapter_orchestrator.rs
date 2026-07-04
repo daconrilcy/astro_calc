@@ -1358,6 +1358,12 @@ impl<'a> ChapterOrchestrator<'a> {
             self.catalog.canonical_catalog(),
             &request.product_context.user_language,
         );
+        AstroBasisValidator::drop_unknown_optional_fact_ids(
+            &mut reading_chapter,
+            astro_facts,
+            chapter_pack,
+            product_policy,
+        );
 
         reading_chapter.body = crate::safety_guard::ensure_symbolic_framing_text(
             &reading_chapter.body,

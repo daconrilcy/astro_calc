@@ -7,11 +7,14 @@
 #>
 param(
     [string]$LlmBase = "http://127.0.0.1:8081",
-    [int]$PollTimeoutSec = 180,
+    [int]$PollTimeoutSec = 600,
     [int]$PollIntervalMs = 3000
 )
 
 $ErrorActionPreference = "Stop"
+$repoRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot "lib\astral_http_auth.ps1")
+Import-AstralDotEnv -RepoRoot $repoRoot
 
 function Wait-LlmReady {
     param([string]$Base, [int]$TimeoutSec = 60)
@@ -29,7 +32,9 @@ function Wait-LlmReady {
 Write-Host "=== Full natal from-birth E2E (natal_basic job) ===" -ForegroundColor Cyan
 Wait-LlmReady -Base $LlmBase
 
-$svc = (Invoke-RestMethod -Uri "$LlmBase/v1/services" -Method Get).services |
+$headers = New-AstralAuthHeaders -Service llm
+
+$svc = (Invoke-RestMethod -Uri "$LlmBase/v1/services" -Method Get -Headers $headers).services |
     Where-Object { $_.service_code -eq "natal_basic" }
 if (-not $svc -or $svc.availability -notin @("active", "beta")) {
     throw "natal_basic must be active/beta in catalogue (run manage_integration_services.ps1 -Submit)"
@@ -53,10 +58,7 @@ $jobBody = @{
     }
 }
 
-$headers = @{
-    "Idempotency-Key" = $idempotencyKey
-    "Content-Type"    = "application/json"
-}
+$headers["Idempotency-Key"] = $idempotencyKey
 $post = Invoke-WebRequest -Uri "$LlmBase/v1/jobs" -Method Post -Headers $headers `
     -Body ($jobBody | ConvertTo-Json -Depth 20) -SkipHttpErrorCheck
 if ($post.StatusCode -ne 202) {
@@ -72,7 +74,7 @@ Write-Host "OK submit queued run_id=$runId"
 $deadline = (Get-Date).AddSeconds($PollTimeoutSec)
 while ((Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds $PollIntervalMs
-    $status = Invoke-RestMethod -Uri "$LlmBase/v1/jobs/$runId" -Method Get
+    $status = Invoke-RestMethod -Uri "$LlmBase/v1/jobs/$runId" -Method Get -Headers $headers
     Write-Host "  poll status=$($status.status)"
     if ($status.status -eq "completed") {
         if (-not $status.result.calculation) { throw "missing calculation in result" }

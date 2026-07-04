@@ -280,6 +280,59 @@ fn premium_rejects_invalid_interpretive_role() {
 }
 
 #[test]
+fn basic_drops_unknown_optional_astro_basis_fact_ids() {
+    let facts = normalize_facts(&AstroCalculationPayload {
+        contract_version: "natal_structured_v14".into(),
+        chart_type: "natal".into(),
+        data: premium_payload_with_placements(),
+    });
+
+    let mut chapter = ReadingChapter {
+        code: "career".into(),
+        title: "Carriere".into(),
+        summary_sentence: "Resume du chapitre carriere.".into(),
+        body: "texte".into(),
+        astro_basis: vec![
+            astral_llm_domain::AstroBasisItem {
+                fact_id: Some("significant_houses".into()),
+                label: None,
+                factor: "maisons significatives".into(),
+                interpretive_role: "supporting".into(),
+            },
+            astral_llm_domain::AstroBasisItem {
+                fact_id: Some("placement:sun:capricorn:house:2".into()),
+                label: None,
+                factor: "sun".into(),
+                interpretive_role: "core".into(),
+            },
+        ],
+        confidence: ConfidenceLevel::Medium,
+        safety_flags: vec![],
+    };
+
+    let policy = bootstrap_interpretation_profiles()
+        .get("natal_basic")
+        .expect("natal_basic")
+        .to_product_generation_policy();
+    let catalog = test_reading_catalog();
+
+    AstroBasisValidator::drop_unknown_optional_fact_ids(&mut chapter, &facts, None, &policy);
+
+    assert_eq!(chapter.astro_basis.len(), 1);
+    assert_eq!(
+        chapter.astro_basis[0].fact_id.as_deref(),
+        Some("placement:sun:capricorn:house:2")
+    );
+    assert!(AstroBasisValidator::validate_chapter(
+        &chapter,
+        &facts,
+        catalog.astro_basis_roles_view(),
+        &policy,
+    )
+    .is_ok());
+}
+
+#[test]
 fn public_label_fact_ids_are_normalized_before_validation() {
     let facts = normalize_facts(&AstroCalculationPayload {
         contract_version: "natal_structured_v14".into(),

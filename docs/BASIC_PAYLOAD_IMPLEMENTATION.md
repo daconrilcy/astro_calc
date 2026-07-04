@@ -4722,3 +4722,25 @@ Reviews:
 - Le frontend doit lire `reading.evidence_summary` pour la section de preuves et ne plus exposer les champs bruts `calculation`, `chart_emphasis`, `reason_details`, `supporting_factors` ou `importance`.
 - Verification ciblee : `cargo test -p astral_llm_api --test astral_llm_tests`.
 - Verification contrats : `cargo test -p astral_llm_api --test contracts_publish_tests`.
+
+# 2026-07-04 - Profil natal Basic 10 chapitres
+
+- Le profil `natal_basic` passe de 6 a 10 chapitres fixes pour enrichir la
+  lecture sans activer les contraintes Premium.
+- Sequence Basic: `identity`, `emotional_life`, `relationships`, `career`,
+  `communication_mind`, `family_roots`, `resources`, `inner_conflicts`,
+  `talents`, `growth_path`.
+- Les cibles de longueur passent a `85/155/300` mots par chapitre, avec une
+  structure compacte de 4 paragraphes de 30 a 60 mots.
+- Les gates qualite restent non bloquants: `evidence.enabled = false`,
+  `quality.blocking_gate = false`, `min_astro_basis_refs_per_chapter = 0`.
+- Impact attendu: augmentation notable des tokens emis et recus, car 4 prompts
+  chapitre supplementaires sont generes et chaque chapitre vise environ 15-20 %
+  de texte en plus.
+- Apres modification du JSON, synchroniser la base avec
+  `.\scripts\manage_natal_interpretation_profiles.ps1 -Submit`, puis redemarrer
+  `astral_llm_api`.
+- Verification ciblee:
+  `cargo test -p astral_llm_api --test astral_llm_interpretation_profile_tests`,
+  `cargo test -p astral_llm_api --test astral_llm_tests`,
+  `cargo test -p astral_llm_api --test astral_llm_evidence_planner_tests`.
