@@ -5,7 +5,7 @@
   "generation_mode": "chapter_orchestrated",
   "max_domains": 10,
   "max_chapters": 10,
-  "max_output_tokens": 12000,
+  "max_output_tokens": 16000,
   "max_reasoning_effort": "medium",
   "default_domain_count": 10,
   "chapter_models": {
@@ -25,27 +25,39 @@
     "talents",
     "growth_path"
   ],
+  "chapter_length_expansion_codes": [
+    "identity",
+    "emotional_life",
+    "relationships",
+    "career",
+    "communication_mind",
+    "family_roots",
+    "resources",
+    "inner_conflicts",
+    "talents",
+    "growth_path"
+  ],
   "body_structure": {
     "paragraph_count": 4,
-    "paragraph_min_words": 30,
-    "paragraph_max_words": 60,
+    "paragraph_min_words": 40,
+    "paragraph_max_words": 85,
     "style": "compact_flow"
   },
   "chapter_word_targets": {
-    "min": 85,
-    "target": 155,
-    "max": 300
+    "min": 170,
+    "target": 220,
+    "max": 340
   },
   "quality": {
     "blocking_gate": false,
-    "min_words_per_chapter": 85,
+    "min_words_per_chapter": 170,
     "max_repeated_trigrams": 3,
-    "min_astro_basis_refs_per_chapter": 0,
-    "min_interpretive_astro_basis_refs_per_chapter": 0,
+    "min_astro_basis_refs_per_chapter": 2,
+    "min_interpretive_astro_basis_refs_per_chapter": 2,
     "require_disclaimer": true
   },
   "evidence": {
     "enabled": false
   },
-  "task_fragment": "Produisez une lecture natal basic structuree chapitre par chapitre. Redigez une prose interpretative, concrete et accessible : ouvrez chaque chapitre par une idee de vie ou une tension symbolique plutot que par une liste froide de placements. Chaque chapitre doit apporter une nuance distincte, avec des transitions naturelles et moins de formulations mecaniques. Evitez de repeter visiblement les memes ouvertures, images, expressions ou fact_id deja developpes dans les chapitres precedents. Dans astro_basis.fact_id, utilisez uniquement des identifiants techniques exacts presents dans les donnees astrologiques; n'inventez jamais de pseudo-identifiants comme significant_houses, dominant_houses, keywords ou reading_plan."
+  "task_fragment": "Produisez une lecture natal basic structuree chapitre par chapitre. Redigez une prose interpretative, concrete et accessible : ouvrez chaque chapitre par une idee de vie ou une tension symbolique plutot que par une liste froide de placements. Visez environ 220 mots par chapitre, jamais sous 170 mots, avec quatre paragraphes denses de 40 a 85 mots chacun. Chaque chapitre doit apporter une nuance distincte, avec des transitions naturelles et moins de formulations mecaniques. Appuyez chaque chapitre sur au moins deux signaux astro interpretatifs distincts parmi angle, placement, aspect, maitre ou emphase de maison, puis terminez par un contrepoint ou une consequence concrete. Evitez de repeter visiblement les memes ouvertures, images, expressions ou fact_id deja developpes dans les chapitres precedents. Dans astro_basis.fact_id, utilisez uniquement des identifiants techniques exacts presents dans les donnees astrologiques; n'inventez jamais de pseudo-identifiants comme significant_houses, dominant_houses, keywords ou reading_plan."
 }

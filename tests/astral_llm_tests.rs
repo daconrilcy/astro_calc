@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use astral_llm_application::chapter_writing_guidance::ChapterWritingGuidance;
+use astral_llm_application::prompt_compiler::PromptBundle;
 use astral_llm_application::prompt_compiler::PromptCompilationInput;
 use astral_llm_application::public_evidence_summary::build_public_evidence_summary;
 use astral_llm_application::reading_response_enrichment::attach_significant_houses;
@@ -12,6 +14,7 @@ use astral_llm_application::{
 };
 use astral_llm_domain::{
     astrologer_profile::{JargonLevel, ToneProfile, WordingStyle},
+    chapter_orchestration::ReadingPlanChapter,
     engine_params::EngineParams,
     generation_request::{AudienceLevel, GenerateReadingRequest, ProductContext},
     generation_response::{
@@ -250,6 +253,50 @@ fn prompt_compiler_exposes_three_significant_houses_when_upstream_has_three() {
     assert_eq!(houses[0]["house_number"], 2);
     assert_eq!(houses[1]["house_number"], 1);
     assert_eq!(houses[2]["house_number"], 10);
+}
+
+#[test]
+fn prompt_compiler_adds_length_expansion_focus_for_basic_chapters() {
+    let catalog = test_catalog();
+    let profile = catalog
+        .interpretation_profile("natal_basic")
+        .expect("natal_basic profile");
+    let interpretation = ResolvedInterpretationContext {
+        profile: profile.clone(),
+        effective_policy: profile.to_product_generation_policy(),
+    };
+    let mut bundle = PromptBundle {
+        system_instructions: String::new(),
+        task_instructions: String::new(),
+        format_instructions: String::new(),
+        safety_instructions: String::new(),
+        data_payload: serde_json::json!({}),
+        prompt_family: "natal_prompter".into(),
+        prompt_version: "v1".into(),
+    };
+    let chapter = ReadingPlanChapter {
+        code: "identity".into(),
+        title: "Identite".into(),
+        min_words: 170,
+        target_words: 220,
+        max_words: 340,
+    };
+    let prior_chapters: Vec<ReadingChapter> = vec![];
+
+    ChapterWritingGuidance::append_upstream_directives(
+        &mut bundle,
+        &chapter,
+        &prior_chapters,
+        None,
+        "fr",
+        Some(&interpretation),
+    );
+
+    assert!(bundle.task_instructions.contains("LENGTH EXPANSION FOCUS"));
+    assert!(bundle.task_instructions.contains("target ~220"));
+    assert!(bundle
+        .task_instructions
+        .contains("Each paragraph: 40–85 words."));
 }
 
 #[test]

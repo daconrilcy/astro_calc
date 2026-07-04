@@ -280,7 +280,7 @@ fn premium_rejects_invalid_interpretive_role() {
 }
 
 #[test]
-fn basic_drops_unknown_optional_astro_basis_fact_ids() {
+fn basic_rejects_unknown_required_astro_basis_fact_ids() {
     let facts = normalize_facts(&AstroCalculationPayload {
         contract_version: "natal_structured_v14".into(),
         chart_type: "natal".into(),
@@ -318,11 +318,55 @@ fn basic_drops_unknown_optional_astro_basis_fact_ids() {
 
     AstroBasisValidator::drop_unknown_optional_fact_ids(&mut chapter, &facts, None, &policy);
 
-    assert_eq!(chapter.astro_basis.len(), 1);
-    assert_eq!(
-        chapter.astro_basis[0].fact_id.as_deref(),
-        Some("placement:sun:capricorn:house:2")
-    );
+    assert_eq!(chapter.astro_basis.len(), 2);
+    let error = AstroBasisValidator::validate_chapter(
+        &chapter,
+        &facts,
+        catalog.astro_basis_roles_view(),
+        &policy,
+    )
+    .expect_err("Basic must reject unknown fact ids once astro refs are required");
+    assert_eq!(error.detail().code.as_str(), "ASTRO_BASIS_INVALID");
+    assert!(error.detail().message.contains("unknown astro fact_id"));
+}
+
+#[test]
+fn basic_accepts_two_interpretive_astro_basis_refs() {
+    let facts = normalize_facts(&AstroCalculationPayload {
+        contract_version: "natal_structured_v14".into(),
+        chart_type: "natal".into(),
+        data: premium_payload_with_placements(),
+    });
+
+    let chapter = ReadingChapter {
+        code: "career".into(),
+        title: "Carriere".into(),
+        summary_sentence: "Resume du chapitre carriere.".into(),
+        body: "texte".into(),
+        astro_basis: vec![
+            astral_llm_domain::AstroBasisItem {
+                fact_id: Some("placement:sun:capricorn:house:2".into()),
+                label: None,
+                factor: "sun".into(),
+                interpretive_role: "core".into(),
+            },
+            astral_llm_domain::AstroBasisItem {
+                fact_id: Some("placement:moon:pisces:house:4".into()),
+                label: None,
+                factor: "moon".into(),
+                interpretive_role: "supporting".into(),
+            },
+        ],
+        confidence: ConfidenceLevel::Medium,
+        safety_flags: vec![],
+    };
+
+    let policy = bootstrap_interpretation_profiles()
+        .get("natal_basic")
+        .expect("natal_basic")
+        .to_product_generation_policy();
+    let catalog = test_reading_catalog();
+
     assert!(AstroBasisValidator::validate_chapter(
         &chapter,
         &facts,

@@ -95,7 +95,7 @@ impl ChapterWritingGuidance {
                     (t.min, t.target, t.max)
                 })
                 .unwrap_or((280, 350, 450));
-            format!(
+            let mut compact_block = format!(
                 "\n\n--- CHAPTER WRITING STRUCTURE (chapter '{}') ---\n\
                  Mandatory body layout: exactly {} paragraphs separated by blank lines.\n\
                  Each paragraph: {}–{} words.\n\
@@ -115,7 +115,17 @@ impl ChapterWritingGuidance {
                 min_w,
                 max_w,
                 target_w
-            )
+            );
+            if interpretation
+                .is_some_and(|ctx| ctx.profile.chapter_needs_length_expansion(&chapter.code))
+            {
+                compact_block.push_str(&length_expansion_focus_block(
+                    min_w,
+                    target_w,
+                    bs.paragraph_max_words,
+                ));
+            }
+            compact_block
         };
 
         if !avoid_phrases.is_empty() {

@@ -4730,13 +4730,16 @@ Reviews:
 - Sequence Basic: `identity`, `emotional_life`, `relationships`, `career`,
   `communication_mind`, `family_roots`, `resources`, `inner_conflicts`,
   `talents`, `growth_path`.
-- Les cibles de longueur passent a `85/155/300` mots par chapitre, avec une
-  structure compacte de 4 paragraphes de 30 a 60 mots.
+- Les cibles de longueur passent a `170/220/340` mots par chapitre, avec une
+  structure compacte de 4 paragraphes de 40 a 85 mots et un signal
+  d'expansion actif sur tous les chapitres Basic.
 - Les gates qualite restent non bloquants: `evidence.enabled = false`,
-  `quality.blocking_gate = false`, `min_astro_basis_refs_per_chapter = 0`.
+  `quality.blocking_gate = false`; Basic exige toutefois 2 references
+  astrologiques interpretatives valides par chapitre pour garantir la matiere
+  de lecture sans activer les packs evidence Premium.
 - Impact attendu: augmentation notable des tokens emis et recus, car 4 prompts
-  chapitre supplementaires sont generes et chaque chapitre vise environ 15-20 %
-  de texte en plus.
+  chapitre supplementaires sont generes et chaque chapitre vise environ 20 %
+  de texte en plus que la version precedente.
 - Apres modification du JSON, synchroniser la base avec
   `.\scripts\manage_natal_interpretation_profiles.ps1 -Submit`, puis redemarrer
   `astral_llm_api`.
