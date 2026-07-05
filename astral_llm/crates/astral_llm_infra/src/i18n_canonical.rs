@@ -551,10 +551,10 @@ pub fn bootstrap_public_evidence_term_labels() -> HashMap<(String, String), Stri
         ("exact", "Exact", "Exact", "Exacto", "Exakt"),
         (
             "multiple_objects",
-            "Concentration de plusieurs facteurs",
-            "Multiple-factor concentration",
-            "Concentración de varios factores",
-            "Konzentration mehrerer Faktoren",
+            "Stellium / concentration de plusieurs facteurs",
+            "Stellium / multiple-factor concentration",
+            "Stellium / concentración de varios factores",
+            "Stellium / Konzentration mehrerer Faktoren",
         ),
         (
             "essential_dignity",

@@ -209,7 +209,7 @@ fn evidence_item(
             let house = house_number?;
             object_in_house_label(catalog, locale, object, house)
         }
-        "multiple_objects" => {
+        "multiple_objects" | "sign_house_cluster" | "cluster" | "cluster_participant" => {
             let base = term_label(catalog, locale, "multiple_objects")?;
             match (locale, house_number) {
                 ("fr", Some(h)) => format!("{base} en maison {}", roman_house(h)),
@@ -501,7 +501,7 @@ fn term_label(catalog: &CanonicalCatalog, locale: &str, code: &str) -> Option<St
 fn public_kind_code(reason_code: &str, dignity_code: Option<&str>) -> String {
     match reason_code {
         "object_in_house" => "placement",
-        "multiple_objects" => "cluster",
+        "multiple_objects" | "sign_house_cluster" | "cluster" | "cluster_participant" => "cluster",
         "essential_dignity" => "essential_dignity",
         other if ["domicile", "detriment", "exaltation", "fall"].contains(&other) => {
             "essential_dignity"

@@ -25,6 +25,9 @@ pub fn fact_id_role_bucket(fact_id: &str) -> &'static str {
     if fact_id.starts_with("signal:dignity:") {
         return "signal_dignity";
     }
+    if fact_id.starts_with("signal:cluster:") {
+        return "signal_cluster";
+    }
     if fact_id.starts_with("placement:") {
         return "placement";
     }
@@ -102,6 +105,12 @@ pub fn house_number_from_fact(fact_id: &str, raw: &serde_json::Value) -> Option<
     if let Some(h) = raw.get("house").and_then(|v| v.as_u64()) {
         return u8::try_from(h).ok();
     }
+    if let Some(h) = raw
+        .pointer("/evidence/house_number")
+        .and_then(|v| v.as_u64())
+    {
+        return u8::try_from(h).ok();
+    }
     let parts: Vec<&str> = fact_id.split(':').collect();
     if parts.first() == Some(&"placement") {
         for (i, p) in parts.iter().enumerate() {
@@ -109,6 +118,12 @@ pub fn house_number_from_fact(fact_id: &str, raw: &serde_json::Value) -> Option<
                 return parts[i + 1].parse().ok();
             }
         }
+    }
+    if parts.first() == Some(&"signal") && parts.get(1) == Some(&"cluster") {
+        return parts
+            .iter()
+            .find_map(|part| part.strip_prefix("house_"))
+            .and_then(|h| h.parse().ok());
     }
     None
 }
@@ -143,6 +158,9 @@ pub fn sign_code_from_fact(fact_id: &str, raw: &serde_json::Value) -> Option<Str
     }
     if parts.len() >= 5 && parts[1] == "angle" && parts[3] == "sign" {
         return Some(parts[4].to_string());
+    }
+    if parts.len() >= 4 && parts[0] == "signal" && parts[1] == "cluster" {
+        return Some(parts[2].to_string());
     }
     None
 }

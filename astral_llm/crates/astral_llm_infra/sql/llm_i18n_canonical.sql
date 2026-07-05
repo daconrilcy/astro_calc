@@ -266,10 +266,21 @@ INSERT INTO llm_public_evidence_term_labels (term_code, locale, label) VALUES
     ('separating', 'fr', 'Séparant'), ('separating', 'en', 'Separating'), ('separating', 'es', 'Separativo'), ('separating', 'de', 'Separierend'),
     ('applying', 'fr', 'Appliquant'), ('applying', 'en', 'Applying'), ('applying', 'es', 'Aplicativo'), ('applying', 'de', 'Annähernd'),
     ('exact', 'fr', 'Exact'), ('exact', 'en', 'Exact'), ('exact', 'es', 'Exacto'), ('exact', 'de', 'Exakt'),
-    ('multiple_objects', 'fr', 'Concentration de plusieurs facteurs'), ('multiple_objects', 'en', 'Multiple-factor concentration'), ('multiple_objects', 'es', 'Concentración de varios factores'), ('multiple_objects', 'de', 'Konzentration mehrerer Faktoren'),
+    ('multiple_objects', 'fr', 'Stellium / concentration de plusieurs facteurs'), ('multiple_objects', 'en', 'Stellium / multiple-factor concentration'), ('multiple_objects', 'es', 'Stellium / concentración de varios factores'), ('multiple_objects', 'de', 'Stellium / Konzentration mehrerer Faktoren'),
     ('essential_dignity', 'fr', 'Dignité essentielle'), ('essential_dignity', 'en', 'Essential dignity'), ('essential_dignity', 'es', 'Dignidad esencial'), ('essential_dignity', 'de', 'Essenzielle Würde'),
     ('domicile', 'fr', 'Domicile'), ('domicile', 'en', 'Domicile'), ('domicile', 'es', 'Domicilio'), ('domicile', 'de', 'Domizil'),
     ('detriment', 'fr', 'Exil'), ('detriment', 'en', 'Detriment'), ('detriment', 'es', 'Exilio'), ('detriment', 'de', 'Exil'),
     ('exaltation', 'fr', 'Exaltation'), ('exaltation', 'en', 'Exaltation'), ('exaltation', 'es', 'Exaltación'), ('exaltation', 'de', 'Erhöhung'),
     ('fall', 'fr', 'Chute'), ('fall', 'en', 'Fall'), ('fall', 'es', 'Caída'), ('fall', 'de', 'Fall')
 ON CONFLICT (term_code, locale) DO NOTHING;
+
+UPDATE llm_public_evidence_term_labels
+SET label = CASE locale
+    WHEN 'fr' THEN 'Stellium / concentration de plusieurs facteurs'
+    WHEN 'en' THEN 'Stellium / multiple-factor concentration'
+    WHEN 'es' THEN 'Stellium / concentración de varios factores'
+    WHEN 'de' THEN 'Stellium / Konzentration mehrerer Faktoren'
+    ELSE label
+END
+WHERE term_code = 'multiple_objects'
+  AND locale IN ('fr', 'en', 'es', 'de');

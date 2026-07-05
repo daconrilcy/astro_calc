@@ -353,8 +353,16 @@ fn public_evidence_summary_localizes_frontend_proof_section_in_french() {
     assert!(labels.contains(&"Mercure en maison X"));
     assert!(labels.contains(&"Vénus en maison X"));
     assert!(labels.contains(&"Milieu du Ciel en maison X"));
-    assert!(labels.contains(&"Concentration de plusieurs facteurs en maison X"));
+    assert!(labels.contains(&"Stellium / concentration de plusieurs facteurs en maison X"));
     assert!(labels.contains(&"Vénus en domicile"));
+    assert!(
+        summary.dominant_houses[0]
+            .evidence
+            .iter()
+            .filter(|item| item.kind_code == "cluster")
+            .count()
+            >= 4
+    );
 
     let serialized = serde_json::to_string(&summary).expect("serialize");
     for forbidden in ["Career", "Very high", "Sun in house"] {
@@ -410,6 +418,9 @@ fn frontend_evidence_payload() -> serde_json::Value {
                         { "reason_code": "object_in_house", "object_code": "venus", "house_number": 10, "theme_code": "career" },
                         { "reason_code": "object_in_house", "object_code": "mc", "house_number": 10, "theme_code": "career" },
                         { "reason_code": "multiple_objects", "house_number": 10, "theme_code": "career" },
+                        { "reason_code": "sign_house_cluster", "house_number": 10, "theme_code": "career" },
+                        { "reason_code": "cluster", "house_number": 10, "theme_code": "career" },
+                        { "reason_code": "cluster_participant", "house_number": 10, "theme_code": "career" },
                         { "reason_code": "essential_dignity", "object_code": "venus", "dignity_type": "domicile" }
                     ]
                 },

@@ -409,7 +409,7 @@ fn label_from_fact_id(
                     _ => format!("{object} dominant"),
                 });
             }
-            "signal" if fact_id.starts_with("signal:cluster:") => {
+            "signal" | "cluster" if fact_id.starts_with("signal:cluster:") => {
                 return humanize_cluster_signal(humanizer, fact_id, locale);
             }
             _ => {}
@@ -491,12 +491,12 @@ fn humanize_cluster_signal(
         .strip_prefix("house_")
         .and_then(|h| h.parse::<u8>().ok());
     Some(match (locale, house) {
-        ("fr", Some(h)) => format!("Concentration en {sign} en maison {h}"),
-        ("es", Some(h)) => format!("Concentración en {sign} en casa {h}"),
-        ("de", Some(h)) => format!("Konzentration in {sign} im Haus {h}"),
-        (_, Some(h)) => format!("Concentration in {sign} in house {h}"),
-        ("fr", None) => format!("Concentration en {sign}"),
-        _ => format!("Concentration in {sign}"),
+        ("fr", Some(h)) => format!("Stellium en {sign}, maison {h}"),
+        ("es", Some(h)) => format!("Stellium en {sign}, casa {h}"),
+        ("de", Some(h)) => format!("Stellium in {sign}, Haus {h}"),
+        (_, Some(h)) => format!("Stellium in {sign}, house {h}"),
+        ("fr", None) => format!("Stellium en {sign}"),
+        _ => format!("Stellium in {sign}"),
     })
 }
 

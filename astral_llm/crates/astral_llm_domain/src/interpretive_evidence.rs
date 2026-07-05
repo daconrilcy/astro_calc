@@ -30,7 +30,7 @@ impl EvidenceKindFamily {
             "essential_dignity" | "accidental_dignity" => Self::Dignity,
             "planetary_condition" | "sect_condition" | "lunar_phase" => Self::Condition,
             "dominant_planet" | "element_balance" | "modality_balance" => Self::Balance,
-            "house_emphasis" | "house_axis" => Self::Pattern,
+            "house_emphasis" | "house_axis" | "cluster" => Self::Pattern,
             "domain_score" => Self::DomainScore,
             _ => Self::Other,
         }

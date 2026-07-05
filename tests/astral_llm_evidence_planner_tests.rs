@@ -11,6 +11,7 @@ use astral_llm_domain::{
     astro_fact::NormalizedAstroFacts,
     astrologer_profile::{JargonLevel, ToneProfile, WordingStyle},
     engine_params::EngineParams,
+    interpretive_evidence::EvidenceKindFamily,
     output_contract::{ChapterContract, GenerationMode, OutputFormat},
     provider::ProviderKind,
     AstroCalculationPayload, AstrologerProfile, AudienceLevel, GenerateReadingRequest,
@@ -536,6 +537,47 @@ fn prompt_pack_humanizes_ruler_labels_in_french() {
     assert!(
         !labels.iter().any(|l| l.contains("Maitre (mc)")),
         "raw ruler label should not leak to prompt pack"
+    );
+}
+
+#[test]
+fn cluster_signal_becomes_stellium_pattern_evidence() {
+    let facts = normalize(&rich_payload_from_golden());
+    let catalog = catalog_with_evidence();
+    let pool = InterpretiveEvidenceBuilder::build(&facts, &catalog.evidence).expect("build pool");
+    let cluster = pool
+        .evidence
+        .iter()
+        .find(|e| e.fact_id == "signal:cluster:capricorn:house_2")
+        .expect("cluster evidence");
+
+    assert_eq!(cluster.kind_code, "cluster");
+    assert_eq!(cluster.family, EvidenceKindFamily::Pattern);
+    assert_eq!(cluster.sign_code.as_deref(), Some("capricorn"));
+    assert_eq!(cluster.house_number, Some(2));
+
+    let pack = astral_llm_domain::ChapterEvidencePack {
+        chapter_code: "resources".into(),
+        core: vec![cluster.clone()],
+        supporting: vec![],
+        nuance: vec![],
+        avoid_repeating: vec![],
+    };
+    let block =
+        AstroPayloadNormalizer::to_chapter_evidence_pack_block(&pack, &catalog, "fr", &facts);
+    let labels: Vec<String> = ["core", "supporting", "nuance"]
+        .iter()
+        .flat_map(|tier| {
+            block[*tier]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v["label"].as_str().map(str::to_string))
+        })
+        .collect();
+    assert!(
+        labels.iter().any(|l| l.contains("Stellium")),
+        "expected localized stellium label in prompt pack, got: {labels:?}"
     );
 }
 

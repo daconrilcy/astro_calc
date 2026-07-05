@@ -15,6 +15,13 @@ Commandes de verification:
 - `cargo test -p astral_llm_application --test natal_explanations_tests`
 - `cargo test -p astral_llm_providers`
 
+# 2026-07-05 - stellium dans evidences et interpretations
+
+- les signaux `cluster:*` du payload natal sont maintenant exposes au LLM comme evidences interpretatives `cluster` (famille pattern) au lieu d'etre confondus avec un placement simple;
+- extraction explicite du signe et de la maison pour ces clusters, afin que le planner et les prompts puissent citer le regroupement comme fait astrologique propre;
+- les libelles publics `multiple_objects` mentionnent desormais le stellium / la concentration de plusieurs facteurs dans une maison;
+- verification ciblee: resume public des preuves et pack Premium localise en francais.
+
 # 2026-06-25 - natal explanations house-axis justification context
 
 Resume court:

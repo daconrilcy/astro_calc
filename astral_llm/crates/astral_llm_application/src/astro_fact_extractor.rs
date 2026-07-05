@@ -677,6 +677,12 @@ fn extract_signal(
             "aspect",
             AstroFactUsage::InterpretiveBasis,
         )
+    } else if signal_key.starts_with("cluster:") {
+        (
+            AstroFactKind::HousePlacement,
+            "cluster",
+            AstroFactUsage::InterpretiveBasis,
+        )
     } else if signal_key.contains("dignity") {
         (
             AstroFactKind::Dignity,
