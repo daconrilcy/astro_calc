@@ -13,7 +13,7 @@ chrono-tz = "0.10"
 dotenvy = "0.15"
 hex = "0.4"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"
 sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "postgres", "chrono", "json"] }
 swiss_eph = { package = "swiss-eph", version = "0.2.1", optional = true }
@@ -121,6 +121,10 @@ path = "../tests/natal_reuse_policy_tests.rs"
 [[test]]
 name = "calculation_reference_loader_tests"
 path = "../tests/calculation_reference_loader_tests.rs"
+
+[[test]]
+name = "calculation_profiles_tests"
+path = "../tests/calculation_profiles_tests.rs"
 
 [[test]]
 name = "transient_chart_tests"

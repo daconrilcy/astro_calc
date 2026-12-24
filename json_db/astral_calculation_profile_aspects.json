@@ -1,0 +1,118 @@
+{
+  "name": "astral_calculation_profile_aspects",
+  "structure": {
+    "columns": {
+      "profile_id": "integer, FK -> astral_calculation_profiles.id",
+      "aspect_id": "integer, FK -> astral_aspects.id",
+      "intensity_thresholds": "json"
+    },
+    "constraints": {
+      "unique_key": [
+        "profile_id",
+        "aspect_id"
+      ]
+    }
+  },
+  "data": [
+    {
+      "profile_id": 1,
+      "aspect_id": 1,
+      "intensity_thresholds": {
+        "exact_orb_deg": 1.0,
+        "strong_ratio": 0.33,
+        "moderate_ratio": 0.66,
+        "weak_ratio": 1.0
+      }
+    },
+    {
+      "profile_id": 1,
+      "aspect_id": 2,
+      "intensity_thresholds": {
+        "exact_orb_deg": 0.8,
+        "strong_ratio": 0.33,
+        "moderate_ratio": 0.66,
+        "weak_ratio": 1.0
+      }
+    },
+    {
+      "profile_id": 1,
+      "aspect_id": 3,
+      "intensity_thresholds": {
+        "exact_orb_deg": 1.0,
+        "strong_ratio": 0.33,
+        "moderate_ratio": 0.66,
+        "weak_ratio": 1.0
+      }
+    },
+    {
+      "profile_id": 1,
+      "aspect_id": 4,
+      "intensity_thresholds": {
+        "exact_orb_deg": 1.0,
+        "strong_ratio": 0.33,
+        "moderate_ratio": 0.66,
+        "weak_ratio": 1.0
+      }
+    },
+    {
+      "profile_id": 1,
+      "aspect_id": 5,
+      "intensity_thresholds": {
+        "exact_orb_deg": 1.0,
+        "strong_ratio": 0.33,
+        "moderate_ratio": 0.66,
+        "weak_ratio": 1.0
+      }
+    },
+    {
+      "profile_id": 2,
+      "aspect_id": 1,
+      "intensity_thresholds": {
+        "exact_orb_deg": 1.0,
+        "strong_ratio": 0.33,
+        "moderate_ratio": 0.66,
+        "weak_ratio": 1.0
+      }
+    },
+    {
+      "profile_id": 2,
+      "aspect_id": 2,
+      "intensity_thresholds": {
+        "exact_orb_deg": 0.8,
+        "strong_ratio": 0.33,
+        "moderate_ratio": 0.66,
+        "weak_ratio": 1.0
+      }
+    },
+    {
+      "profile_id": 2,
+      "aspect_id": 3,
+      "intensity_thresholds": {
+        "exact_orb_deg": 1.0,
+        "strong_ratio": 0.33,
+        "moderate_ratio": 0.66,
+        "weak_ratio": 1.0
+      }
+    },
+    {
+      "profile_id": 2,
+      "aspect_id": 4,
+      "intensity_thresholds": {
+        "exact_orb_deg": 1.0,
+        "strong_ratio": 0.33,
+        "moderate_ratio": 0.66,
+        "weak_ratio": 1.0
+      }
+    },
+    {
+      "profile_id": 2,
+      "aspect_id": 5,
+      "intensity_thresholds": {
+        "exact_orb_deg": 1.0,
+        "strong_ratio": 0.33,
+        "moderate_ratio": 0.66,
+        "weak_ratio": 1.0
+      }
+    }
+  ]
+}

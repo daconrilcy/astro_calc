@@ -31,6 +31,17 @@ pub struct ReferenceRepository {
 }
 
 #[async_trait]
+impl crate::application::ports::CalculationProfileReader for ReferenceRepository {
+    async fn calculation_profile(
+        &self,
+        version_id: i32,
+        code: &str,
+    ) -> Result<crate::domain::CalculationProfileSnapshot, RuntimeError> {
+        self.inner.calculation_profile(version_id, code).await
+    }
+}
+
+#[async_trait]
 impl ReferenceSystemLookup for ReferenceRepository {
     async fn zodiacal_reference_system_id_by_key(&self, key: &str) -> Result<i32, RuntimeError> {
         ReferenceRepository::zodiacal_reference_system_id_by_key(self, key).await

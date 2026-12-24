@@ -1,5 +1,90 @@
 //! Module astral_calculator\src\domain\natal_input.rs du moteur astral_calculator.
 
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AstrologyProfile {
+    Traditional,
+    Modern,
+}
+
+impl AstrologyProfile {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Traditional => "traditional",
+            Self::Modern => "modern",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CandidateSelection {
+    pub astrology_profile: AstrologyProfile,
+    pub reference_version_id: i32,
+    pub interpretation_profile_code: Option<String>,
+    pub predictive_profile_code: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CandidateRequest<T> {
+    pub subject_label: Option<String>,
+    pub selection: CandidateSelection,
+    pub input: T,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CandidateLocation {
+    pub latitude_deg: f64,
+    pub longitude_deg: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CivilInterval {
+    pub start: NaiveDateTime,
+    pub end: NaiveDateTime,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "precision", rename_all = "snake_case", deny_unknown_fields)]
+pub enum CivilPrecision {
+    Exact {
+        time: NaiveTime,
+        timezone: String,
+        utc_offset_seconds: Option<i32>,
+    },
+    Approximate {
+        time: NaiveTime,
+        timezone: Option<String>,
+        utc_offset_seconds: Option<i32>,
+        interval: Option<CivilInterval>,
+    },
+    Unknown {
+        timezone: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CandidateSystems {
+    pub zodiacal_reference_system: String,
+    pub coordinate_reference_system: String,
+    pub house_system: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CandidateBirth {
+    pub date: NaiveDate,
+    pub precision: CivilPrecision,
+    pub location: Option<CandidateLocation>,
+    pub systems: CandidateSystems,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 /// Structure NatalChartInput.
 pub struct NatalChartInput {

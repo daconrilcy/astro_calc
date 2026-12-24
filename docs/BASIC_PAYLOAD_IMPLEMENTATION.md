@@ -1,3 +1,132 @@
+## Calcul astrologique · P2 · Écoles et règles
+
+Avancée — Les deux écoles sont isolées sur la révision 003.
+Blocage — Aucun sur P2. La revue indépendante a rendu CLEAN.
+Décision — Vérifier les opérations candidates avant de les raccorder aux mesures astronomiques.
+
+### Point de départ et recette
+
+Base `main@1e2352f`, arbre propre. V00 constate les seules compositions de
+recette de P1. Aucune instance Astral de développement à mettre à jour.
+La base de référence contient un seul brouillon non verrouillé, quatre systèmes,
+12 domiciles primaires traditionnels et trois modernes. Chacune des deux écoles
+compte 39 règles d’orbe actives dont cinq de progression hors périmètre,
+19 natales, dix de transit et cinq de ciel à ciel. Les 38 règles de dignité
+essentielle constituent une série distincte.
+
+Le [conteneur isolé de P1](#suivi-de-recette) héberge les bases de P2.
+`p2_vierge` et `p2_bis` sont initialement vides. `p2_upgrade` et `p2_panne`
+sont des copies de `p1_vierge` en 002 avec 157 tables publiques et 32 calculs.
+`p2_socle` a été installée directement en 002 sans calcul, avant les changements.
+`p2_histoire` reprend les 197 tables de `p1_c1_hist`, également en 002.
+Les sorties de contrôle de P2 sont réservées à `tmp_target/p2-*`.
+Le répertoire `tmp_target/p2-002` contient les sources d’installation
+extraites du commit `1e2352f`. Les séries `p2_t1_*` puis `p2_pub_*` utilisent
+chacune les suffixes `a` et `b` pour les bases vierges, `old` pour le socle
+002 de ce commit et `bad` pour le même socle avec une règle modifiée.
+`p2_pub_hist` est une nouvelle copie de `p1_c1_hist`. `p2_pub_val` est la
+copie de validation de `p2_pub_a`. `p2_validation` a servi
+au contrôle HTTP intermédiaire. Les anciennes copies `p2_upgrade` et
+`p2_panne` précèdent la première correction de P1. L’absence de la colonne
+`updated_at` des services a fait refuser la première, malgré son marqueur 002.
+Ces copies ne participent pas aux mesures de conformité.
+La série `p2_v05_*` reprend les suffixes `a`, `b`, `old`, `bad`, `hist` et
+`val` après ajout de la borne de durée aux deux profils.
+La série `p2_c1_*` reprend ces suffixes pour la première correction.
+La base `p2_c2_val` est une nouvelle copie de `p2_c1_a`. La sonde de
+conversion avant correction est `tmp_target/p2-float-transport.exe` avec
+ses symboles dans `tmp_target/p2-float-transport.pdb`.
+
+### Publication 003
+
+Sur la série `p2_v05`, les deux installations et la montée de version
+depuis 002 donnent chacune 159 tables publiques, 1 882 lignes et 222 clés
+étrangères. La comparaison porte sur les colonnes, contraintes et index
+ainsi que sur toutes les lignes, hors horodatages techniques des profils
+éditoriaux et des services. Aucune différence. Sur la copie avec historique,
+les 49 tables contrôlées restent identiques, dont les 32 calculs, 852 aspects,
+448 positions et 384 cuspides. La migration refuse un orbe de 77° substitué
+aux 10° du brouillon original, conserve le marqueur 002 et ne laisse
+aucune table de profil de calcul partiellement installée.
+
+La révision verrouillée `calculation_2026_v1` donne 12 maîtrises par école,
+35 règles actives sur les cinq majeurs par école et 38 règles essentielles
+communes, indépendantes des maîtrises modernes. Sur une copie de travail de
+la publication, le contrôleur refuse le Soleil classé comme angle, l’Ascendant
+comme maître du Bélier et la suppression d’une condition accidentelle.
+
+### Choix de la règle
+
+Le dépôt charge l’école et la version demandées en une requête. Le calcul pur
+ordonne les règles par contexte, priorité, nombre d’identifiants explicites,
+puis nombre de classes précises. Une égalité entre règles distinctes échoue.
+La décision contient les règles candidates, le sens et le rang, le seuil et
+l’identifiant de la règle retenue ou celui de la définition natale utilisée.
+
+Dans une base éphémère, la [fixture](../tests/calculation_profile_fixture.rs)
+publie une seconde révision avec un orbe moderne de 7° pour la conjonction
+Soleil–Mercure. La séparation de 8,4796° de B est retenue en traditionnel
+à 10° et refusée en moderne à 7°. La révision moderne d’origine reste à 10°.
+Le sextile ordinaire inclut exactement 4° et exclut le flottant suivant.
+
+### Entrées candidates
+
+L’entrée commune sépare l’école, la révision des règles, le profil prédictif
+et le profil éditorial. Le natal complet demande un lieu. Le simplifié peut
+conserver une précision limitée. Une heure exacte, une journée sans heure
+et une fenêtre approximative sont distinctes. La durée maximale d’une fenêtre
+explicite vient du profil, soit 180 000 secondes pour les deux écoles.
+La construction exhaustive de l’ensemble des instants relève de P6.
+
+L’horoscope compare sa sélection à l’identité obtenue par un port de lecture.
+Le test fournit un adaptateur de recette. Le champ historique
+`calculation_profile_id` désigne un profil prédictif et ne prouve aucune
+école. La persistance des nouvelles identités relève de P5.
+
+Rejouer les blocs 1, 2 et 5 de la [matrice](cadrage/plan-corrections-calcul-astrologique.md#7-verification-matrix)
+avec les variables de recette de P1 et une base 003. Le témoin à deux versions
+s’exécute dans le bloc 2 sur une base éphémère. Le bloc 5 lit le catalogue et
+exerce les entrées candidates. Voir la [revue générale](reviews/astral_calculator_refactor/REV-CALCUL-P2.md)
+et la [revue des frontières](reviews/astral_calculator_refactor_feature_boundaries/REV-CALCUL-P2.md).
+
+### Première correction de P2
+
+La revue de `7b3c2b46` a mis en évidence une différence entre les types
+admis par PostgreSQL et ceux que le calculateur peut lire. Le contrôle
+avant publication vérifie désormais les entiers, les nombres finis, les
+bornes, les champs obligatoires et les valeurs facultatives.
+
+Sur `p2_c1`, la comparaison des schémas, des données et de l’historique
+reproduit les résultats de la série précédente. Les essais transactionnels
+rejettent les quinze variantes invalides, dont l’identifiant fractionnaire,
+le poids de maîtrise absent, les nombres non finis et deux seuils distincts
+devenant égaux en double précision. Le brouillon témoin valide, une borne
+facultative nulle et une limite différente restent publiables.
+
+### Deuxième correction de P2
+
+Sur `948c2d64`, les 424 tests Windows ont réussi en 75,49 s. La relecture
+a révélé deux seuils voisins que le décodeur JSON confondait. PostgreSQL
+distingue `0.65999999999999808` et `0.65999999999999809`. Le premier
+produit la représentation binaire `3fe51eb851eb850d`, le second
+`3fe51eb851eb850e`. La lecture JSON initiale donnait deux fois la première.
+Le test de publication utilise désormais ces deux valeurs pour contrôler
+la lecture par le dépôt avec le décodage `float_roundtrip` de `serde_json`.
+
+Sur l’arbre `3b4368cc8d902e92e7aca956272a3a705dc1c595`, V01 réussit
+avec 57 tests de gouvernance, V02 avec le témoin de publication et V05
+avec douze tests. Le bloc 16 sous Windows réussit avec 424 tests en 101,97 s.
+La qualification multiplateforme complète reste prévue en P10.
+Le relecteur n’a pas pu comparer les scores Clippy avant et après.
+
+### Frontières
+
+Avant le développement du chargeur, le relecteur a approuvé le passage de
+sept à neuf fichiers de production pour P2-T2. Le module privé des références
+exige un réexport explicite par `domain/mod.rs`. Le dépôt
+`infra/db/reference_repository.rs` possède l’accès privé aux requêtes SQL
+et peut ainsi implémenter le port sans exposer l’infrastructure au domaine.
+
 ## Calcul astrologique · P1 · Restitution natale
 
 Avancée — Les 32 demandes de la matrice aboutissent au premier appel et à la relecture.

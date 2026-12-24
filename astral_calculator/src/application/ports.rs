@@ -140,6 +140,15 @@ pub trait ReferenceVersionProvider: Send + Sync {
 }
 
 #[async_trait]
+pub trait CalculationProfileReader: Send + Sync {
+    async fn calculation_profile(
+        &self,
+        version_id: i32,
+        code: &str,
+    ) -> Result<crate::domain::CalculationProfileSnapshot, RuntimeError>;
+}
+
+#[async_trait]
 pub trait CalculationReferenceLoader: Send + Sync {
     async fn sign_references(&self) -> Result<Vec<crate::domain::SignReference>, RuntimeError>;
     async fn house_references(&self) -> Result<Vec<crate::domain::HouseReference>, RuntimeError>;

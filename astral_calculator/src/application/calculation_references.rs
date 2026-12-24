@@ -4,6 +4,23 @@ use crate::application::ports::{
 use crate::domain::CalculationReferenceData;
 use crate::shared::error::RuntimeError;
 
+pub async fn load_calculation_profile<
+    R: crate::application::ports::CalculationProfileReader + ?Sized,
+>(
+    repository: &R,
+    version_id: i32,
+    code: &str,
+) -> Result<crate::domain::CalculationProfileSnapshot, RuntimeError> {
+    let snapshot = repository.calculation_profile(version_id, code).await?;
+    crate::astrology::profile::validate_profile(&snapshot)?;
+    if snapshot.profile.reference_version_id != version_id || snapshot.profile.code != code {
+        return Err(RuntimeError::InvalidRuntimeTable(
+            "calculation profile identity mismatch".into(),
+        ));
+    }
+    Ok(snapshot)
+}
+
 pub async fn load_calculation_reference_data<R>(
     repository: &R,
 ) -> Result<CalculationReferenceData, RuntimeError>

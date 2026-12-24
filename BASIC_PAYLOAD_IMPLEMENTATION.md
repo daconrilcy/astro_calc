@@ -1,3 +1,21 @@
+## Calcul astrologique · P2 · Sélection des règles
+
+Avancée — Les deux écoles ont chacune un maître primaire pour chacun des douze signes.
+Blocage — Aucun sur P2, validé après deux corrections.
+Décision — Conserver les routes existantes jusqu’à la bascule prévue par le plan.
+
+La révision SQL 003 publie `calculation_2026_v1`. Les deux écoles partagent
+neuf maîtrises. Pour le Scorpion, le Verseau et les Poissons, l’école
+traditionnelle retient respectivement Mars, Saturne et Jupiter. L’école moderne
+retient Pluton, Uranus et Neptune. La série classique des dignités essentielles
+reste commune aux deux écoles.
+
+Le calcul distingue les seuils de phase, de station et d’intensité.
+La règle de transit vers un thème natal tient compte du sens de la relation.
+Seul le contexte natal admet le recours à la limite portée par la définition
+de l’aspect, quand le profil l’autorise. Le [suivi de P2](docs/BASIC_PAYLOAD_IMPLEMENTATION.md)
+décrit la migration et les contrôles de conservation.
+
 ## Calcul astrologique · P1 · Restitution natale
 
 Avancée — Les thèmes C et E de l’audit sont à nouveau restituables.

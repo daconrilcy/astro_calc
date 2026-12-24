@@ -1,0 +1,758 @@
+{
+  "name": "astral_calculation_profiles",
+  "structure": {
+    "columns": {
+      "id": "integer, primary key",
+      "reference_version_id": "integer, FK -> astral_reference_versions.id",
+      "astral_system_id": "integer, FK -> astral_systems.id",
+      "code": "string",
+      "phase_exact_deg": "number",
+      "station_deg_per_day": "number",
+      "intensity_thresholds": "json",
+      "score_parameters": "json",
+      "allow_natal_definition_fallback": "boolean",
+      "body_types": "json",
+      "max_civil_window_seconds": "integer"
+    },
+    "constraints": {
+      "unique_key": [
+        "reference_version_id",
+        "astral_system_id"
+      ],
+      "unique_keys": [
+        [
+          "reference_version_id",
+          "code"
+        ]
+      ]
+    }
+  },
+  "data": [
+    {
+      "id": 1,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "code": "traditional",
+      "phase_exact_deg": 0.1,
+      "station_deg_per_day": 0.0001,
+      "intensity_thresholds": {
+        "strong_ratio": 0.33,
+        "moderate_ratio": 0.66,
+        "weak_ratio": 1.0
+      },
+      "score_parameters": {
+        "essential_score_profile_id": 1,
+        "accidental_score_profile_id": 1,
+        "essential_weights": [
+          {
+            "score_profile_id": 1,
+            "essential_dignity_types_id": 1,
+            "score_value": 5,
+            "functional_weight": 1.0,
+            "expression_weight": 0.7,
+            "intensity_weight": 0.6
+          },
+          {
+            "score_profile_id": 1,
+            "essential_dignity_types_id": 2,
+            "score_value": 4,
+            "functional_weight": 0.9,
+            "expression_weight": 0.6,
+            "intensity_weight": 0.9
+          },
+          {
+            "score_profile_id": 1,
+            "essential_dignity_types_id": 5,
+            "score_value": 3,
+            "functional_weight": 0.6,
+            "expression_weight": 0.7,
+            "intensity_weight": 0.3
+          },
+          {
+            "score_profile_id": 1,
+            "essential_dignity_types_id": 6,
+            "score_value": 2,
+            "functional_weight": 0.4,
+            "expression_weight": 0.5,
+            "intensity_weight": 0.2
+          },
+          {
+            "score_profile_id": 1,
+            "essential_dignity_types_id": 7,
+            "score_value": 1,
+            "functional_weight": 0.2,
+            "expression_weight": 0.4,
+            "intensity_weight": 0.1
+          },
+          {
+            "score_profile_id": 1,
+            "essential_dignity_types_id": 3,
+            "score_value": -5,
+            "functional_weight": -1.0,
+            "expression_weight": -0.8,
+            "intensity_weight": 0.4
+          },
+          {
+            "score_profile_id": 1,
+            "essential_dignity_types_id": 4,
+            "score_value": -4,
+            "functional_weight": -0.9,
+            "expression_weight": -0.7,
+            "intensity_weight": 0.4
+          },
+          {
+            "score_profile_id": 1,
+            "essential_dignity_types_id": 8,
+            "score_value": -5,
+            "functional_weight": -0.6,
+            "expression_weight": -0.5,
+            "intensity_weight": 0.2
+          }
+        ],
+        "accidental_weights": [
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 1,
+            "score_value": 4,
+            "functional_weight": 0.9,
+            "expression_weight": 0.8,
+            "intensity_weight": 0.9
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 2,
+            "score_value": 2,
+            "functional_weight": 0.5,
+            "expression_weight": 0.5,
+            "intensity_weight": 0.4
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 3,
+            "score_value": -2,
+            "functional_weight": -0.4,
+            "expression_weight": -0.4,
+            "intensity_weight": -0.2
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 6,
+            "score_value": -2,
+            "functional_weight": -0.4,
+            "expression_weight": -0.5,
+            "intensity_weight": 0.5
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 5,
+            "score_value": 1,
+            "functional_weight": 0.3,
+            "expression_weight": 0.3,
+            "intensity_weight": 0.2
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 12,
+            "score_value": -5,
+            "functional_weight": -0.9,
+            "expression_weight": -0.8,
+            "intensity_weight": 0.8
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 13,
+            "score_value": -4,
+            "functional_weight": -0.7,
+            "expression_weight": -0.7,
+            "intensity_weight": 0.5
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 11,
+            "score_value": 5,
+            "functional_weight": 1,
+            "expression_weight": 0.9,
+            "intensity_weight": 1
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 4,
+            "score_value": 3,
+            "functional_weight": 0.6,
+            "expression_weight": 0.7,
+            "intensity_weight": 0.4
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 9,
+            "score_value": 1,
+            "functional_weight": 0.2,
+            "expression_weight": 0.2,
+            "intensity_weight": 0.3
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 10,
+            "score_value": -1,
+            "functional_weight": -0.2,
+            "expression_weight": -0.2,
+            "intensity_weight": 0.1
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 14,
+            "score_value": 1,
+            "functional_weight": 0.1,
+            "expression_weight": 0.1,
+            "intensity_weight": 0.1
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 15,
+            "score_value": 1,
+            "functional_weight": 0.1,
+            "expression_weight": 0.1,
+            "intensity_weight": 0.1
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 16,
+            "score_value": 1,
+            "functional_weight": 0.1,
+            "expression_weight": 0.1,
+            "intensity_weight": 0.1
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 19,
+            "score_value": 1,
+            "functional_weight": 0.2,
+            "expression_weight": 0.2,
+            "intensity_weight": 0.1
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 20,
+            "score_value": -1,
+            "functional_weight": -0.2,
+            "expression_weight": -0.2,
+            "intensity_weight": 0.1
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 21,
+            "score_value": 1,
+            "functional_weight": 0.2,
+            "expression_weight": 0.2,
+            "intensity_weight": 0.2
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 22,
+            "score_value": -1,
+            "functional_weight": -0.2,
+            "expression_weight": -0.2,
+            "intensity_weight": 0.2
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 23,
+            "score_value": 1,
+            "functional_weight": 0.2,
+            "expression_weight": 0.2,
+            "intensity_weight": 0.2
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 24,
+            "score_value": -1,
+            "functional_weight": -0.2,
+            "expression_weight": -0.2,
+            "intensity_weight": 0.2
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 37,
+            "score_value": 2,
+            "functional_weight": 0.3,
+            "expression_weight": 0.1,
+            "intensity_weight": 0.5
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 38,
+            "score_value": 2,
+            "functional_weight": 0.4,
+            "expression_weight": 0.3,
+            "intensity_weight": 0.2
+          }
+        ],
+        "accidental_parameters": {
+          "id": 1,
+          "code": "basic_mvp",
+          "overall_score_baseline": 0.5,
+          "overall_score_min": 0.0,
+          "overall_score_max": 1.0,
+          "angle_proximity_max_orb_deg": 10.0,
+          "is_active": true
+        },
+        "dominance_score_profile_id": 2,
+        "dominance_weights": [
+          {
+            "score_profile_id": 2,
+            "factor_type_id": 9,
+            "weight": 1.4,
+            "min_value": 0.0,
+            "max_value": 1.0,
+            "normalization_method": "binary",
+            "factor_code": "chart_ruler"
+          },
+          {
+            "score_profile_id": 2,
+            "factor_type_id": 10,
+            "weight": 1.3,
+            "min_value": 0.0,
+            "max_value": 1.0,
+            "normalization_method": "normalized_axis",
+            "factor_code": "angularity"
+          },
+          {
+            "score_profile_id": 2,
+            "factor_type_id": 11,
+            "weight": 1.2,
+            "min_value": 0.0,
+            "max_value": 1.0,
+            "normalization_method": "normalized_axis",
+            "factor_code": "condition_strength"
+          },
+          {
+            "score_profile_id": 2,
+            "factor_type_id": 12,
+            "weight": 1.1,
+            "min_value": 0.0,
+            "max_value": 1.0,
+            "normalization_method": "normalized_axis",
+            "factor_code": "visibility"
+          },
+          {
+            "score_profile_id": 2,
+            "factor_type_id": 13,
+            "weight": 1.0,
+            "min_value": 0.0,
+            "max_value": 1.0,
+            "normalization_method": "rank_bonus",
+            "factor_code": "most_elevated"
+          },
+          {
+            "score_profile_id": 2,
+            "factor_type_id": 14,
+            "weight": 0.9,
+            "min_value": 0.0,
+            "max_value": 1.0,
+            "normalization_method": "binary_or_scaled",
+            "factor_code": "luminary_emphasis"
+          },
+          {
+            "score_profile_id": 2,
+            "factor_type_id": 15,
+            "weight": 0.8,
+            "min_value": 0.0,
+            "max_value": 1.0,
+            "normalization_method": "scaled_count",
+            "factor_code": "house_rulership_load"
+          },
+          {
+            "score_profile_id": 2,
+            "factor_type_id": 16,
+            "weight": 0.8,
+            "min_value": 0.0,
+            "max_value": 1.0,
+            "normalization_method": "scaled_count",
+            "factor_code": "aspect_centrality"
+          }
+        ]
+      },
+      "allow_natal_definition_fallback": true,
+      "body_types": {
+        "1": "luminary",
+        "2": "luminary",
+        "3": "personal_planet",
+        "4": "personal_planet",
+        "5": "personal_planet",
+        "6": "social_planet",
+        "7": "social_planet",
+        "8": "transpersonal_planet",
+        "9": "transpersonal_planet",
+        "10": "transpersonal_planet",
+        "11": "angle",
+        "12": "angle",
+        "13": "angle",
+        "14": "angle"
+      },
+      "max_civil_window_seconds": 180000
+    },
+    {
+      "id": 2,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "code": "modern",
+      "phase_exact_deg": 0.1,
+      "station_deg_per_day": 0.0001,
+      "intensity_thresholds": {
+        "strong_ratio": 0.33,
+        "moderate_ratio": 0.66,
+        "weak_ratio": 1.0
+      },
+      "score_parameters": {
+        "essential_score_profile_id": 1,
+        "accidental_score_profile_id": 1,
+        "essential_weights": [
+          {
+            "score_profile_id": 1,
+            "essential_dignity_types_id": 1,
+            "score_value": 5,
+            "functional_weight": 1.0,
+            "expression_weight": 0.7,
+            "intensity_weight": 0.6
+          },
+          {
+            "score_profile_id": 1,
+            "essential_dignity_types_id": 2,
+            "score_value": 4,
+            "functional_weight": 0.9,
+            "expression_weight": 0.6,
+            "intensity_weight": 0.9
+          },
+          {
+            "score_profile_id": 1,
+            "essential_dignity_types_id": 5,
+            "score_value": 3,
+            "functional_weight": 0.6,
+            "expression_weight": 0.7,
+            "intensity_weight": 0.3
+          },
+          {
+            "score_profile_id": 1,
+            "essential_dignity_types_id": 6,
+            "score_value": 2,
+            "functional_weight": 0.4,
+            "expression_weight": 0.5,
+            "intensity_weight": 0.2
+          },
+          {
+            "score_profile_id": 1,
+            "essential_dignity_types_id": 7,
+            "score_value": 1,
+            "functional_weight": 0.2,
+            "expression_weight": 0.4,
+            "intensity_weight": 0.1
+          },
+          {
+            "score_profile_id": 1,
+            "essential_dignity_types_id": 3,
+            "score_value": -5,
+            "functional_weight": -1.0,
+            "expression_weight": -0.8,
+            "intensity_weight": 0.4
+          },
+          {
+            "score_profile_id": 1,
+            "essential_dignity_types_id": 4,
+            "score_value": -4,
+            "functional_weight": -0.9,
+            "expression_weight": -0.7,
+            "intensity_weight": 0.4
+          },
+          {
+            "score_profile_id": 1,
+            "essential_dignity_types_id": 8,
+            "score_value": -5,
+            "functional_weight": -0.6,
+            "expression_weight": -0.5,
+            "intensity_weight": 0.2
+          }
+        ],
+        "accidental_weights": [
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 1,
+            "score_value": 4,
+            "functional_weight": 0.9,
+            "expression_weight": 0.8,
+            "intensity_weight": 0.9
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 2,
+            "score_value": 2,
+            "functional_weight": 0.5,
+            "expression_weight": 0.5,
+            "intensity_weight": 0.4
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 3,
+            "score_value": -2,
+            "functional_weight": -0.4,
+            "expression_weight": -0.4,
+            "intensity_weight": -0.2
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 6,
+            "score_value": -2,
+            "functional_weight": -0.4,
+            "expression_weight": -0.5,
+            "intensity_weight": 0.5
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 5,
+            "score_value": 1,
+            "functional_weight": 0.3,
+            "expression_weight": 0.3,
+            "intensity_weight": 0.2
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 12,
+            "score_value": -5,
+            "functional_weight": -0.9,
+            "expression_weight": -0.8,
+            "intensity_weight": 0.8
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 13,
+            "score_value": -4,
+            "functional_weight": -0.7,
+            "expression_weight": -0.7,
+            "intensity_weight": 0.5
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 11,
+            "score_value": 5,
+            "functional_weight": 1,
+            "expression_weight": 0.9,
+            "intensity_weight": 1
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 4,
+            "score_value": 3,
+            "functional_weight": 0.6,
+            "expression_weight": 0.7,
+            "intensity_weight": 0.4
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 9,
+            "score_value": 1,
+            "functional_weight": 0.2,
+            "expression_weight": 0.2,
+            "intensity_weight": 0.3
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 10,
+            "score_value": -1,
+            "functional_weight": -0.2,
+            "expression_weight": -0.2,
+            "intensity_weight": 0.1
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 14,
+            "score_value": 1,
+            "functional_weight": 0.1,
+            "expression_weight": 0.1,
+            "intensity_weight": 0.1
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 15,
+            "score_value": 1,
+            "functional_weight": 0.1,
+            "expression_weight": 0.1,
+            "intensity_weight": 0.1
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 16,
+            "score_value": 1,
+            "functional_weight": 0.1,
+            "expression_weight": 0.1,
+            "intensity_weight": 0.1
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 19,
+            "score_value": 1,
+            "functional_weight": 0.2,
+            "expression_weight": 0.2,
+            "intensity_weight": 0.1
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 20,
+            "score_value": -1,
+            "functional_weight": -0.2,
+            "expression_weight": -0.2,
+            "intensity_weight": 0.1
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 21,
+            "score_value": 1,
+            "functional_weight": 0.2,
+            "expression_weight": 0.2,
+            "intensity_weight": 0.2
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 22,
+            "score_value": -1,
+            "functional_weight": -0.2,
+            "expression_weight": -0.2,
+            "intensity_weight": 0.2
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 23,
+            "score_value": 1,
+            "functional_weight": 0.2,
+            "expression_weight": 0.2,
+            "intensity_weight": 0.2
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 24,
+            "score_value": -1,
+            "functional_weight": -0.2,
+            "expression_weight": -0.2,
+            "intensity_weight": 0.2
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 37,
+            "score_value": 2,
+            "functional_weight": 0.3,
+            "expression_weight": 0.1,
+            "intensity_weight": 0.5
+          },
+          {
+            "score_profile_id": 1,
+            "accidental_dignity_type_id": 38,
+            "score_value": 2,
+            "functional_weight": 0.4,
+            "expression_weight": 0.3,
+            "intensity_weight": 0.2
+          }
+        ],
+        "accidental_parameters": {
+          "id": 1,
+          "code": "basic_mvp",
+          "overall_score_baseline": 0.5,
+          "overall_score_min": 0.0,
+          "overall_score_max": 1.0,
+          "angle_proximity_max_orb_deg": 10.0,
+          "is_active": true
+        },
+        "dominance_score_profile_id": 2,
+        "dominance_weights": [
+          {
+            "score_profile_id": 2,
+            "factor_type_id": 9,
+            "weight": 1.4,
+            "min_value": 0.0,
+            "max_value": 1.0,
+            "normalization_method": "binary",
+            "factor_code": "chart_ruler"
+          },
+          {
+            "score_profile_id": 2,
+            "factor_type_id": 10,
+            "weight": 1.3,
+            "min_value": 0.0,
+            "max_value": 1.0,
+            "normalization_method": "normalized_axis",
+            "factor_code": "angularity"
+          },
+          {
+            "score_profile_id": 2,
+            "factor_type_id": 11,
+            "weight": 1.2,
+            "min_value": 0.0,
+            "max_value": 1.0,
+            "normalization_method": "normalized_axis",
+            "factor_code": "condition_strength"
+          },
+          {
+            "score_profile_id": 2,
+            "factor_type_id": 12,
+            "weight": 1.1,
+            "min_value": 0.0,
+            "max_value": 1.0,
+            "normalization_method": "normalized_axis",
+            "factor_code": "visibility"
+          },
+          {
+            "score_profile_id": 2,
+            "factor_type_id": 13,
+            "weight": 1.0,
+            "min_value": 0.0,
+            "max_value": 1.0,
+            "normalization_method": "rank_bonus",
+            "factor_code": "most_elevated"
+          },
+          {
+            "score_profile_id": 2,
+            "factor_type_id": 14,
+            "weight": 0.9,
+            "min_value": 0.0,
+            "max_value": 1.0,
+            "normalization_method": "binary_or_scaled",
+            "factor_code": "luminary_emphasis"
+          },
+          {
+            "score_profile_id": 2,
+            "factor_type_id": 15,
+            "weight": 0.8,
+            "min_value": 0.0,
+            "max_value": 1.0,
+            "normalization_method": "scaled_count",
+            "factor_code": "house_rulership_load"
+          },
+          {
+            "score_profile_id": 2,
+            "factor_type_id": 16,
+            "weight": 0.8,
+            "min_value": 0.0,
+            "max_value": 1.0,
+            "normalization_method": "scaled_count",
+            "factor_code": "aspect_centrality"
+          }
+        ]
+      },
+      "allow_natal_definition_fallback": true,
+      "body_types": {
+        "1": "luminary",
+        "2": "luminary",
+        "3": "personal_planet",
+        "4": "personal_planet",
+        "5": "personal_planet",
+        "6": "social_planet",
+        "7": "social_planet",
+        "8": "transpersonal_planet",
+        "9": "transpersonal_planet",
+        "10": "transpersonal_planet",
+        "11": "angle",
+        "12": "angle",
+        "13": "angle",
+        "14": "angle"
+      },
+      "max_civil_window_seconds": 180000
+    }
+  ]
+}

@@ -22,7 +22,10 @@ pub use chart_facts::{
     HouseModalityContext, InterpretationSignalDraft, MotionContext, ObjectContext,
     ObjectPositionFact, PositionFactContext, PositionVisibilityContext, SignContext,
 };
-pub use natal_input::{NatalChartInput, RuntimeOptions};
+pub use natal_input::{
+    AstrologyProfile, CandidateBirth, CandidateLocation, CandidateRequest, CandidateSelection,
+    CandidateSystems, CivilInterval, CivilPrecision, NatalChartInput, RuntimeOptions,
+};
 pub use payload::{
     BasicAccidentalDignityCondition, BasicAccidentalDignityContextSummary,
     BasicAccidentalDignityEvaluation, BasicAngleFact, BasicCalculationReliability,
@@ -36,10 +39,12 @@ pub use payload::{
 pub use references::{
     AccidentalConditionTrigger, AccidentalDignityConditionReference, AccidentalPolarityBand,
     AccidentalScoringParams, AnglePointReference, AspectDefinition, BasicProductScoringProfile,
-    CalculationReferenceData, ChartObject, DomicileRulerReference, EssentialDignityRuleReference,
-    HorizonPositionReference, HouseAxisReference, HouseReference, HouseSystem,
-    InterpretationSignalRow, LunarPhaseReference, MotionStateReference,
-    ObjectSectAffinityReference, ProjectionLabelDefinition, ProjectionReasonDefinition,
-    SignReference,
+    CalculationProfileSnapshot, CalculationReferenceData, ChartObject, DomicileRulerReference,
+    EssentialDignityRuleReference, HorizonPositionReference, HouseAxisReference, HouseReference,
+    HouseSystem, InterpretationSignalRow, LunarPhaseReference, MotionStateReference,
+    ObjectSectAffinityReference, ProfileAccidentalParameters, ProfileAspect, ProfileBodyClass,
+    ProfileDefinition, ProfileDignityWeight, ProfileDomicile, ProfileDominanceWeight,
+    ProfileEndpoint, ProfileOrbRule, ProfileScores, ProfileSign, ProfileThresholds,
+    ProjectionLabelDefinition, ProjectionReasonDefinition, SignReference,
 };
 pub use scoring::{BasicAccidentalScoringSnapshot, BasicProductScoringSnapshot};

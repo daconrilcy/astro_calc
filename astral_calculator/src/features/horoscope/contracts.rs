@@ -22,6 +22,56 @@ pub struct HoroscopeCalculationRequest {
     pub slots: Vec<HoroscopeCalculationSlotRequest>,
 }
 
+impl HoroscopeCalculationRequest {
+    pub async fn prepare_candidate<R, C>(
+        repository: &R,
+        charts: &C,
+        request: &crate::domain::CandidateRequest<Self>,
+    ) -> Result<
+        crate::application::chart_context::PreparedLinkedCandidate<Self>,
+        crate::shared::error::RuntimeError,
+    >
+    where
+        R: crate::application::ports::CalculationProfileReader + ?Sized,
+        C: crate::application::chart_context::CandidateChartReader + ?Sized,
+    {
+        if chrono::NaiveDate::parse_from_str(&request.input.period.date, "%Y-%m-%d").is_err()
+            || request
+                .input
+                .period
+                .timezone
+                .parse::<chrono_tz::Tz>()
+                .is_err()
+            || request
+                .input
+                .house_system_code
+                .as_ref()
+                .is_some_and(|s| s.trim().is_empty())
+            || request.input.location.as_ref().is_some_and(|l| {
+                !l.latitude.is_finite()
+                    || !l.longitude.is_finite()
+                    || !(-90.0..=90.0).contains(&l.latitude)
+                    || !(-180.0..=180.0).contains(&l.longitude)
+            })
+        {
+            return Err(crate::shared::error::RuntimeError::InvalidEngineRequest(
+                "invalid candidate horoscope date, timezone or location".into(),
+            ));
+        }
+        let id = request
+            .input
+            .chart_calculation_id
+            .parse::<i32>()
+            .map_err(|_| {
+                crate::shared::error::RuntimeError::InvalidEngineRequest(
+                    "invalid linked chart id".into(),
+                )
+            })?;
+        crate::application::chart_context::prepare_linked_candidate(repository, charts, request, id)
+            .await
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 /// Structure HoroscopeLocation.
 pub struct HoroscopeLocation {

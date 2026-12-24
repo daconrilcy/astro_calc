@@ -2,6 +2,7 @@
 
 use super::*;
 
+mod profiles;
 mod systems;
 
 impl RuntimeQueries {

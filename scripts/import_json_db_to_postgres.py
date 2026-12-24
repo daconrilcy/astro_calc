@@ -631,6 +631,11 @@ def target_psql(container: str, database: str, user: str, sql: str) -> str:
 
 def reference_checks(strict: bool = True) -> str:
     names = [load_json_table(path)["name"] for path in sorted(DEFAULT_JSON_DIR.glob("*.json"))]
+    if not strict:
+        # These tables are introduced by migration 003 on an existing installation.
+        names = [name for name in names if name not in {
+            "astral_calculation_profiles", "astral_calculation_profile_aspects",
+        }]
     if not names:
         raise ValueError("Référentiel JSON absent.")
     required = names + ["llm_interpretation_profiles"]
@@ -663,6 +668,9 @@ def reference_checks(strict: bool = True) -> str:
     END IF;
     IF NOT public.astral_projection_catalog_ready() THEN
         RAISE EXCEPTION 'Catalogue de projection incomplet';
+    END IF;
+    IF NOT public.astral_calculation_catalog_ready() THEN
+        RAISE EXCEPTION 'Catalogue de calcul incomplet ou ambigu';
     END IF;
     FOR item IN SELECT * FROM (VALUES {values}) AS expected(name, minimum)
     LOOP

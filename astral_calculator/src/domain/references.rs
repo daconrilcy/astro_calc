@@ -290,3 +290,135 @@ pub struct BasicProductScoringProfile {
     pub aspect_min_strength: f64,
     pub max_house_axis_emphasis: usize,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProfileBodyClass {
+    Any,
+    Planet,
+    Luminary,
+    PersonalPlanet,
+    SocialPlanet,
+    TranspersonalPlanet,
+    Angle,
+    Point,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ProfileThresholds {
+    pub exact_orb_deg: Option<f64>,
+    pub strong_ratio: f64,
+    pub moderate_ratio: f64,
+    pub weak_ratio: f64,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ProfileScores {
+    pub essential_score_profile_id: i32,
+    pub accidental_score_profile_id: i32,
+    pub dominance_score_profile_id: i32,
+    pub essential_weights: Vec<ProfileDignityWeight>,
+    pub accidental_weights: Vec<ProfileDignityWeight>,
+    pub dominance_weights: Vec<ProfileDominanceWeight>,
+    pub accidental_parameters: ProfileAccidentalParameters,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ProfileDignityWeight {
+    pub score_profile_id: i32,
+    pub essential_dignity_types_id: Option<i32>,
+    pub accidental_dignity_type_id: Option<i32>,
+    pub score_value: f64,
+    pub functional_weight: f64,
+    pub expression_weight: f64,
+    pub intensity_weight: f64,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ProfileDominanceWeight {
+    pub score_profile_id: i32,
+    pub factor_type_id: i32,
+    pub factor_code: String,
+    pub weight: f64,
+    pub min_value: Option<f64>,
+    pub max_value: Option<f64>,
+    pub normalization_method: String,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ProfileAccidentalParameters {
+    pub id: i32,
+    pub code: String,
+    pub overall_score_baseline: f64,
+    pub overall_score_min: f64,
+    pub overall_score_max: f64,
+    pub angle_proximity_max_orb_deg: f64,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ProfileDefinition {
+    pub id: i32,
+    pub reference_version_id: i32,
+    pub astral_system_id: i32,
+    pub code: String,
+    pub phase_exact_deg: f64,
+    pub station_deg_per_day: f64,
+    pub max_civil_window_seconds: i32,
+    pub intensity_thresholds: ProfileThresholds,
+    pub score_parameters: ProfileScores,
+    pub allow_natal_definition_fallback: bool,
+    pub body_types: std::collections::BTreeMap<i32, ProfileBodyClass>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ProfileAspect {
+    pub aspect_id: i32,
+    pub definition_id: i32,
+    pub code: String,
+    pub angle: f64,
+    pub default_orb_deg: f64,
+    pub intensity_thresholds: ProfileThresholds,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ProfileDomicile {
+    pub sign_id: i32,
+    pub chart_object_id: i32,
+    pub weight: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+pub struct ProfileEndpoint {
+    pub body_type: ProfileBodyClass,
+    pub chart_object_id: Option<i32>,
+    pub astral_point_id: Option<i32>,
+    pub angle_point_id: Option<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+pub struct ProfileOrbRule {
+    pub id: i32,
+    pub aspect_id: i32,
+    pub calculation_context: String,
+    pub source: ProfileEndpoint,
+    pub target: ProfileEndpoint,
+    pub orb_deg: f64,
+    pub priority: i32,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ProfileSign {
+    pub id: i32,
+    pub code: String,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct CalculationProfileSnapshot {
+    pub profile: ProfileDefinition,
+    pub version: String,
+    pub aspects: Vec<ProfileAspect>,
+    pub rules: Vec<ProfileOrbRule>,
+    pub signs: Vec<ProfileSign>,
+    pub domiciles: Vec<ProfileDomicile>,
+    pub angle_objects: std::collections::BTreeMap<i32, i32>,
+}

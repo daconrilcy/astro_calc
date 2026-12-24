@@ -17,6 +17,20 @@ pub struct AstroSimplifiedNatalRequest {
     pub calculation: SimplifiedCalculationRequest,
 }
 
+impl AstroSimplifiedNatalRequest {
+    pub async fn prepare_candidate<
+        R: crate::application::ports::CalculationProfileReader + ?Sized,
+    >(
+        repository: &R,
+        request: &crate::domain::CandidateRequest<crate::domain::CandidateBirth>,
+    ) -> Result<
+        crate::application::chart_context::PreparedBirthCandidate,
+        crate::shared::error::RuntimeError,
+    > {
+        crate::application::chart_context::prepare_birth_candidate(repository, request).await
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 /// Structure SimplifiedBirthRequest.
 pub struct SimplifiedBirthRequest {

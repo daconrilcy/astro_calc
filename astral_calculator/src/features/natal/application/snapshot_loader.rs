@@ -13,6 +13,17 @@ use crate::features::natal::validate::{
 };
 use crate::shared::error::RuntimeError;
 
+impl crate::domain::CandidateRequest<crate::domain::CandidateBirth> {
+    pub async fn prepare_natal_snapshot<
+        R: crate::application::ports::CalculationProfileReader + ?Sized,
+    >(
+        &self,
+        repository: &R,
+    ) -> Result<crate::application::chart_context::PreparedBirthCandidate, RuntimeError> {
+        crate::application::chart_context::prepare_birth_candidate(repository, self).await
+    }
+}
+
 pub(super) struct NatalReferenceSnapshot {
     pub(super) chart_objects: Vec<crate::domain::ChartObject>,
     pub(super) aspect_definitions: Vec<crate::domain::AspectDefinition>,

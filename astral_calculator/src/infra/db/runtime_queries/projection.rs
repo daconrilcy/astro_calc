@@ -7,9 +7,10 @@ impl RuntimeQueries {
     pub async fn projection_labels_ready(&self) -> Result<bool, RuntimeError> {
         Ok(sqlx::query_scalar::<_, bool>(
             r#"
-            SELECT (SELECT count(*) = 1 AND min(revision) = '002'
+            SELECT (SELECT count(*) = 1 AND min(revision) = '003'
                     FROM astral_calculation_schema_revisions)
                AND astral_projection_catalog_ready()
+               AND astral_calculation_catalog_ready()
             "#,
         )
         .fetch_one(&self.pool)
@@ -20,8 +21,12 @@ impl RuntimeQueries {
         let id = sqlx::query_scalar::<_, i32>(
             r#"
             SELECT id
-            FROM astral_reference_versions
+            FROM astral_reference_versions v
             WHERE status IN ('published', 'draft')
+              AND NOT EXISTS (
+                  SELECT 1 FROM astral_calculation_profiles p
+                  WHERE p.reference_version_id = v.id
+              )
             ORDER BY CASE status WHEN 'published' THEN 0 ELSE 1 END, id ASC
             LIMIT 1
             "#,

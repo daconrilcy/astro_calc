@@ -519,6 +519,596 @@
       "astral_dignity_type_id": 4,
       "weight": -0.8,
       "is_primary": false
+    },
+    {
+      "id": 51,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 1,
+      "chart_object_id": 5,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 52,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 2,
+      "chart_object_id": 4,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 53,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 3,
+      "chart_object_id": 3,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 54,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 4,
+      "chart_object_id": 2,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 55,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 5,
+      "chart_object_id": 1,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 56,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 6,
+      "chart_object_id": 3,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 57,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 7,
+      "chart_object_id": 4,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 58,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 8,
+      "chart_object_id": 5,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 59,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 9,
+      "chart_object_id": 6,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 60,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 10,
+      "chart_object_id": 7,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 61,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 11,
+      "chart_object_id": 7,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 62,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 12,
+      "chart_object_id": 6,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 63,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 7,
+      "chart_object_id": 5,
+      "astral_dignity_type_id": 2,
+      "weight": -1.0,
+      "is_primary": true
+    },
+    {
+      "id": 64,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 8,
+      "chart_object_id": 4,
+      "astral_dignity_type_id": 2,
+      "weight": -1.0,
+      "is_primary": true
+    },
+    {
+      "id": 65,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 9,
+      "chart_object_id": 3,
+      "astral_dignity_type_id": 2,
+      "weight": -1.0,
+      "is_primary": true
+    },
+    {
+      "id": 66,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 10,
+      "chart_object_id": 2,
+      "astral_dignity_type_id": 2,
+      "weight": -1.0,
+      "is_primary": true
+    },
+    {
+      "id": 67,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 11,
+      "chart_object_id": 1,
+      "astral_dignity_type_id": 2,
+      "weight": -1.0,
+      "is_primary": true
+    },
+    {
+      "id": 68,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 12,
+      "chart_object_id": 3,
+      "astral_dignity_type_id": 2,
+      "weight": -1.0,
+      "is_primary": true
+    },
+    {
+      "id": 69,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 1,
+      "chart_object_id": 4,
+      "astral_dignity_type_id": 2,
+      "weight": -1.0,
+      "is_primary": true
+    },
+    {
+      "id": 70,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 2,
+      "chart_object_id": 5,
+      "astral_dignity_type_id": 2,
+      "weight": -1.0,
+      "is_primary": true
+    },
+    {
+      "id": 71,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 3,
+      "chart_object_id": 6,
+      "astral_dignity_type_id": 2,
+      "weight": -1.0,
+      "is_primary": true
+    },
+    {
+      "id": 72,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 4,
+      "chart_object_id": 7,
+      "astral_dignity_type_id": 2,
+      "weight": -1.0,
+      "is_primary": true
+    },
+    {
+      "id": 73,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 5,
+      "chart_object_id": 7,
+      "astral_dignity_type_id": 2,
+      "weight": -1.0,
+      "is_primary": true
+    },
+    {
+      "id": 74,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 6,
+      "chart_object_id": 6,
+      "astral_dignity_type_id": 2,
+      "weight": -1.0,
+      "is_primary": true
+    },
+    {
+      "id": 75,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 1,
+      "chart_object_id": 1,
+      "astral_dignity_type_id": 3,
+      "weight": 0.8,
+      "is_primary": true
+    },
+    {
+      "id": 76,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 2,
+      "chart_object_id": 2,
+      "astral_dignity_type_id": 3,
+      "weight": 0.8,
+      "is_primary": true
+    },
+    {
+      "id": 77,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 4,
+      "chart_object_id": 6,
+      "astral_dignity_type_id": 3,
+      "weight": 0.8,
+      "is_primary": true
+    },
+    {
+      "id": 78,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 6,
+      "chart_object_id": 3,
+      "astral_dignity_type_id": 3,
+      "weight": 0.8,
+      "is_primary": true
+    },
+    {
+      "id": 79,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 7,
+      "chart_object_id": 7,
+      "astral_dignity_type_id": 3,
+      "weight": 0.8,
+      "is_primary": true
+    },
+    {
+      "id": 80,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 10,
+      "chart_object_id": 5,
+      "astral_dignity_type_id": 3,
+      "weight": 0.8,
+      "is_primary": true
+    },
+    {
+      "id": 81,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 12,
+      "chart_object_id": 4,
+      "astral_dignity_type_id": 3,
+      "weight": 0.8,
+      "is_primary": true
+    },
+    {
+      "id": 82,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 7,
+      "chart_object_id": 1,
+      "astral_dignity_type_id": 4,
+      "weight": -0.8,
+      "is_primary": true
+    },
+    {
+      "id": 83,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 8,
+      "chart_object_id": 2,
+      "astral_dignity_type_id": 4,
+      "weight": -0.8,
+      "is_primary": true
+    },
+    {
+      "id": 84,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 10,
+      "chart_object_id": 6,
+      "astral_dignity_type_id": 4,
+      "weight": -0.8,
+      "is_primary": true
+    },
+    {
+      "id": 85,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 12,
+      "chart_object_id": 3,
+      "astral_dignity_type_id": 4,
+      "weight": -0.8,
+      "is_primary": true
+    },
+    {
+      "id": 86,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 1,
+      "chart_object_id": 7,
+      "astral_dignity_type_id": 4,
+      "weight": -0.8,
+      "is_primary": true
+    },
+    {
+      "id": 87,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 4,
+      "chart_object_id": 5,
+      "astral_dignity_type_id": 4,
+      "weight": -0.8,
+      "is_primary": true
+    },
+    {
+      "id": 88,
+      "reference_version_id": 2,
+      "astral_system_id": 1,
+      "astral_sign_id": 6,
+      "chart_object_id": 4,
+      "astral_dignity_type_id": 4,
+      "weight": -0.8,
+      "is_primary": true
+    },
+    {
+      "id": 89,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 8,
+      "chart_object_id": 10,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 90,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 11,
+      "chart_object_id": 8,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 91,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 12,
+      "chart_object_id": 9,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 92,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 2,
+      "chart_object_id": 10,
+      "astral_dignity_type_id": 2,
+      "weight": -1.0,
+      "is_primary": true
+    },
+    {
+      "id": 93,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 5,
+      "chart_object_id": 8,
+      "astral_dignity_type_id": 2,
+      "weight": -1.0,
+      "is_primary": true
+    },
+    {
+      "id": 94,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 6,
+      "chart_object_id": 9,
+      "astral_dignity_type_id": 2,
+      "weight": -1.0,
+      "is_primary": true
+    },
+    {
+      "id": 95,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 11,
+      "chart_object_id": 8,
+      "astral_dignity_type_id": 3,
+      "weight": 0.8,
+      "is_primary": false
+    },
+    {
+      "id": 96,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 8,
+      "chart_object_id": 9,
+      "astral_dignity_type_id": 3,
+      "weight": 0.8,
+      "is_primary": false
+    },
+    {
+      "id": 97,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 5,
+      "chart_object_id": 10,
+      "astral_dignity_type_id": 3,
+      "weight": 0.8,
+      "is_primary": false
+    },
+    {
+      "id": 98,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 5,
+      "chart_object_id": 8,
+      "astral_dignity_type_id": 4,
+      "weight": -0.8,
+      "is_primary": false
+    },
+    {
+      "id": 99,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 2,
+      "chart_object_id": 9,
+      "astral_dignity_type_id": 4,
+      "weight": -0.8,
+      "is_primary": false
+    },
+    {
+      "id": 100,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 11,
+      "chart_object_id": 10,
+      "astral_dignity_type_id": 4,
+      "weight": -0.8,
+      "is_primary": false
+    },
+    {
+      "id": 101,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 1,
+      "chart_object_id": 5,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 102,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 2,
+      "chart_object_id": 4,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 103,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 3,
+      "chart_object_id": 3,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 104,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 4,
+      "chart_object_id": 2,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 105,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 5,
+      "chart_object_id": 1,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 106,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 6,
+      "chart_object_id": 3,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 107,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 7,
+      "chart_object_id": 4,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 108,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 9,
+      "chart_object_id": 6,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
+    },
+    {
+      "id": 109,
+      "reference_version_id": 2,
+      "astral_system_id": 2,
+      "astral_sign_id": 10,
+      "chart_object_id": 7,
+      "astral_dignity_type_id": 1,
+      "weight": 1.0,
+      "is_primary": true
     }
   ]
 }
