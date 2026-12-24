@@ -1,3 +1,190 @@
+## Calcul astrologique · P3 · Mesures communes
+
+Avancée — Les calculs complets et simplifiés concordent à la frontière de 0°.
+Blocage — Aucun sur P3. La revue indépendante a rendu CLEAN.
+Décision — Vérifier la source native sur les deux plateformes.
+
+V00 sur `main@b7cbf36` ne montre que les changements attendus et les
+compositions de recette de P1. Les bases `p3_val` et `p3_linux` dans
+`astral-calcul-p1-pg` reprennent `p2_c1_a`. Les fichiers temporaires
+sont réservés à `tmp_target/p3-*`. Les essais Linux utilisent le réseau
+`astral-calcul-p1-net`, l’image dédiée `rust:1.95-bookworm`, les volumes
+`astral-calcul-p3-cargo` et `astral-calcul-p3-target` et des conteneurs
+éphémères `astral-calcul-p3-*`, sans port publié. La copie des éphémérides
+est distincte du dossier source.
+
+Avant T1, l’avis indépendant sur `b7cbf36` approuve sept fichiers au lieu de
+cinq. Les deux raccordements supplémentaires concernent les entrées candidates
+de P2, dans `application/chart_context.rs` pour les deux parcours natals et
+`features/horoscope/contracts.rs` pour l’horoscope qui contourne les constructeurs.
+
+### Témoins de départ de P3
+
+La copie `p3_control` issue de `p2_c1_a` est réservée à la CLI Linux de
+`b7cbf36`. L’extraction Git `tmp_target/p3-base` sous Bookworm donne 13 tests
+simplifiés et un test Swiss réussis. La CLI accepte pourtant la latitude
+91° en signes entiers, la longitude 362,3522° en Placidus, et le 1er janvier
+1750 à midi UTC. À Tromsø en Placidus, le diagnostic se limite à un échec
+des maisons. À Paris le 20 mars 2024 à 03 h 06 min 24 s UTC, la table
+`astral_calculated_chart_object_positions` contient 360° pour le Soleil,
+avec le premier signe du zodiaque.
+
+La liaison Python Swiss 2.10.03 avec les copies locales et `utc_to_jd`
+donne, pour le Soleil géocentrique apparent, 359,999986925759° à la
+seconde 23, 359,999998424399° à la seconde 24 et 0,000009923040° à la
+seconde 25. Pour B en Placidus, JD TT 2451545,0007428704 et JD UT1
+2451545,00000411 donnent un ASC à 26,776557491259° et un MC à
+281,784605814713°. Ce témoin vérifie le branchement et la précision
+de calcul avec le même moteur. La comparaison externe relève de P10.
+
+Après calcul de B, trois processus neufs relisent l’identifiant 6 malgré
+le retrait séparé de `semo_18.se1`, `sepl_18.se1` et `seas_24.se1`.
+Seul le troisième succès est attendu. Chaque essai utilise une copie
+privée éphémère dans le conteneur de contrôle.
+
+Avant T2, l’avis indépendant sur `b7cbf36` approuve sept fichiers au lieu
+de six. `features/natal/application/natal_calculation_service.rs` doit
+interroger le port sur l’instant et les corps demandés avant que la politique
+de réutilisation puisse restituer ou reconstruire un résultat. La persistance
+et l’identité complète restent du ressort de P5.
+
+Avant T3, l’avis indépendant sur `b7cbf36` approuve sept fichiers au lieu
+de six. `features/simplified/facts.rs` appelle le calcul julien et le
+classement parallèles pour l’instant déclaré et les instants échantillonnés.
+Les deux branches devront consommer le même port de calcul.
+
+### Contrôle local des écarts
+
+Avec la même copie des fichiers et les mêmes entrées, la liaison Python
+calcule les dix positions par `calc_ut` en mode Swiss avec vitesse.
+La hauteur géométrique est la deuxième composante de `azalt` sur les
+coordonnées équatoriales topocentriques, à altitude nulle. `houses_ex`
+donne les cuspides, l’ascendant et le milieu du ciel. Les deux autres
+angles leur sont opposés. Les écarts sont circulaires pour les longitudes,
+les angles et les cuspides. Le tableau donne les maxima en secondes d’arc,
+et en secondes d’arc par jour pour la vitesse.
+
+| Version et instant | Longitude | Latitude | Vitesse | Hauteur | Angle | Cuspide |
+|---|---:|---:|---:|---:|---:|---:|
+| Départ, B | 0,13178 | 0,17634 | 0,16945 | 3,35764 | 10,28697 | 10,28697 |
+| Départ, 20 mars à 03 h 06 min 24 s | 0,18694 | 0,16972 | 0,16735 | 1,16467 | 1,80427 | 2,53728 |
+
+### Résolution civile et géographique
+
+Sur la base de P2, deux des trois premiers témoins échouaient, pour le
+repère sidéral et la date inexistante. Le résolveur partagé utilise maintenant
+`chrono-tz 0.10.4`, données IANA 2025b. La résolution historique dépend des
+transitions disponibles dans cette édition et ne constitue pas une attestation
+de l’heure effectivement observée par une personne.
+
+Sur l’arbre intermédiaire `0163d3e2`, les huit nouveaux tests passent sur
+Windows et Linux, dont les deux décalages de l’automne à Paris, les journées
+de 23 et 25 heures, la date sautée à Apia, Katmandou sans coordonnées et
+les trois entrées candidates. V01 et V05 réussissent sous Windows.
+L’ancien test natif en mode Moshier ne vaut pas preuve de la source.
+La recherche exhaustive des secondes admissibles est prévue en P6.
+
+La mesure Clippy de T1 compare la base et la copie Git du candidat avec
+`cognitive-complexity-threshold = 0` dans `tmp_target/p3-t1-clippy` et deux
+cibles distinctes. Aucun score mesuré n’atteint 16 dans les sept fichiers
+de production concernés. Le résolveur de l’instant civil passe de 5 à 1,
+la préparation de l’horoscope de 2 à 5. Les corps ignorés par le lint ne
+font pas partie de cette comparaison.
+
+Les contrôles de la CLI réservent les suffixes `_win` et `_deb` aux copies
+Windows et Linux de `p2_c1_a`. La première série est `p3_t2`. Les copies
+`tmp_target/p3-without-*` contiennent les cinq fichiers conservés pour
+chacun des retraits AC07.
+
+Avec la liaison Python 2.10.03, après fermeture et réouverture du jeu
+complet pour chaque date, la demande Swiss avec vitesse renvoie à minuit
+UTC le 1er janvier 1800 le masque 260 pour le Soleil et 258 pour la Lune.
+Le 1er janvier 2400 à minuit, les deux masques sont 258 et les fichiers
+effectifs sont encore ceux de la série 18. Le 31 décembre 2999 à
+23 h 59 min 59 s, les deux masques sont 260. La première valeur, 260,
+indique un repli vers Moshier qui impose le refus. Ces observations
+illustrent les limites d’une estimation de couverture par année seule.
+
+### Source native
+
+Sur l’arbre intermédiaire `1eb8c096`, V06 réussit sous Windows et
+Bookworm avec dix tests de calcul, treize du simplifié et une sonde
+Swiss. Le test de repli demande Swiss dans un dossier ne contenant que
+`seas_24.se1`. Le moteur renvoie 260 et l’adaptateur le refuse.
+Les trois retraits séparés s’exécutent dans des processus neufs,
+après remplissage du cache. Les deux fichiers requis sont nommés dans
+les refus. Le troisième retrait conserve le même résultat.
+
+La [conversion Swiss](https://www.astro.com/swisseph/swephprg.htm)
+donne les jours juliens TT et UT1. Les appels UT utilisent le second.
+Avant 1972, la conversion assimile le temps civil fourni à UT1. La
+valeur de ΔT dépend du modèle Swiss et ne constitue pas une mesure
+de rotation terrestre. G et B contrôlent les deux conventions.
+Le verrou couvre la configuration, les appels natifs et la copie des
+données des fichiers utilisés. Le calcul géocentrique et celui de la
+hauteur topocentrique géométrique sont distincts.
+
+La copie `p3_http` issue de `p2_c1_a` est réservée au routeur de recette.
+Les sorties correspondantes restent sous `tmp_target/p3-http-*`.
+
+Le complément HTTP de T2 sur `00140a52` vérifie le routeur réel en
+mémoire, avec le dépôt PostgreSQL et les fichiers Swiss. Le test ciblé
+`http_ephemeris_sources::http_source_replay` réussit en 8,66 s sous Windows
+et 6,79 s sous Bookworm. Pour Tromsø, Placidus donne 422 avec le code
+`INVALID_HOUSE_GEOMETRY`, les signes entiers donnent 200. Pour 1750,
+le serveur renvoie 422 avec `EPHEMERIS_OUT_OF_RANGE`. Les retraits de
+la Lune et des planètes donnent chacun 503. Le seul retrait de
+`seas_24.se1` conserve le succès et l’identifiant de B.
+
+### Positions avant classement
+
+Le calcul simplifié utilise le même port que le calcul complet. Avec un
+lieu et une heure précise, les signes sont dérivés des positions du thème.
+Sans géométrie locale, la mesure géocentrique est groupée par instant.
+Les longitudes, vitesses, hauteurs et cuspides ne sont plus arrondies
+avant les décisions. La sélection exhaustive des instants relève de P6.
+
+Les bases `p3_t3_win` et `p3_t3_deb` reprennent le socle 003. Sur la CLI
+Windows intermédiaire `656a69d1`, la relecture SQL des cinq témoins B, G
+et 23, 24, 25 secondes après 03 h 06 UTC le 20 mars 2024 donne partout un
+écart inférieur à 0,000000002″ pour les coordonnées, angles et cuspides
+et à 0,000000002″ par jour pour la vitesse. Les chiffres de la longitude
+solaire de B, 280,36892288835134° en mémoire et 280,368922888351° en base,
+illustrent la différence entre tolérance numérique et conservation exacte.
+La migration des faits de P5 devra garantir cette seconde propriété.
+
+### Contrôles de la première proposition
+
+Sur `9b12fd66`, la CLI sous Windows utilise `p3_c0_win` et celle de
+Bookworm `p3_t3_deb`. Les écarts maximaux des cinq témoins restent
+inférieurs à 0,000000002″ pour les coordonnées, hauteurs, angles et
+cuspides et à 0,00000014″ par jour pour les vitesses. La première
+[revue indépendante](reviews/astral_calculator_refactor/REV-CALCUL-P3.md)
+relève quatre points malgré les contrôles réussis. Les
+[frontières du lot](reviews/astral_calculator_refactor_feature_boundaries/REV-CALCUL-P3.md)
+restent inchangées. Les séries suivantes `p3_cN_win` et `p3_cN_deb`
+réservent des copies distinctes du même socle par correction N.
+
+### Résultat de P3
+
+L’arbre `4ab7174744c09fd4f8f855c3328f5e73df8452f8` a reçu le verdict
+indépendant CLEAN après trois corrections. Les séries de recette ont utilisé
+les suffixes `c1`, `c2` et `c3`. Rejouer les blocs 1, 6 et 16 de la
+[matrice](cadrage/plan-corrections-calcul-astrologique.md#7-verification-matrix)
+sous Windows sur le socle 003, puis le bloc 6 sous Bookworm avec sa copie
+des fichiers et le test HTTP ciblé décrit plus haut.
+
+V01 donne 57 tests de gouvernance réussis. V06 donne 26 tests sous Windows
+et 27 sous Bookworm avec la vérification Unix supplémentaire du lien
+symbolique. Le bloc 16 donne 437 tests réussis sous Windows sans saut,
+dont 28 HTTP. Le test ciblé du routeur réussit aussi sous Bookworm.
+
+Sur B, G et les trois secondes du passage de mars, les deux plateformes
+respectent les maxima constatés sur la première proposition. À la seconde 24
+le Soleil reste en Poissons et à la seconde 25 il entre en Bélier.
+La qualification G2 de P3 porte sur les témoins locaux alignés.
+La comparaison indépendante étendue reste prévue en P10.
+
 ## Calcul astrologique · P2 · Écoles et règles
 
 Avancée — Les deux écoles sont isolées sur la révision 003.

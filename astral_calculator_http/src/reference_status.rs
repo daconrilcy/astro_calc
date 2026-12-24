@@ -29,12 +29,29 @@ pub struct ReferenceChecks {
     pub projection_labels: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ephemeris_path: Option<bool>,
+    #[serde(default)]
+    pub ephemeris_capabilities: Vec<astral_calculator::astrology::ephemeris::SourceCapability>,
 }
 
 /// Verifie en base et sur disque que les references minimales sont presentes.
 pub async fn check_reference_status(pool: &PgPool) -> ReferenceStatus {
     let references = ReferenceRepository::new(pool.clone());
     let catalogs = CatalogRepository::new(pool.clone());
+    let capabilities = ephemeris_capabilities();
+    let planetary_ready = capabilities
+        .iter()
+        .filter(|c| c.body < 10)
+        .fold(
+            std::collections::BTreeMap::<&str, usize>::new(),
+            |mut counts, c| {
+                if c.available {
+                    *counts.entry(&c.date).or_default() += 1;
+                }
+                counts
+            },
+        )
+        .values()
+        .any(|count| *count == 10);
     let mut checks = ReferenceChecks {
         zodiac_signs: false,
         planets: false,
@@ -45,7 +62,8 @@ pub async fn check_reference_status(pool: &PgPool) -> ReferenceStatus {
             .projection_labels_ready()
             .await
             .unwrap_or(false),
-        ephemeris_path: Some(ephemeris_files_present()),
+        ephemeris_path: Some(planetary_ready),
+        ephemeris_capabilities: capabilities,
     };
 
     if let Ok(signs) = references.sign_references().await {
@@ -97,19 +115,27 @@ pub async fn check_reference_status(pool: &PgPool) -> ReferenceStatus {
 
 /// Verifie si les fichiers d'ephemerides attendus sont disponibles localement.
 pub fn ephemeris_files_present() -> bool {
-    let path = ephemeris_path_from_env();
-    if path.is_file() {
-        return path.extension().is_some_and(|ext| ext == "se1");
-    }
-    if !path.is_dir() {
-        return false;
-    }
-    std::fs::read_dir(&path)
-        .ok()
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .any(|entry| entry.path().extension().is_some_and(|ext| ext == "se1"))
+    let capabilities = ephemeris_capabilities();
+    capabilities
+        .iter()
+        .filter(|c| c.body < 10)
+        .fold(
+            std::collections::BTreeMap::<&str, usize>::new(),
+            |mut counts, c| {
+                if c.available {
+                    *counts.entry(&c.date).or_default() += 1;
+                }
+                counts
+            },
+        )
+        .values()
+        .any(|count| *count == 10)
+}
+
+/// Décrit les capacités effectivement sondées, par date et corps.
+pub fn ephemeris_capabilities() -> Vec<astral_calculator::astrology::ephemeris::SourceCapability> {
+    astral_calculator::astrology::ephemeris::SwissEphemerisEngine::new(ephemeris_path_from_env())
+        .source_capabilities()
 }
 
 /// Indique si le resume de references signale un etat totalement pret.
@@ -132,6 +158,7 @@ pub fn reference_check_details(status: &ReferenceStatus) -> Value {
         "rulesets": status.checks.rulesets,
         "projection_labels": status.checks.projection_labels,
         "ephemeris_path": status.checks.ephemeris_path.unwrap_or(false),
+        "ephemeris_capabilities": status.checks.ephemeris_capabilities,
     })
 }
 

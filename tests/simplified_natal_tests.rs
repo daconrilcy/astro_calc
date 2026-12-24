@@ -448,8 +448,10 @@ fn moon_can_span_multiple_signs_on_world_window() {
         let Ok((start, end)) = build_uncertainty_window(&resolved, &catalog) else {
             continue;
         };
+        let engine =
+            astral_calculator::astrology::ephemeris::SwissEphemerisEngine::new(&ephemeris_path);
         let collected = collect_window_sign_facts(
-            &ephemeris_path,
+            &engine,
             &resolved,
             &catalog,
             std::slice::from_ref(&moon_object),

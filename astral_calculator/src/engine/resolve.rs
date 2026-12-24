@@ -1,6 +1,6 @@
 //! Module astral_calculator\src\engine\resolve.rs du moteur astral_calculator.
 
-use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use chrono_tz::Tz;
 
 use crate::domain::NatalChartInput;
@@ -37,6 +37,15 @@ pub struct ResolvedEngineRequest {
 
 /// Fonction validate_request_early.
 pub fn validate_request_early(request: &AstroEngineRequest) -> Result<(), RuntimeError> {
+    crate::astrology::validation::validate_system_codes(
+        &request.calculation.zodiacal_reference_system,
+        &request.calculation.coordinate_reference_system,
+        &request.calculation.house_system,
+    )?;
+    crate::astrology::validation::validate_location(
+        request.birth.location.latitude,
+        request.birth.location.longitude,
+    )?;
     if request.request_contract_version != REQUEST_CONTRACT_VERSION {
         return Err(RuntimeError::InvalidEngineRequest(format!(
             "unsupported request_contract_version: {}",
@@ -84,20 +93,15 @@ pub fn local_birth_to_utc(
     let naive_time = NaiveTime::parse_from_str(time, "%H:%M:%S").map_err(|_| {
         RuntimeError::InvalidEngineRequest("birth.time must be HH:MM:SS".to_string())
     })?;
-    let naive_local = NaiveDateTime::new(naive_date, naive_time);
-
+    let naive_local = naive_date.and_time(naive_time);
     let tz: Tz = timezone
         .parse()
         .map_err(|_| RuntimeError::InvalidEngineRequest(format!("invalid timezone: {timezone}")))?;
-
-    tz.from_local_datetime(&naive_local)
-        .single()
-        .ok_or_else(|| {
-            RuntimeError::InvalidEngineRequest(
-                "ambiguous or invalid local birth datetime for timezone".to_string(),
-            )
-        })
-        .map(|local| local.with_timezone(&Utc))
+    crate::shared::time::resolve_local(tz, naive_local, None).ok_or_else(|| {
+        RuntimeError::InvalidEngineRequest(
+            "ambiguous or invalid local birth datetime for timezone".into(),
+        )
+    })
 }
 
 /// Fonction validate_and_resolve_request.

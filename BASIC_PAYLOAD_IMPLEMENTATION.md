@@ -1,3 +1,20 @@
+## Calcul astrologique · P3 · Temps civil et source des mesures
+
+Avancée — Les parcours de calcul partagent les contrôles de date et de lieu.
+Blocage — Aucun sur P3, validé après trois corrections.
+Décision — Refuser tout remplacement des fichiers Swiss requis.
+
+Une heure ambiguë doit être accompagnée du décalage qui identifie
+l’occurrence voulue. Une heure inexistante est refusée. L’absence d’heure
+ne dispense pas de vérifier les systèmes demandés. Les journées locales
+peuvent durer moins ou plus de 24 heures.
+
+Le calcul distingue une date hors couverture, un fichier indisponible
+et une géométrie locale impossible. À Tromsø, le refus de Placidus laisse
+la possibilité de demander explicitement les signes entiers. Le
+[suivi de P3](docs/BASIC_PAYLOAD_IMPLEMENTATION.md) décrit les mesures
+et les limites de la comparaison avec le moteur Swiss.
+
 ## Calcul astrologique · P2 · Sélection des règles
 
 Avancée — Les deux écoles ont chacune un maître primaire pour chacun des douze signes.

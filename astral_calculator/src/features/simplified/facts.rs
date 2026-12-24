@@ -1,16 +1,16 @@
 //! Module astral_calculator\src\features\simplified\facts.rs du moteur astral_calculator.
 
-use std::path::Path;
-
 use chrono::{DateTime, Utc};
 
 use super::catalog::SimplifiedCatalog;
 use super::ephemeris_calc::{
-    dedupe_preserve_order, distance_to_sign_boundary_deg, julian_day_utc, sign_code_at_jd,
+    dedupe_preserve_order, distance_to_sign_boundary_deg, sample_positions,
 };
 use super::resolve::ResolvedSimplifiedInput;
 use super::response::{AmbiguousSignFactResponse, CuspWarningResponse, SignFactResponse};
 use super::uncertainty_window::build_sampling_schedule;
+use crate::astrology::ephemeris::{EphemerisEngine, GeocentricSamples};
+use crate::astrology::zodiac::sign_for_longitude;
 use crate::domain::{ChartObject, SignReference};
 use crate::shared::error::RuntimeError;
 
@@ -27,8 +27,8 @@ pub struct CollectedSignFacts {
 }
 
 /// Fonction collect_window_sign_facts.
-pub fn collect_window_sign_facts(
-    ephemeris_path: &Path,
+pub fn collect_window_sign_facts<E: EphemerisEngine + ?Sized>(
+    ephemeris: &E,
     _resolved: &ResolvedSimplifiedInput,
     catalog: &SimplifiedCatalog,
     chart_objects: &[ChartObject],
@@ -41,50 +41,41 @@ pub fn collect_window_sign_facts(
         .iter()
         .filter(|object| object.swe_id.is_some())
         .collect();
+    let bodies: Vec<_> = planets.iter().filter_map(|object| object.swe_id).collect();
+    let mut observations = vec![Vec::new(); planets.len()];
+    let mut last_longitudes = vec![None; planets.len()];
+    for sample in samples {
+        let positions = sample_positions(ephemeris, sample, &bodies)?;
+        for (index, position) in positions.positions.iter().enumerate() {
+            let sign = sign_for_longitude(signs, position.longitude)?;
+            observations[index].push(sign.code.clone());
+            last_longitudes[index] = Some(position.longitude);
+        }
+    }
 
     let mut facts = Vec::new();
     let mut ambiguous_facts = Vec::new();
     let mut cusp_warnings = Vec::new();
-
-    for object in planets {
-        let swe_id = object.swe_id.unwrap();
-        let mut observed_signs = Vec::new();
-        let mut last_longitude = None;
-
-        for sample in &samples {
-            let jd = julian_day_utc(*sample);
-            let (sign_code, longitude) = sign_code_at_jd(ephemeris_path, jd, swe_id, signs)?;
-            observed_signs.push(sign_code);
-            last_longitude = Some(longitude);
-        }
-
-        let unique = dedupe_preserve_order(&observed_signs);
+    for (index, object) in planets.iter().enumerate() {
+        let unique = dedupe_preserve_order(&observations[index]);
         if unique.len() == 1 {
             facts.push(SignFactResponse {
                 object_code: object.code.clone(),
-                fact_type: "sign".to_string(),
+                fact_type: "sign".into(),
                 sign_code: unique[0].clone(),
-                reliability: RELIABILITY_STABLE.to_string(),
-                longitude_deg: last_longitude,
+                reliability: RELIABILITY_STABLE.into(),
+                longitude_deg: last_longitudes[index],
             });
         } else {
             ambiguous_facts.push(AmbiguousSignFactResponse {
                 object_code: object.code.clone(),
-                fact_type: "sign".to_string(),
+                fact_type: "sign".into(),
                 possible_sign_codes: unique,
-                reliability: RELIABILITY_AMBIGUOUS.to_string(),
+                reliability: RELIABILITY_AMBIGUOUS.into(),
             });
         }
-
-        if let Some(longitude) = last_longitude {
-            let orb = distance_to_sign_boundary_deg(longitude);
-            if orb <= catalog.policy.cusp_warning_orb_deg {
-                cusp_warnings.push(CuspWarningResponse {
-                    object_code: object.code.clone(),
-                    message_code: "near_zodiac_boundary".to_string(),
-                    orb_deg: orb,
-                });
-            }
+        if let Some(longitude) = last_longitudes[index] {
+            add_cusp_warning(&mut cusp_warnings, &object.code, longitude, catalog);
         }
     }
 
@@ -95,42 +86,85 @@ pub fn collect_window_sign_facts(
     })
 }
 
-/// Fonction collect_declared_sign_facts.
+/// Construit les faits déclarés à partir des positions déjà calculées.
 pub fn collect_declared_sign_facts(
-    ephemeris_path: &Path,
-    instant: DateTime<Utc>,
+    positions: &GeocentricSamples,
     chart_objects: &[ChartObject],
     signs: &[SignReference],
     catalog: &SimplifiedCatalog,
 ) -> Result<CollectedSignFacts, RuntimeError> {
-    let jd = julian_day_utc(instant);
+    let mut values = Vec::new();
+    for object in chart_objects
+        .iter()
+        .filter(|object| object.swe_id.is_some())
+    {
+        let position = positions
+            .positions
+            .iter()
+            .find(|p| Some(p.body) == object.swe_id)
+            .ok_or_else(|| RuntimeError::Ephemeris("missing shared position".into()))?;
+        let sign = sign_for_longitude(signs, position.longitude)?;
+        values.push((object.code.clone(), sign.code.clone(), position.longitude));
+    }
+    Ok(declared_facts(values, catalog))
+}
+
+/// Réutilise les positions du thème lorsque la géométrie est demandée.
+pub fn collect_chart_sign_facts(
+    positions: &[crate::domain::ObjectPositionFact],
+    objects: &[ChartObject],
+    catalog: &SimplifiedCatalog,
+) -> Result<CollectedSignFacts, RuntimeError> {
+    let mut values = Vec::new();
+    for object in objects.iter().filter(|object| object.swe_id.is_some()) {
+        let position = positions
+            .iter()
+            .find(|p| p.chart_object_id == object.id)
+            .ok_or_else(|| RuntimeError::Ephemeris("missing shared position".into()))?;
+        values.push((
+            object.code.clone(),
+            position.sign_code.clone(),
+            position.longitude_deg,
+        ));
+    }
+    Ok(declared_facts(values, catalog))
+}
+
+fn declared_facts(
+    values: Vec<(String, String, f64)>,
+    catalog: &SimplifiedCatalog,
+) -> CollectedSignFacts {
     let mut facts = Vec::new();
     let mut cusp_warnings = Vec::new();
-
-    for object in chart_objects.iter().filter(|o| o.swe_id.is_some()) {
-        let (sign_code, longitude) =
-            sign_code_at_jd(ephemeris_path, jd, object.swe_id.unwrap(), signs)?;
+    for (code, sign, longitude) in values {
+        add_cusp_warning(&mut cusp_warnings, &code, longitude, catalog);
         facts.push(SignFactResponse {
-            object_code: object.code.clone(),
-            fact_type: "sign".to_string(),
-            sign_code,
-            reliability: RELIABILITY_DECLARED.to_string(),
+            object_code: code,
+            fact_type: "sign".into(),
+            sign_code: sign,
+            reliability: RELIABILITY_DECLARED.into(),
             longitude_deg: Some(longitude),
         });
-
-        let orb = distance_to_sign_boundary_deg(longitude);
-        if orb <= catalog.policy.cusp_warning_orb_deg {
-            cusp_warnings.push(CuspWarningResponse {
-                object_code: object.code.clone(),
-                message_code: "near_zodiac_boundary".to_string(),
-                orb_deg: orb,
-            });
-        }
     }
-
-    Ok(CollectedSignFacts {
+    CollectedSignFacts {
         facts,
         ambiguous_facts: Vec::new(),
         cusp_warnings,
-    })
+    }
+}
+
+fn add_cusp_warning(
+    warnings: &mut Vec<CuspWarningResponse>,
+    code: &str,
+    longitude: f64,
+    catalog: &SimplifiedCatalog,
+) {
+    let orb = distance_to_sign_boundary_deg(longitude);
+    if orb <= catalog.policy.cusp_warning_orb_deg {
+        warnings.push(CuspWarningResponse {
+            object_code: code.into(),
+            message_code: "near_zodiac_boundary".into(),
+            orb_deg: orb,
+        });
+    }
 }

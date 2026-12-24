@@ -3,11 +3,14 @@
 /// Ramène un angle dans l'intervalle `[0, 360)`.
 pub fn normalize_degrees(value: f64) -> f64 {
     let normalized = value % 360.0;
-    if normalized < 0.0 {
-        normalized + 360.0
-    } else {
-        normalized
+    if normalized == 0.0 {
+        return 0.0;
     }
+    if normalized < 0.0 {
+        // Tiny negative values can round to 360 when added to the circle.
+        return (normalized + 360.0).min(f64::from_bits(360.0_f64.to_bits() - 1));
+    }
+    normalized
 }
 
 /// Calcule la séparation minimale entre deux longitudes sur le cercle zodiacal.

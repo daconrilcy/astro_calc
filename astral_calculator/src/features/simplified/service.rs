@@ -3,7 +3,10 @@
 use std::path::Path;
 
 use super::catalog::SimplifiedCatalog;
-use super::facts::{collect_declared_sign_facts, collect_window_sign_facts, CollectedSignFacts};
+use super::ephemeris_calc::sample_positions;
+use super::facts::{
+    collect_chart_sign_facts, collect_declared_sign_facts, collect_window_sign_facts,
+};
 use super::payload::build_response;
 use super::request::AstroSimplifiedNatalRequest;
 use super::resolve::{
@@ -17,9 +20,9 @@ use crate::application::ports::{
 };
 use crate::application::transient_chart::calculate_transient_chart_facts;
 use crate::astrology::aspects::detect_aspects;
-use crate::astrology::ephemeris::EphemerisEngine;
+use crate::astrology::ephemeris::{EphemerisEngine, GeocentricSamples};
 use crate::astrology::validation::validate_calculation_references;
-use crate::domain::{AspectDefinition, ChartObject};
+use crate::domain::{AspectDefinition, CalculationReferenceData, ChartObject};
 use crate::domain::{CalculatedChartFacts, NatalChartInput, ObjectPositionFact};
 use crate::shared::error::RuntimeError;
 
@@ -28,7 +31,7 @@ pub async fn calculate_simplified_natal<R, S, E>(
     repository: &R,
     simplified_catalogs: &S,
     ephemeris: &E,
-    ephemeris_path: &Path,
+    _ephemeris_path: &Path,
     request: AstroSimplifiedNatalRequest,
 ) -> Result<AstroSimplifiedNatalResponse, RuntimeError>
 where
@@ -73,34 +76,7 @@ where
     let references = &chart_context.references;
     validate_calculation_references(references)?;
 
-    let collected = match resolved.computed_scope.as_str() {
-        PLANETARY_SCOPE | ANGULAR_SCOPE => {
-            let instant = declared_datetime_utc(&resolved)?.ok_or_else(|| {
-                RuntimeError::InvalidEngineRequest("missing declared datetime".into())
-            })?;
-            collect_declared_sign_facts(
-                ephemeris_path,
-                instant,
-                chart_objects,
-                &references.signs,
-                &catalog,
-            )?
-        }
-        _ => {
-            let (start, end) = build_uncertainty_window(&resolved, &catalog)?;
-            collect_window_sign_facts(
-                ephemeris_path,
-                &resolved,
-                &catalog,
-                chart_objects,
-                &references.signs,
-                start,
-                end,
-            )?
-        }
-    };
-
-    let angular_facts = match resolved.computed_scope.as_str() {
+    let (collected, chart_facts) = match resolved.computed_scope.as_str() {
         ANGULAR_SCOPE => {
             let instant = required_declared_datetime(&resolved)?;
             let input = build_angular_natal_input(
@@ -111,22 +87,45 @@ where
                 coordinate_id,
                 house_system_id,
             )?;
-            Some(calculate_transient_chart_facts(
+            let chart = calculate_transient_chart_facts(
                 ephemeris,
                 &input,
                 instant,
                 "simplified",
                 &chart_context,
-            )?)
+            )?;
+            let collected = collect_chart_sign_facts(&chart.positions, chart_objects, &catalog)?;
+            (collected, Some(chart))
         }
-        PLANETARY_SCOPE => Some(build_planetary_only_facts(
-            &collected,
-            chart_objects,
-            &aspect_definitions,
-            zodiacal_id,
-            coordinate_id,
-        )),
-        _ => None,
+        PLANETARY_SCOPE => {
+            let instant = required_declared_datetime(&resolved)?;
+            let bodies: Vec<_> = chart_objects.iter().filter_map(|o| o.swe_id).collect();
+            let samples = sample_positions(ephemeris, instant, &bodies)?;
+            let collected =
+                collect_declared_sign_facts(&samples, chart_objects, &references.signs, &catalog)?;
+            let chart = build_planetary_only_facts(
+                &samples,
+                chart_objects,
+                &aspect_definitions,
+                references,
+                zodiacal_id,
+                coordinate_id,
+            )?;
+            (collected, Some(chart))
+        }
+        _ => {
+            let (start, end) = build_uncertainty_window(&resolved, &catalog)?;
+            let collected = collect_window_sign_facts(
+                ephemeris,
+                &resolved,
+                &catalog,
+                chart_objects,
+                &references.signs,
+                start,
+                end,
+            )?;
+            (collected, None)
+        }
     };
 
     Ok(build_response(
@@ -134,53 +133,59 @@ where
         &catalog,
         &profile_feature_exclusions,
         collected,
-        angular_facts.as_ref(),
+        chart_facts.as_ref(),
     ))
 }
 
-/// Fonction build_planetary_only_facts.
+/// Assemble les faits sans lieu à partir des mêmes positions géocentriques.
 fn build_planetary_only_facts(
-    collected: &CollectedSignFacts,
+    samples: &GeocentricSamples,
     chart_objects: &[ChartObject],
     aspect_definitions: &[AspectDefinition],
+    references: &CalculationReferenceData,
     zodiacal_reference_system_id: i32,
     coordinate_reference_system_id: i32,
-) -> CalculatedChartFacts {
-    let positions: Vec<ObjectPositionFact> = collected
-        .facts
-        .iter()
-        .filter_map(|fact| {
-            let longitude_deg = fact.longitude_deg?;
-            let object = chart_objects.iter().find(|o| o.code == fact.object_code)?;
-            Some(ObjectPositionFact {
-                chart_object_id: object.id,
-                object_code: fact.object_code.clone(),
-                object_name: object.name.clone(),
-                zodiacal_reference_system_id,
-                coordinate_reference_system_id,
-                sign_id: 0,
-                sign_code: fact.sign_code.clone(),
-                sign_name: fact.sign_code.clone(),
-                house_id: None,
-                house_number: None,
-                house_name: None,
-                motion_state_id: None,
-                horizon_position_id: None,
-                longitude_deg,
-                latitude_deg: None,
-                apparent_speed_deg_per_day: None,
-                altitude_deg: None,
-                is_visible: None,
-                facts_json: None,
-            })
-        })
-        .collect();
-
-    CalculatedChartFacts {
+) -> Result<CalculatedChartFacts, RuntimeError> {
+    let mut positions = Vec::new();
+    for object in chart_objects.iter().filter(|o| o.swe_id.is_some()) {
+        let sample = samples
+            .positions
+            .iter()
+            .find(|p| Some(p.body) == object.swe_id)
+            .ok_or_else(|| RuntimeError::Ephemeris("missing shared position".into()))?;
+        let sign =
+            crate::astrology::zodiac::sign_for_longitude(&references.signs, sample.longitude)?;
+        let motion = crate::astrology::motion::motion_state_for_speed(
+            Some(sample.longitude_speed),
+            &references.motion_states,
+        );
+        positions.push(ObjectPositionFact {
+            chart_object_id: object.id,
+            object_code: object.code.clone(),
+            object_name: object.name.clone(),
+            zodiacal_reference_system_id,
+            coordinate_reference_system_id,
+            sign_id: sign.id,
+            sign_code: sign.code.clone(),
+            sign_name: sign.name.clone(),
+            house_id: None,
+            house_number: None,
+            house_name: None,
+            motion_state_id: motion.map(|state| state.id),
+            horizon_position_id: None,
+            longitude_deg: sample.longitude,
+            latitude_deg: Some(sample.latitude),
+            apparent_speed_deg_per_day: Some(sample.longitude_speed),
+            altitude_deg: None,
+            is_visible: None,
+            facts_json: None,
+        });
+    }
+    Ok(CalculatedChartFacts {
         aspects: detect_aspects(&positions, aspect_definitions),
         positions,
         house_cusps: Vec::new(),
-    }
+    })
 }
 
 fn required_declared_datetime(

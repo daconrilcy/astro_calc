@@ -35,28 +35,31 @@ impl HoroscopeCalculationRequest {
         R: crate::application::ports::CalculationProfileReader + ?Sized,
         C: crate::application::chart_context::CandidateChartReader + ?Sized,
     {
-        if chrono::NaiveDate::parse_from_str(&request.input.period.date, "%Y-%m-%d").is_err()
-            || request
-                .input
-                .period
-                .timezone
-                .parse::<chrono_tz::Tz>()
-                .is_err()
-            || request
-                .input
-                .house_system_code
-                .as_ref()
-                .is_some_and(|s| s.trim().is_empty())
-            || request.input.location.as_ref().is_some_and(|l| {
-                !l.latitude.is_finite()
-                    || !l.longitude.is_finite()
-                    || !(-90.0..=90.0).contains(&l.latitude)
-                    || !(-180.0..=180.0).contains(&l.longitude)
-            })
-        {
-            return Err(crate::shared::error::RuntimeError::InvalidEngineRequest(
+        let invalid = || {
+            crate::shared::error::RuntimeError::InvalidEngineRequest(
                 "invalid candidate horoscope date, timezone or location".into(),
-            ));
+            )
+        };
+        let period = &request.input.period;
+        let date =
+            chrono::NaiveDate::parse_from_str(&period.date, "%Y-%m-%d").map_err(|_| invalid())?;
+        let tz = period
+            .timezone
+            .parse::<chrono_tz::Tz>()
+            .map_err(|_| invalid())?;
+        crate::shared::time::civil_day_bounds(tz, date).ok_or_else(invalid)?;
+        if let Some(house) = &request.input.house_system_code {
+            crate::astrology::validation::validate_system_codes("tropical", "geocentric", house)?;
+        }
+        if let Some(location) = &request.input.location {
+            crate::astrology::validation::validate_location(location.latitude, location.longitude)?;
+        }
+        for slot in &request.input.slots {
+            let time = chrono::NaiveTime::parse_from_str(&slot.reference_local_time, "%H:%M:%S")
+                .or_else(|_| chrono::NaiveTime::parse_from_str(&slot.reference_local_time, "%H:%M"))
+                .map_err(|_| invalid())?;
+            crate::shared::time::resolve_local(tz, date.and_time(time), None)
+                .ok_or_else(invalid)?;
         }
         let id = request
             .input

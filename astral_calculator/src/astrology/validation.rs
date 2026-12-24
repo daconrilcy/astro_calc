@@ -117,3 +117,34 @@ pub fn validate_calculation_references(
 
     Ok(())
 }
+
+/// Validate the reference systems implemented by the calculation engine.
+pub fn validate_system_codes(
+    zodiac: &str,
+    coordinate: &str,
+    house: &str,
+) -> Result<(), RuntimeError> {
+    if zodiac != "tropical"
+        || coordinate != "geocentric"
+        || !matches!(house, "placidus" | "whole_sign" | "equal" | "porphyry")
+    {
+        return Err(RuntimeError::InvalidEngineRequest(
+            "unsupported zodiacal, coordinate or house reference system".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub fn validate_location(latitude: f64, longitude: f64) -> Result<(), RuntimeError> {
+    if !latitude.is_finite() || !(-90.0..=90.0).contains(&latitude) {
+        return Err(RuntimeError::InvalidEngineRequest(
+            "birth.location.latitude must be between -90 and 90".into(),
+        ));
+    }
+    if !longitude.is_finite() || !(-180.0..=180.0).contains(&longitude) {
+        return Err(RuntimeError::InvalidEngineRequest(
+            "birth.location.longitude must be between -180 and 180".into(),
+        ));
+    }
+    Ok(())
+}

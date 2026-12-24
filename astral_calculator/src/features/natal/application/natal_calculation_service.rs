@@ -82,6 +82,9 @@ where
             .load(&input, &product_code)
             .await?;
 
+        self.ephemeris
+            .check_sources(&input, &snapshot.chart_objects)?;
+
         let mut tx = self.calculations.begin().await?;
         self.calculations
             .lock_idempotency(&mut tx, lock_key)

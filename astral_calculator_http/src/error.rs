@@ -93,6 +93,24 @@ pub fn map_runtime_error(err: astral_calculator::runtime::RuntimeError) -> Respo
         astral_calculator::runtime::RuntimeError::InvalidEngineRequest(msg) => {
             validation_failed(msg, None)
         }
+        astral_calculator::runtime::RuntimeError::EphemerisUnavailable(msg) => error_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "EPHEMERIS_UNAVAILABLE",
+            msg,
+            None,
+        ),
+        astral_calculator::runtime::RuntimeError::EphemerisCoverage(msg) => error_response(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "EPHEMERIS_OUT_OF_RANGE",
+            msg,
+            None,
+        ),
+        astral_calculator::runtime::RuntimeError::InvalidHouseGeometry(msg) => error_response(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_HOUSE_GEOMETRY",
+            msg,
+            None,
+        ),
         astral_calculator::runtime::RuntimeError::Ephemeris(msg) => error_response(
             StatusCode::UNPROCESSABLE_ENTITY,
             "EPHEMERIS_NOT_FOUND",

@@ -1,99 +1,31 @@
-//! Module astral_calculator\src\features\simplified\ephemeris_calc.rs du moteur astral_calculator.
-
-#[cfg(feature = "swisseph-engine")]
-use std::path::Path;
-
-use chrono::{DateTime, Utc};
+//! Adaptation des positions communes au parcours simplifié.
 
 use crate::astrology::angles::normalize_degrees;
-use crate::domain::SignReference;
+use crate::astrology::ephemeris::{EphemerisEngine, GeocentricSamples};
 use crate::shared::error::RuntimeError;
+use chrono::{DateTime, Utc};
 
-#[cfg(feature = "swisseph-engine")]
-/// Fonction julian_day_utc.
-pub fn julian_day_utc(datetime: DateTime<Utc>) -> f64 {
-    use chrono::{Datelike, Timelike};
-    use swiss_eph::safe::julday;
-
-    let hour = datetime.hour() as f64
-        + datetime.minute() as f64 / 60.0
-        + datetime.second() as f64 / 3600.0
-        + f64::from(datetime.nanosecond()) / 3_600_000_000_000.0;
-
-    julday(
-        datetime.year(),
-        datetime.month() as i32,
-        datetime.day() as i32,
-        hour,
-    )
+/// Calcule ensemble les positions géocentriques, sans géométrie locale.
+pub fn sample_positions<E: EphemerisEngine + ?Sized>(
+    engine: &E,
+    instant: DateTime<Utc>,
+    bodies: &[i32],
+) -> Result<GeocentricSamples, RuntimeError> {
+    engine.geocentric_samples(instant, bodies)
 }
 
-#[cfg(feature = "swisseph-engine")]
-/// Fonction sign_code_at_jd.
-pub fn sign_code_at_jd(
-    ephemeris_path: &Path,
-    jd_ut: f64,
-    swe_id: i32,
-    signs: &[SignReference],
-) -> Result<(String, f64), RuntimeError> {
-    use crate::astrology::zodiac::zodiac_slot_for_longitude;
-    use swiss_eph::safe::{calc_ut, set_ephe_path, CalcFlags};
-
-    crate::astrology::swisseph_runtime::with_swiss_ephemeris_lock(|| {
-        set_ephe_path(
-            ephemeris_path
-                .to_str()
-                .ok_or_else(|| RuntimeError::Ephemeris("invalid ephemeris path".into()))?,
-        );
-
-        let position = calc_ut(jd_ut, swe_id, CalcFlags::new().with_swiss_ephemeris().raw())
-            .map_err(|error| RuntimeError::Ephemeris(error.to_string()))?;
-
-        let longitude = normalize_degrees(position.longitude);
-        let slot = zodiac_slot_for_longitude(longitude);
-        let sign = signs
-            .iter()
-            .find(|sign| sign.id == slot)
-            .ok_or_else(|| RuntimeError::Ephemeris(format!("missing sign for slot {slot}")))?;
-
-        Ok((sign.code.clone(), longitude))
-    })
-}
-
-#[cfg(not(feature = "swisseph-engine"))]
-/// Fonction sign_code_at_jd.
-pub fn sign_code_at_jd(
-    _ephemeris_path: &std::path::Path,
-    _jd_ut: f64,
-    _swe_id: i32,
-    _signs: &[SignReference],
-) -> Result<(String, f64), RuntimeError> {
-    Err(RuntimeError::Ephemeris(
-        "swisseph-engine feature disabled".into(),
-    ))
-}
-
-#[cfg(not(feature = "swisseph-engine"))]
-/// Fonction julian_day_utc.
-pub fn julian_day_utc(_datetime: DateTime<Utc>) -> f64 {
-    0.0
-}
-
-/// Fonction dedupe_preserve_order.
+/// Conserve l'ordre de première apparition.
 pub fn dedupe_preserve_order(values: &[String]) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
-    let mut out = Vec::new();
-    for value in values {
-        if seen.insert(value.clone()) {
-            out.push(value.clone());
-        }
-    }
-    out
+    values
+        .iter()
+        .filter(|value| seen.insert((*value).clone()))
+        .cloned()
+        .collect()
 }
 
-/// Fonction distance_to_sign_boundary_deg.
+/// Distance à la frontière zodiacale la plus proche.
 pub fn distance_to_sign_boundary_deg(longitude_deg: f64) -> f64 {
-    let normalized = normalize_degrees(longitude_deg);
-    let within_sign = normalized % 30.0;
+    let within_sign = normalize_degrees(longitude_deg) % 30.0;
     within_sign.min(30.0 - within_sign)
 }

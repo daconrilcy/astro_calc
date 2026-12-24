@@ -133,3 +133,7 @@ path = "../tests/transient_chart_tests.rs"
 [[test]]
 name = "calculation_bootstrap_tests"
 path = "../tests/calculation_bootstrap_tests.rs"
+
+[[test]]
+name = "calculation_ephemeris_tests"
+path = "../tests/calculation_ephemeris_tests.rs"

@@ -21,6 +21,7 @@ use astral_calculator_http::{
 };
 
 mod calculation_projection_cases;
+mod http_ephemeris_sources;
 
 async fn build_test_state() -> AppState {
     dotenvy::dotenv().ok();

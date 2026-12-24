@@ -1,6 +1,6 @@
 //! Module astral_calculator\src\features\simplified\resolve.rs du moteur astral_calculator.
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 
 use super::catalog::SimplifiedCatalog;
@@ -32,6 +32,11 @@ pub fn validate_and_resolve(
     request: &AstroSimplifiedNatalRequest,
     catalog: &SimplifiedCatalog,
 ) -> Result<ResolvedSimplifiedInput, RuntimeError> {
+    crate::astrology::validation::validate_system_codes(
+        &request.calculation.zodiacal_reference_system,
+        "geocentric",
+        &request.calculation.house_system,
+    )?;
     if request.request_contract_version != super::request::SIMPLIFIED_REQUEST_CONTRACT_VERSION {
         return Err(RuntimeError::InvalidEngineRequest(format!(
             "unsupported request_contract_version: {}",
@@ -43,7 +48,7 @@ pub fn validate_and_resolve(
         .map_err(|_| RuntimeError::InvalidEngineRequest("birth.date must be YYYY-MM-DD".into()))?;
 
     if let Some(location) = &request.birth.location {
-        validate_coordinates(location.latitude, location.longitude)?;
+        crate::astrology::validation::validate_location(location.latitude, location.longitude)?;
     }
 
     let birth_time = match request.birth.time.as_deref() {
@@ -158,27 +163,21 @@ fn parse_time(raw: &str) -> Result<NaiveTime, RuntimeError> {
     NaiveTime::parse_from_str(raw, "%H:%M:%S")
         .or_else(|_| NaiveTime::parse_from_str(raw, "%H:%M"))
         .map_err(|_| RuntimeError::InvalidEngineRequest("birth.time must be HH:MM:SS".into()))
+        .and_then(|time| {
+            if time.nanosecond() != 0 {
+                Err(RuntimeError::InvalidEngineRequest(
+                    "birth.time must use whole seconds".into(),
+                ))
+            } else {
+                Ok(time)
+            }
+        })
 }
 
 /// Fonction parse_timezone.
 fn parse_timezone(raw: &str) -> Result<Tz, RuntimeError> {
     raw.parse()
         .map_err(|_| RuntimeError::InvalidEngineRequest(format!("invalid timezone: {raw}")))
-}
-
-/// Fonction validate_coordinates.
-fn validate_coordinates(latitude: f64, longitude: f64) -> Result<(), RuntimeError> {
-    if !(-90.0..=90.0).contains(&latitude) {
-        return Err(RuntimeError::InvalidEngineRequest(
-            "birth.location.latitude must be between -90 and 90".into(),
-        ));
-    }
-    if !(-180.0..=180.0).contains(&longitude) {
-        return Err(RuntimeError::InvalidEngineRequest(
-            "birth.location.longitude must be between -180 and 180".into(),
-        ));
-    }
-    Ok(())
 }
 
 /// Fonction declared_datetime_utc.
@@ -194,14 +193,12 @@ pub fn declared_datetime_utc(
         ));
     };
     let naive = resolved.birth_date.and_time(time);
-    tz.from_local_datetime(&naive)
-        .single()
+    crate::shared::time::resolve_local(tz, naive, None)
         .ok_or_else(|| {
             RuntimeError::InvalidEngineRequest(
                 "ambiguous or invalid local birth datetime for timezone".into(),
             )
         })
-        .map(|dt| dt.with_timezone(&Utc))
         .map(Some)
 }
 
@@ -215,30 +212,11 @@ pub fn build_uncertainty_window(
     }
 
     if let Some(tz) = resolved.timezone {
-        let start_local = tz
-            .from_local_datetime(
-                &resolved
-                    .birth_date
-                    .and_time(NaiveTime::from_hms_opt(0, 0, 0).unwrap()),
-            )
-            .single()
+        let (start, end) = crate::shared::time::civil_day_bounds(tz, resolved.birth_date)
             .ok_or_else(|| {
-                RuntimeError::InvalidEngineRequest("invalid local day start for timezone".into())
+                RuntimeError::InvalidEngineRequest("nonexistent local civil date".into())
             })?;
-        let end_local = tz
-            .from_local_datetime(
-                &resolved
-                    .birth_date
-                    .and_time(NaiveTime::from_hms_opt(23, 59, 59).unwrap()),
-            )
-            .single()
-            .ok_or_else(|| {
-                RuntimeError::InvalidEngineRequest("invalid local day end for timezone".into())
-            })?;
-        return Ok((
-            start_local.with_timezone(&Utc),
-            end_local.with_timezone(&Utc),
-        ));
+        return Ok((start, end - Duration::seconds(1)));
     }
 
     if catalog.policy.date_only_uncertainty_mode != "world_civil_date_window" {

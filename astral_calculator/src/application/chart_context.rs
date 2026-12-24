@@ -11,13 +11,14 @@ use crate::domain::{
 };
 use crate::shared::error::RuntimeError;
 use async_trait::async_trait;
-use chrono::{DateTime, Duration, LocalResult, Offset, TimeZone, Timelike, Utc};
+use chrono::{DateTime, Duration, Timelike, Utc};
 use chrono_tz::Tz;
 
 #[derive(Debug, Clone)]
 pub struct ResolvedCivilPrecision {
     pub exact_utc: Option<DateTime<Utc>>,
     pub civil_window: Option<CivilInterval>,
+    pub utc_window: Option<(DateTime<Utc>, DateTime<Utc>)>,
     pub timezone: Option<String>,
 }
 
@@ -73,29 +74,44 @@ fn resolve_civil_time(
     let tz: Tz = zone
         .parse()
         .map_err(|_| invalid_input("invalid civil timezone"))?;
-    let matches_offset = |dt: &DateTime<Tz>| {
-        offset.is_none_or(|seconds| dt.offset().fix().local_minus_utc() == seconds)
-    };
-    match tz.from_local_datetime(&local) {
-        LocalResult::Single(dt) if matches_offset(&dt) => Ok(dt.with_timezone(&Utc)),
-        LocalResult::Ambiguous(a, _) if offset.is_some() && matches_offset(&a) => {
-            Ok(a.with_timezone(&Utc))
-        }
-        LocalResult::Ambiguous(_, b) if offset.is_some() && matches_offset(&b) => {
-            Ok(b.with_timezone(&Utc))
-        }
-        _ => Err(invalid_input(
-            "invalid, ambiguous or inconsistent civil time",
-        )),
-    }
+    crate::shared::time::resolve_local(tz, local, offset)
+        .ok_or_else(|| invalid_input("invalid, ambiguous or inconsistent civil time"))
 }
 
-fn validate_zone(zone: Option<&str>) -> Result<(), RuntimeError> {
+fn validate_zone(zone: Option<&str>, date: chrono::NaiveDate) -> Result<(), RuntimeError> {
     if let Some(zone) = zone {
-        zone.parse::<Tz>()
+        let tz: Tz = zone
+            .parse()
             .map_err(|_| invalid_input("invalid civil timezone"))?;
+        crate::shared::time::civil_day_bounds(tz, date)
+            .ok_or_else(|| invalid_input("nonexistent civil date"))?;
     }
     Ok(())
+}
+
+fn resolve_window(
+    zone: Option<&str>,
+    date: chrono::NaiveDate,
+    window: &CivilInterval,
+    whole_day: bool,
+) -> Result<Option<(DateTime<Utc>, DateTime<Utc>)>, RuntimeError> {
+    let Some(zone) = zone else { return Ok(None) };
+    let tz: Tz = zone
+        .parse()
+        .map_err(|_| invalid_input("invalid civil timezone"))?;
+    if whole_day {
+        return crate::shared::time::civil_day_bounds(tz, date)
+            .map(Some)
+            .ok_or_else(|| invalid_input("nonexistent civil date"));
+    }
+    let start = crate::shared::time::resolve_local(tz, window.start, None);
+    let end = crate::shared::time::resolve_local(tz, window.end, None);
+    match (start, end) {
+        (Some(start), Some(end)) if start < end => Ok(Some((start, end))),
+        _ => Err(invalid_input(
+            "invalid or ambiguous civil interval boundaries",
+        )),
+    }
 }
 
 pub fn resolve_candidate_birth(
@@ -103,23 +119,16 @@ pub fn resolve_candidate_birth(
     max_civil_window_seconds: i32,
 ) -> Result<ResolvedCivilPrecision, RuntimeError> {
     let systems = &birth.systems;
-    if [
+    crate::astrology::validation::validate_system_codes(
         &systems.zodiacal_reference_system,
         &systems.coordinate_reference_system,
         &systems.house_system,
-    ]
-    .iter()
-    .any(|s| s.trim().is_empty())
-    {
-        return Err(invalid_input("missing calculation systems"));
-    }
-    if birth.location.as_ref().is_some_and(|l| {
-        !l.latitude_deg.is_finite()
-            || !l.longitude_deg.is_finite()
-            || !(-90.0..=90.0).contains(&l.latitude_deg)
-            || !(-180.0..=180.0).contains(&l.longitude_deg)
-    }) {
-        return Err(invalid_input("invalid birth location"));
+    )?;
+    if let Some(location) = &birth.location {
+        crate::astrology::validation::validate_location(
+            location.latitude_deg,
+            location.longitude_deg,
+        )?;
     }
     let start = birth
         .date
@@ -145,6 +154,7 @@ pub fn resolve_candidate_birth(
             Ok(ResolvedCivilPrecision {
                 exact_utc: Some(exact),
                 civil_window: None,
+                utc_window: None,
                 timezone: Some(timezone.clone()),
             })
         }
@@ -154,7 +164,7 @@ pub fn resolve_candidate_birth(
             utc_offset_seconds,
             interval,
         } => {
-            validate_zone(timezone.as_deref())?;
+            validate_zone(timezone.as_deref(), birth.date)?;
             if time.nanosecond() != 0 {
                 return Err(invalid_input("time must use whole seconds"));
             }
@@ -183,17 +193,23 @@ pub fn resolve_candidate_birth(
             {
                 return Err(invalid_input("invalid approximate civil interval"));
             }
+            let utc_window =
+                resolve_window(timezone.as_deref(), birth.date, &window, interval.is_none())?;
             Ok(ResolvedCivilPrecision {
                 exact_utc: None,
                 civil_window: Some(window),
+                utc_window,
                 timezone: timezone.clone(),
             })
         }
         CivilPrecision::Unknown { timezone } => {
-            validate_zone(timezone.as_deref())?;
+            validate_zone(timezone.as_deref(), birth.date)?;
+            let window = day()?;
+            let utc_window = resolve_window(timezone.as_deref(), birth.date, &window, true)?;
             Ok(ResolvedCivilPrecision {
                 exact_utc: None,
-                civil_window: Some(day()?),
+                civil_window: Some(window),
+                utc_window,
                 timezone: timezone.clone(),
             })
         }

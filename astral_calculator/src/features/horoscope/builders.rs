@@ -137,12 +137,14 @@ where
     validate_period_service_code(service_code)?;
     let request: PeriodPublicRequest =
         serde_json::from_value(payload.clone()).map_err(|err| err.to_string())?;
-    NaiveDate::parse_from_str(&request.anchor_date, "%Y-%m-%d")
+    let date = NaiveDate::parse_from_str(&request.anchor_date, "%Y-%m-%d")
         .map_err(|_| "HOROSCOPE_PERIOD_ANCHOR_DATE_REQUIRED".to_string())?;
-    request
+    let tz = request
         .timezone
         .parse::<Tz>()
         .map_err(|_| "HOROSCOPE_PERIOD_TIMEZONE_REQUIRED".to_string())?;
+    crate::shared::time::civil_day_bounds(tz, date)
+        .ok_or_else(|| "HOROSCOPE_PERIOD_DATE_RANGE_MISMATCH".to_string())?;
 
     let profile = period_service_profile(repository, service_code).await?;
     let period_profile_code = profile
@@ -205,12 +207,14 @@ fn validate_daily_public_request(
     service_code: &str,
     request: &DailyPublicRequest,
 ) -> Result<(), String> {
-    NaiveDate::parse_from_str(&request.date, "%Y-%m-%d")
+    let date = NaiveDate::parse_from_str(&request.date, "%Y-%m-%d")
         .map_err(|_| "HOROSCOPE_PAYLOAD_INVALID: date must be YYYY-MM-DD".to_string())?;
-    request
+    let tz = request
         .timezone
         .parse::<Tz>()
         .map_err(|_| "HOROSCOPE_PAYLOAD_INVALID: timezone must be an IANA timezone".to_string())?;
+    crate::shared::time::civil_day_bounds(tz, date)
+        .ok_or_else(|| "HOROSCOPE_PAYLOAD_INVALID: nonexistent civil date".to_string())?;
     if request.chart_calculation_id.trim().is_empty() {
         return Err("HOROSCOPE_NATAL_CHART_REQUIRED".to_string());
     }
