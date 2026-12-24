@@ -94,6 +94,67 @@ fn geometric_draft(
     }
 }
 
+/// Assemble les preuves intrinsèques d'un ciel sans lieu.
+pub fn build_intrinsic_evidence(
+    facts: &crate::domain::CalculatedChartFacts,
+    profile: &crate::domain::CalculationProfileSnapshot,
+    catalog: &BasicPayloadCatalog,
+    conditions: &[AccidentalDignityConditionReference],
+    affinities: &[ObjectSectAffinityReference],
+    lunar_phases: &[LunarPhaseReference],
+) -> Result<crate::domain::GeometricEvidence, crate::shared::error::RuntimeError> {
+    let invalid = || {
+        crate::shared::error::RuntimeError::InvalidRuntimeTable("invalid geocentric facts".into())
+    };
+    let ids: HashSet<_> = facts.positions.iter().map(|p| p.chart_object_id).collect();
+    let expected: HashSet<_> = profile
+        .profile
+        .body_types
+        .keys()
+        .filter(|id| !profile.angle_objects.values().any(|angle| angle == *id))
+        .copied()
+        .collect();
+    if ids != expected
+        || ids.len() != facts.positions.len()
+        || !facts.house_cusps.is_empty()
+        || facts.positions.iter().any(|p| {
+            p.house_id.is_some()
+                || p.house_number.is_some()
+                || p.altitude_deg.is_some()
+                || p.horizon_position_id.is_some()
+                || !p.matches_calculation_profile(profile)
+        })
+    {
+        return Err(invalid());
+    }
+    crate::astrology::aspects::validate_natal_aspect_facts(
+        &facts.positions,
+        &facts.aspects,
+        profile,
+    )?;
+    let chains = crate::astrology::rulership::rulership_graph(&facts.positions, profile)?;
+    let essential = dignities::geometric_essential_dignities(
+        &facts.positions,
+        profile,
+        catalog,
+        conditions,
+        affinities,
+    )?;
+    let lunar_phase =
+        lunar_phase::build_lunar_phase_context(lunar_phases, &facts.positions, &[], &[], "en")
+            .ok_or_else(invalid)?;
+    Ok(crate::domain::GeometricEvidence {
+        profile_code: profile.profile.code.clone(),
+        reference_version: profile.version.clone(),
+        convention: "geometric_house_factors_v1".into(),
+        house_scores: Vec::new(),
+        rulership_chains: chains,
+        essential_dignities: essential,
+        accidental_dignities: Vec::new(),
+        lunar_phase,
+    })
+}
+
 /// Assemble les preuves complètes avant sélection éditoriale.
 pub fn build_geometric_evidence(
     facts: &crate::domain::CalculatedChartFacts,

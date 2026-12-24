@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 mod calculation_phase_migration_fixture;
 mod calculation_profile_fixture;
 mod calculation_replay_migration_fixture;
+mod calculation_windows_migration_fixture;
 
 fn python() -> Command {
     let mut command = Command::new("python");
@@ -495,6 +496,7 @@ fn bootstrap_and_upgrade_are_atomic_and_repeatable() {
     assert_catalog(&second);
     calculation_phase_migration_fixture::verify(&container, nonce, &first);
     calculation_replay_migration_fixture::verify(&container, nonce, &first, &revision);
+    calculation_windows_migration_fixture::verify(&container, nonce, &first, &revision);
 
     partial
         .sql("CREATE TABLE preserved (id integer PRIMARY KEY); INSERT INTO preserved VALUES (7)");

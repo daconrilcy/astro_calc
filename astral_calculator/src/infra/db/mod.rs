@@ -15,3 +15,5 @@ pub(crate) mod runtime_queries;
 pub(crate) mod runtime_repository;
 /// Module simplified_catalog_repository.
 pub mod simplified_catalog_repository;
+
+pub mod window_repository;

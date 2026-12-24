@@ -26,6 +26,95 @@ pub struct CollectedSignFacts {
     pub cusp_warnings: Vec<CuspWarningResponse>,
 }
 
+/// Projette les états et les distances observés sur toute la fenêtre.
+pub fn collect_summary_sign_facts(
+    summary: &crate::astrology::uncertainty::WindowSummary,
+    profile: &crate::domain::CalculationProfileSnapshot,
+    objects: &[ChartObject],
+    cusp_warning_orb_deg: f64,
+) -> Result<CollectedSignFacts, RuntimeError> {
+    let invalid = || RuntimeError::InvalidRuntimeTable("invalid window sign evidence".into());
+    if !cusp_warning_orb_deg.is_finite() || cusp_warning_orb_deg < 0.0 {
+        return Err(invalid());
+    }
+    let mut collected = CollectedSignFacts {
+        facts: Vec::new(),
+        ambiguous_facts: Vec::new(),
+        cusp_warnings: Vec::new(),
+    };
+    for (key, runs) in &summary.states {
+        let Some(id) = key
+            .strip_prefix("position/")
+            .and_then(|id| id.parse::<i32>().ok())
+        else {
+            continue;
+        };
+        if profile.angle_objects.values().any(|angle| *angle == id) {
+            continue;
+        }
+        let object = objects
+            .iter()
+            .find(|object| object.id == id)
+            .ok_or_else(invalid)?;
+        let signs = summary_signs(runs, profile)?;
+        if signs.len() == 1 {
+            collected.facts.push(SignFactResponse {
+                object_code: object.code.clone(),
+                fact_type: "sign".into(),
+                sign_code: signs[0].clone(),
+                reliability: RELIABILITY_STABLE.into(),
+                longitude_deg: None,
+            });
+        } else if !signs.is_empty() {
+            collected.ambiguous_facts.push(AmbiguousSignFactResponse {
+                object_code: object.code.clone(),
+                fact_type: "sign".into(),
+                possible_sign_codes: signs,
+                reliability: RELIABILITY_AMBIGUOUS.into(),
+            });
+        }
+        let distance_key = format!("{key}/sign_boundary_distance");
+        let distances = summary.measures.get(&distance_key).ok_or_else(invalid)?;
+        let minimum = distances
+            .iter()
+            .map(|run| run.minimum.value)
+            .reduce(f64::min)
+            .ok_or_else(invalid)?;
+        if minimum <= cusp_warning_orb_deg {
+            collected.cusp_warnings.push(CuspWarningResponse {
+                object_code: object.code.clone(),
+                message_code: "near_zodiac_boundary".into(),
+                orb_deg: minimum,
+            });
+        }
+    }
+    Ok(collected)
+}
+
+fn summary_signs(
+    runs: &[crate::astrology::uncertainty::StateRun],
+    profile: &crate::domain::CalculationProfileSnapshot,
+) -> Result<Vec<String>, RuntimeError> {
+    let invalid = || RuntimeError::InvalidRuntimeTable("invalid window sign evidence".into());
+    let mut signs = Vec::new();
+    for run in runs {
+        let id = run
+            .state
+            .get("sign_id")
+            .and_then(|v| v.as_i64())
+            .ok_or_else(invalid)?;
+        let sign = profile
+            .signs
+            .iter()
+            .find(|s| i64::from(s.id) == id)
+            .ok_or_else(invalid)?;
+        if !signs.contains(&sign.code) {
+            signs.push(sign.code.clone());
+        }
+    }
+    Ok(signs)
+}
+
 /// Fonction collect_window_sign_facts.
 pub fn collect_window_sign_facts<E: EphemerisEngine + ?Sized>(
     ephemeris: &E,

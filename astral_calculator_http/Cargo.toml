@@ -22,6 +22,16 @@ name = "astral_calculator_http_unit_regression_tests"
 path = "../tests/astral_calculator_http_unit_regression_tests.rs"
 harness = true
 
+[[test]]
+name = "calculation_windows_tests"
+path = "../tests/calculation_windows_tests.rs"
+harness = true
+
+[[test]]
+name = "calculation_windows_long_tests"
+path = "../tests/calculation_windows_long_tests.rs"
+harness = true
+
 [dependencies]
 astral_calculator = { path = "../astral_calculator", features = ["swisseph-engine"] }
 axum.workspace = true
@@ -36,6 +46,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid.workspace = true
 
 [dev-dependencies]
+astral_calculator = { path = "../astral_calculator", features = ["test-utils"] }
+chrono.workspace = true
+chrono-tz = "0.10"
 dotenvy.workspace = true
 reqwest = { workspace = true, features = ["json"] }
 tower = { version = "0.5", features = ["util"] }

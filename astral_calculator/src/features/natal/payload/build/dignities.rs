@@ -138,14 +138,25 @@ fn published_catalog(
     ))
 }
 
-/// Dignités classiques et conditions accidentelles du calcul, avant sélection éditoriale.
-pub(super) fn geometric_dignities(
+/// Dignités essentielles indépendantes du lieu.
+pub(super) fn geometric_essential_dignities(
     positions: &[ObjectPositionFact],
     profile: &CalculationProfileSnapshot,
     catalog: &BasicPayloadCatalog,
     conditions: &[AccidentalDignityConditionReference],
     affinities: &[ObjectSectAffinityReference],
-) -> Result<(Vec<GeometricDignity>, Vec<GeometricDignity>), RuntimeError> {
+) -> Result<Vec<GeometricDignity>, RuntimeError> {
+    validated_essential_dignities(positions, profile, catalog, conditions, affinities)
+        .map(|(_, essential)| essential)
+}
+
+fn validated_essential_dignities(
+    positions: &[ObjectPositionFact],
+    profile: &CalculationProfileSnapshot,
+    catalog: &BasicPayloadCatalog,
+    conditions: &[AccidentalDignityConditionReference],
+    affinities: &[ObjectSectAffinityReference],
+) -> Result<(BasicPayloadCatalog, Vec<GeometricDignity>), RuntimeError> {
     let published_catalog = published_catalog(profile, catalog, conditions, affinities)?;
     let catalog = &published_catalog;
     let condition_codes: HashSet<_> = conditions
@@ -241,6 +252,20 @@ pub(super) fn geometric_dignities(
             score: None,
         });
     }
+    Ok((published_catalog, essential))
+}
+
+/// Dignités essentielles et conditions accidentelles du thème local.
+pub(super) fn geometric_dignities(
+    positions: &[ObjectPositionFact],
+    profile: &CalculationProfileSnapshot,
+    catalog: &BasicPayloadCatalog,
+    conditions: &[AccidentalDignityConditionReference],
+    affinities: &[ObjectSectAffinityReference],
+) -> Result<(Vec<GeometricDignity>, Vec<GeometricDignity>), RuntimeError> {
+    let (published_catalog, essential) =
+        validated_essential_dignities(positions, profile, catalog, conditions, affinities)?;
+    let catalog = &published_catalog;
     let sun = positions
         .iter()
         .find(|p| p.object_code == "sun")

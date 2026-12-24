@@ -392,3 +392,6 @@ pub use candidate_chart::{
     CandidateChartStore, CandidateFactIdentity, CandidateFactProvenance, CandidateSourceIdentity,
     NewCandidateChart, StoredCandidateChart, CANDIDATE_FACT_VERSION,
 };
+
+mod windows;
+pub use windows::*;

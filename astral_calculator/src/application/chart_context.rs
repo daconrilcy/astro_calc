@@ -11,7 +11,7 @@ use crate::domain::{
 };
 use crate::shared::error::RuntimeError;
 use async_trait::async_trait;
-use chrono::{DateTime, Duration, Timelike, Utc};
+use chrono::{DateTime, Duration, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 
 #[derive(Debug, Clone)]
@@ -167,11 +167,11 @@ where
     Ok(chart)
 }
 
-fn invalid_input(message: &str) -> RuntimeError {
+pub(crate) fn invalid_input(message: &str) -> RuntimeError {
     RuntimeError::InvalidEngineRequest(message.into())
 }
 
-fn validate_selection(selection: &CandidateSelection) -> Result<(), RuntimeError> {
+pub(crate) fn validate_selection(selection: &CandidateSelection) -> Result<(), RuntimeError> {
     if selection.reference_version_id <= 0
         || selection
             .interpretation_profile_code
@@ -187,7 +187,7 @@ fn validate_selection(selection: &CandidateSelection) -> Result<(), RuntimeError
     Ok(())
 }
 
-fn resolve_civil_time(
+pub(crate) fn resolve_civil_time(
     local: chrono::NaiveDateTime,
     zone: &str,
     offset: Option<i32>,
@@ -199,7 +199,10 @@ fn resolve_civil_time(
         .ok_or_else(|| invalid_input("invalid, ambiguous or inconsistent civil time"))
 }
 
-fn validate_zone(zone: Option<&str>, date: chrono::NaiveDate) -> Result<(), RuntimeError> {
+pub(crate) fn validate_zone(
+    zone: Option<&str>,
+    date: chrono::NaiveDate,
+) -> Result<(), RuntimeError> {
     if let Some(zone) = zone {
         let tz: Tz = zone
             .parse()
@@ -225,20 +228,20 @@ fn resolve_window(
             .map(Some)
             .ok_or_else(|| invalid_input("nonexistent civil date"));
     }
-    let start = crate::shared::time::resolve_local(tz, window.start, None);
-    let end = crate::shared::time::resolve_local(tz, window.end, None);
-    match (start, end) {
-        (Some(start), Some(end)) if start < end => Ok(Some((start, end))),
-        _ => Err(invalid_input(
-            "invalid or ambiguous civil interval boundaries",
-        )),
-    }
+    let start = tz.from_local_datetime(&window.start).earliest();
+    let end = tz.from_local_datetime(&window.end).latest();
+    start
+        .zip(end)
+        .filter(|(start, end)| start < end)
+        .map(|(start, end)| Some((start.with_timezone(&Utc), end.with_timezone(&Utc))))
+        .ok_or_else(|| invalid_input("invalid or ambiguous civil interval boundaries"))
 }
 
 pub fn resolve_candidate_birth(
     birth: &CandidateBirth,
-    max_civil_window_seconds: i32,
+    max_civil_window_seconds: impl Into<Option<i32>>,
 ) -> Result<ResolvedCivilPrecision, RuntimeError> {
+    let max_civil_window_seconds = max_civil_window_seconds.into();
     let systems = &birth.systems;
     crate::astrology::validation::validate_system_codes(
         &systems.zodiacal_reference_system,
@@ -306,9 +309,9 @@ pub fn resolve_candidate_birth(
             if window.start.nanosecond() != 0
                 || window.end.nanosecond() != 0
                 || window.end <= window.start
-                || max_civil_window_seconds <= 0
-                || window.end - window.start
-                    > Duration::seconds(i64::from(max_civil_window_seconds))
+                || max_civil_window_seconds.is_some_and(|limit| {
+                    limit <= 0 || window.end - window.start > Duration::seconds(i64::from(limit))
+                })
                 || declared < window.start
                 || declared >= window.end
             {
@@ -434,7 +437,7 @@ use crate::domain::{NatalChartInput, RuntimeOptions};
 use sha2::{Digest, Sha256};
 
 /// Sonde les fichiers effectivement employés et empreinte leur contenu.
-pub fn candidate_provenance<E: crate::astrology::ephemeris::EphemerisEngine>(
+pub fn candidate_provenance<E: crate::astrology::ephemeris::EphemerisEngine + ?Sized>(
     engine: &E,
     input: &NatalChartInput,
     objects: &[crate::domain::ChartObject],

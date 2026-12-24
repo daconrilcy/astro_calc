@@ -1,3 +1,21 @@
+## Calcul astrologique · P6 · Heures incertaines
+
+Avancée — Les 180 000 secondes des fenêtres de 50 h sont traitées sur les deux plateformes.
+Blocage — Aucun sur P6 après la troisième correction.
+Décision — Exposer les variations sur la fenêtre entière et conserver les inconnues motivées.
+
+La révision 006 conserve la progression par portée, clé et secret de
+reprise. Le calcul à la seconde suit les changements et les extrema.
+La dernière prise doit être confirmée en base avant toute restitution.
+Les 200 appels du témoin de 50 h aboutissent en 27 min 40 s sur Windows
+et 2 min 45 s sur Linux. Le routeur candidat reste isolé de la diffusion.
+
+Le [suivi des contrôles](docs/BASIC_PAYLOAD_IMPLEMENTATION.md) détaille les
+mesures et les limites de la recette. Les revues du
+[calcul](docs/reviews/astral_calculator_refactor/REV-CALCUL-P6.md) et
+des [frontières](docs/reviews/astral_calculator_refactor_feature_boundaries/REV-CALCUL-P6.md)
+concluent CLEAN sur `1a7fd82`.
+
 ## Calcul astrologique · P5 · Conservation des résultats
 
 Avancée — Les lectures natales et les lectures par identifiant restituent les mêmes faits.

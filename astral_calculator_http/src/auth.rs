@@ -69,3 +69,71 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
         .fold(0u8, |acc, (x, y)| acc | (x ^ y))
         == 0
 }
+
+/// Identifiants de reprise reçus après authentification du client technique.
+#[derive(Clone)]
+pub(crate) struct WindowHeaders {
+    pub access: astral_calculator::application::ports::WindowAccess,
+    pub resume: bool,
+}
+
+pub(crate) fn window_headers(
+    config: &crate::config::AppConfig,
+    headers: &axum::http::HeaderMap,
+) -> Result<WindowHeaders, Response> {
+    use astral_calculator::application::window_calculation::hash_window_credential;
+    let expected = config
+        .api_key
+        .as_deref()
+        .filter(|key| !key.trim().is_empty())
+        .ok_or_else(error::unauthorized)?;
+    let token = bearer_token(headers.get("authorization")).or_else(|| {
+        headers
+            .get("x-api-key")
+            .and_then(|value| value.to_str().ok())
+    });
+    if !token.is_some_and(|token| constant_time_eq(token, expected)) {
+        return Err(error::unauthorized());
+    }
+    let key = single_header(headers, "idempotency-key")
+        .filter(|key| {
+            !key.is_empty() && key.len() <= 128 && key.bytes().all(|c| c.is_ascii_graphic())
+        })
+        .ok_or_else(error::unauthorized)?;
+    let secret = single_header(headers, "x-window-resume-secret")
+        .filter(|secret| {
+            secret.len() >= 32
+                && secret.len() <= 128
+                && secret.len() % 2 == 0
+                && secret.bytes().all(|c| c.is_ascii_hexdigit())
+        })
+        .ok_or_else(error::unauthorized)?;
+    if headers.contains_key("x-window-resume")
+        && single_header(headers, "x-window-resume").is_none()
+    {
+        return Err(error::bad_window_request());
+    }
+    let resume = match single_header(headers, "x-window-resume") {
+        None => false,
+        Some("true") => true,
+        Some(_) => return Err(error::bad_window_request()),
+    };
+    Ok(WindowHeaders {
+        access: astral_calculator::application::ports::WindowAccess {
+            scope_hash: hash_window_credential("technical-client", expected),
+            key_hash: hash_window_credential("idempotency-key", key),
+            secret_hash: Some(hash_window_credential("resume-secret", secret)),
+        },
+        resume,
+    })
+}
+
+fn single_header<'a>(headers: &'a axum::http::HeaderMap, name: &'static str) -> Option<&'a str> {
+    let mut values = headers.get_all(name).iter();
+    let value = values.next()?.to_str().ok()?;
+    if values.next().is_some() {
+        None
+    } else {
+        Some(value)
+    }
+}

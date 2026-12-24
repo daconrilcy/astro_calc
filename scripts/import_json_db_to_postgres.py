@@ -416,7 +416,10 @@ def foreign_key_is_valid(
 
 
 def build_sql(json_dir: Path, schema: str) -> tuple[str, int, int, int, int]:
-    paths = sorted(json_dir.glob("*.json"))
+    paths = [
+        path for path in sorted(json_dir.glob("*.json"))
+        if path.stem != "astral_calculation_windows"
+    ]
     if not paths:
         raise RuntimeError(f"No JSON files found in {json_dir}")
 
@@ -629,12 +632,51 @@ def target_psql(container: str, database: str, user: str, sql: str) -> str:
     return result.stdout.decode("utf-8").strip()
 
 
+def window_schema_checks() -> tuple[str, str]:
+    migration = (MIGRATIONS_DIR / "006_calculation_windows.sql").read_text(encoding="utf-8")
+    definition = migration.split("CREATE TABLE IF NOT EXISTS public.astral_calculation_windows (", 1)[1]
+    definition = definition.split("\n);", 1)[0]
+    temporary = "CREATE TEMP TABLE expected_calculation_windows (" + definition + "\n) ON COMMIT DROP;"
+    checks = """
+    IF (SELECT count(DISTINCT jsonb_build_array(
+        (SELECT jsonb_agg(jsonb_build_array(a.attname, format_type(a.atttypid, a.atttypmod),
+                    a.attnotnull, a.attidentity, pg_get_expr(d.adbin, d.adrelid)) ORDER BY a.attname)
+         FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+         WHERE a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped),
+        (SELECT jsonb_agg(pg_get_constraintdef(c.oid) ORDER BY pg_get_constraintdef(c.oid))
+         FROM pg_constraint c WHERE c.conrelid = t.oid)
+    )) FROM (VALUES ('public.astral_calculation_windows'::regclass),
+                    ('pg_temp.expected_calculation_windows'::regclass)) t(oid)) <> 1 OR EXISTS (
+        SELECT 1 FROM (VALUES
+            ('ix_calculation_windows_expiry', ARRAY['expires_at', 'id']),
+            ('ix_calculation_windows_purge', ARRAY['purge_at', 'id']),
+            ('ix_calculation_windows_scope', ARRAY['scope_hash'])
+        ) expected(name, columns)
+        WHERE NOT EXISTS (
+            SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+            WHERE i.indrelid = 'public.astral_calculation_windows'::regclass
+              AND c.relname = expected.name AND i.indisvalid AND NOT i.indisunique
+              AND i.indpred IS NULL AND i.indexprs IS NULL
+              AND ARRAY(SELECT pg_get_indexdef(i.indexrelid, n, true)
+                        FROM generate_series(1, i.indnkeyatts) n) = expected.columns
+        )
+    ) THEN
+        RAISE EXCEPTION 'Schéma des fenêtres de calcul incomplet ou modifié';
+    END IF;
+"""
+    return temporary, checks
+
+
 def reference_checks(strict: bool = True) -> str:
     names = [load_json_table(path)["name"] for path in sorted(DEFAULT_JSON_DIR.glob("*.json"))]
+    has_windows = any(revision == "006" for revision, _ in migration_files())
+    if not has_windows:
+        names = [name for name in names if name != "astral_calculation_windows"]
     if not strict:
         # These tables are introduced by migration 003 on an existing installation.
         names = [name for name in names if name not in {
             "astral_calculation_profiles", "astral_calculation_profile_aspects",
+            "astral_calculation_windows",
         }]
     if not names:
         raise ValueError("Référentiel JSON absent.")
@@ -642,10 +684,14 @@ def reference_checks(strict: bool = True) -> str:
     missing = " OR ".join(f"to_regclass({quote_literal('public.' + name)}) IS NULL" for name in required)
     profiles = ", ".join(quote_literal(code) for code in sorted(REQUIRED_PROFILES))
     row_checks = ""
+    temporary = ""
     if strict:
+        temporary, window_checks = window_schema_checks() if has_windows else ("", "")
         counts = []
         for path in sorted(DEFAULT_JSON_DIR.glob("*.json")):
             table = load_json_table(path)
+            if table["name"] not in names:
+                continue
             count = len(rows_from_data(table.get("data")))
             counts.append(f"({quote_literal(table['name'])}, {count})")
         values = ", ".join(counts)
@@ -666,6 +712,7 @@ def reference_checks(strict: bool = True) -> str:
     ) THEN
         RAISE EXCEPTION 'Catalogue des services incomplet';
     END IF;
+    {window_checks}
     IF NOT public.astral_projection_catalog_ready() THEN
         RAISE EXCEPTION 'Catalogue de projection incomplet';
     END IF;
@@ -700,7 +747,8 @@ BEGIN
         WHERE profile_code IN ({profiles}) AND product_code = 'natal_prompter'
           AND is_active AND profile_json->>'profile_code' = profile_code) <> {len(REQUIRED_PROFILES)} THEN
         RAISE EXCEPTION 'Profils d''interprétation incomplets';
-    END IF;{row_checks}
+    END IF;
+    {temporary}{row_checks}
 END $checks$;
 """
 

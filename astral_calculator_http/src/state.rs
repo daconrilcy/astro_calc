@@ -19,3 +19,20 @@ pub struct AppState {
     pub service: Arc<ChartCalculationRuntimeService<SwissEphemerisEngine>>,
     pub schema_registry: Arc<SchemaRegistry>,
 }
+
+use astral_calculator::application::window_calculation::WindowCalculationService;
+
+/// État du routeur de fenêtres, séparé du serveur historique.
+pub struct WindowHttpState<N, E, W> {
+    pub config: AppConfig,
+    pub service: Arc<WindowCalculationService<N, E, W>>,
+}
+
+impl<N, E, W> Clone for WindowHttpState<N, E, W> {
+    fn clone(&self) -> Self {
+        Self {
+            config: self.config.clone(),
+            service: self.service.clone(),
+        }
+    }
+}

@@ -24,3 +24,5 @@ pub mod transits;
 /// Validation canonique des références de calcul.
 pub mod validation;
 pub mod zodiac;
+
+pub mod uncertainty;

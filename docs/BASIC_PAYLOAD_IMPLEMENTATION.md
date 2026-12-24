@@ -1,3 +1,221 @@
+## Calcul astrologique · P6 · Fenêtres d’incertitude
+
+Avancée — Les fenêtres de 50 h aboutissent sur Windows et Linux.
+Blocage — Aucun sur P6 après trois corrections et la revue CLEAN.
+Décision — Vérifier toutes les secondes admissibles avant de rendre un résultat.
+
+V00 sur `main@9ec45fa` confirme l’arbre propre après P5 et les seules
+compositions de recette. Les bases `p6_time`, `p6_agg` et `p6_probe`
+reprennent `p5_c1_a` dans le conteneur de P5. Les deux profils en base
+autorisent un intervalle civil explicite d’au plus 180 000 secondes.
+La révision 005 ne contient pas de table de progression. Les fuseaux
+proviennent de la version de chrono-tz embarquée. Les fichiers de recette
+locaux de ce lot sont placés sous `tmp_target/p6-*`.
+
+La version précédente réduit une date sans fuseau à deux bornes fixes
+et conserve la dernière longitude échantillonnée. Elle ne peut ni
+distinguer un aller-retour entre deux échantillons, ni expliquer
+une proximité minimale à l’intérieur de la fenêtre.
+
+Les bases `p6_c0_a` et `p6_c0_b` sont créées vides pour 006.
+`p6_c0_upgrade` et `p6_c0_bad` reprennent la 005 de `p5_c1_a`.
+`p6_c0_hist` reprend `p5_c1_hist` avec les 32 thèmes historiques.
+La [revue des frontières](reviews/astral_calculator_refactor_feature_boundaries/REV-CALCUL-P6.md)
+précise la responsabilité de chaque module et les avis préalables.
+
+### Résolution des secondes
+
+La grille conserve des segments UTC semi-ouverts. L’itérateur reprend
+au nombre de secondes admises, en franchissant les trous. Le résolveur
+parcourt les fuseaux embarqués et ne recontrôle que les secondes encore
+absentes de l’union. Le test inverse parcourt les heures civiles et ajoute
+les deux instants lorsqu’une heure locale survient deux fois.
+
+Sur Windows, les cinq premiers cas temporels passent en mode test et
+en mode optimisé. Les deux dates modernes comptent chacune 180 000
+secondes. L’union contient aussi les instants locaux de Juneau en 1860
+et de Manille en 1840 qui débordent de la fenêtre historique. Les jours
+de 23 h et 25 h à New York, le 30 décembre 2011 supprimé à Apia et
+l’intervalle traversant le changement de date et le pli horaire sont
+contrôlés séparément. Ces résultats utilisent les conventions historiques
+de chrono-tz 0.10.4 et ne certifient pas les usages locaux anciens.
+
+Le répertoire `tmp_target/p6-release` contient la compilation optimisée
+Windows. Exécuter le bloc 9 du plan puis, avec les mêmes variables et
+la base dédiée, la campagne longue sans filtre.
+
+```powershell
+cargo test --release --locked -p astral_calculator_http --test calculation_windows_long_tests -- --test-threads=1 --nocapture
+```
+
+### Installation de la progression
+
+Deux installations et deux montées vers 006 aboutissent à 161 tables,
+1 884 lignes de départ et 226 clés étrangères. Les 2 467 éléments de
+schéma comparés concordent. Les 49 tables historiques contrôlées
+conservent leurs données, dont 32 thèmes. La réapplication conserve
+les comptes. Une panne injectée avant le commit laisse 005 sans la
+table de progression.
+
+Les bases `p6_storage`, `p6_pilotage`, `p6_http` et `p6_long` sont
+des copies de `p6_c0_a` pour les contrôles ciblés. Les contrôles
+intermédiaires de T1 et T2 sur l’archive Windows `tmp_target/p6-t2w*`
+et Linux `tmp_target/p3-p6-t2*` utilisent la révision 005, avec les
+bases `p6_time` et `p6_linux_t2`. Le conteneur temporaire
+`astral-calcul-p3-p6-t2` reprend les volumes de compilation et
+les éphémérides en lecture seule de la recette Linux de P5.
+
+Sur `p6_c0_b`, masquer la table des fenêtres dans une transaction fait
+échouer le contrôle final de 006. L’annulation rétablit la table et le
+catalogue. Sur l’arbre de T1 et T2 `e30b1d2`, les 12 contrôles courts
+optimisés passent sous Windows. Ils comprennent la comparaison au même
+instant des faits intrinsèques avec et sans lieu.
+
+Pour isoler le coût des accès aux fichiers dans Docker, le volume de
+recette `astral-calcul-p6-ephe` contient une copie de
+`tmp_target/p3-ephe` vérifiée par comparaison intégrale. Le conteneur
+de copie `astral-calcul-p6-ephe-copy` sans réseau a été retiré en sortie.
+Le contrôle `astral-calcul-p3-p6-t2v` utilise le volume en lecture seule,
+la base `p6_linux_t2v` et les fichiers `tmp_target/p3-p6-t2v*`.
+
+Les contrôles après adaptation du vérificateur de schéma utilisent les
+cinq copies `p6_c0r_*` avec les mêmes origines. Les volumes, données et
+contraintes concordent. Les quatre réapplications de 006 ne changent
+aucun compte et la panne simulée laisse la cinquième base en 005.
+Les bases `p6_validation_c0`, `p6_linux_c0` et `p6_w_c0` reprennent
+`p6_c0r_a`. Les archives de recette sont extraites sous `tmp_target`.
+
+### Témoins astronomiques
+
+Sur `e30b1d2` et Linux Bookworm, les 12 contrôles courts et les cinq
+contrôles de la campagne longue passent. Le parcours de chaque date
+couvre 200 blocs de 900 secondes avec réencodage des agrégats.
+
+| Date sans lieu ni heure | Résultat sur les 180 000 secondes UTC | Durée | Taille maximale de l’agrégat JSON |
+|---|---|---:|---:|
+| 1er janvier 2000 | Lune en Scorpion de 210,200445° à 235,280805°. L’écart minimal de 0,200445° déclenche l’avertissement. | 99,486 s | 33 042 octets |
+| 20 mars 2024 | Soleil des Poissons au Bélier le 20 à 03 h 06 min 25 s. Lune du Cancer au Lion le 19 à 19 h 32 min 44 s. | 101,968 s | 30 621 octets |
+
+Les heures sont en UTC. Les bornes de chaque série d’états sont inclusives.
+La longitude solaire déroulée atteint 361,361028° après la traversée de 0°.
+Les contrôles de tangence, de retour entre deux heures et de passage
+entre deux blocs utilisent des séries déterministes. La mesure de mémoire
+du processus HTTP est distincte de la taille des agrégats.
+
+### Rejouer les contrôles de progression
+
+Utiliser une copie PostgreSQL 006 isolée. `DATABASE_URL` doit désigner
+cette copie et `ASTRAL_CALCULATION_TEST_DATABASE` doit indiquer son nom
+exact, formé du préfixe `p`, du numéro de lot, d’un souligné puis d’un
+suffixe de recette. Vérifier `current_database()` et le schéma `public`
+avant de lancer les scénarios. Monter le jeu Swiss de recette en lecture
+seule sous Linux. Sur Windows conserver une copie indépendante des fichiers.
+Les tests de disparition d’une source opèrent sur leur propre copie.
+
+Le routeur de recette ne publie aucune nouvelle route sur l’instance de
+développement. Il utilise un appel POST avec le même corps, les mêmes
+droits techniques, `Idempotency-Key` et `X-Window-Resume-Secret` à
+chaque prise. L’en-tête `X-Window-Resume: true` distingue la reprise
+explicite de la première soumission. Le client fournit au moins 128 bits
+aléatoires encodés en hexadécimal. Seules les empreintes des éléments
+d’accès sont conservées dans la table des fenêtres.
+
+Les limites par défaut sont de 900 secondes candidates et du quart du
+délai HTTP par prise, au premier seuil atteint. La capacité native est
+de quatre appels au total et d’un par demandeur. Le stockage est limité
+à 16 travaux et 64 Mio par demandeur, 256 travaux et 1 Gio au total.
+Le délai d’inactivité de 24 h précède une rétention de 24 h du marqueur.
+Les paramètres sont ceux de `AppConfig::window_policy`. Le nombre de
+prises effectif dépend de la plateforme et de la charge.
+
+La première intégration a révélé six échecs Windows et huit sous Linux
+liés aux noms et ports des bases dans les gardes des tests. La gouvernance
+a aussi détecté une dépendance de l’application vers un produit. La
+[revue du calcul](reviews/astral_calculator_refactor/REV-CALCUL-P6.md)
+sépare ces résultats de diagnostic des contrôles du candidat corrigé.
+Les bases `p6_fix_c1`, `p6_validation_c1` et `p6_linux_c1` proviennent
+de `p6_c0r_a`. Les fichiers des recettes Linux sont rangés sous
+`tmp_target/p3-p6-*`, ceux des recettes Windows sous `tmp_target/p6-*`.
+
+### Contrôles de la première correction
+
+Sur `c379041`, V01 passe avec les trois groupes de 11, 18 et 28 tests.
+V02 passe en 158,94 s et V09 court passe dans les 23 cas sur chaque
+plateforme. La recette Windows en profil test prend 106,54 s et celle de
+Bookworm en profil optimisé 20,81 s. Pour le parcours de 901 secondes,
+la prise de 900 secondes puis la dernière seconde demandent 15,369 s
+et 0,775 s sous Windows, 0,907 s et 0,418 s sous Linux. Sur chaque cible
+le compteur de l’adaptateur Swiss passe de 904 à 909 appels, sondes
+incluses. Les échantillons de mémoire après le premier bloc sont de
+3 928 064 octets privés sous Windows et de 15 474 688 octets résidents
+sous Linux. Ces mesures ne sont pas directement comparables.
+
+Le parcours HTTP de 50 h est enregistré dans
+`calculation_windows_long_tests`. La recette lui attribue un délai de
+300 s par appel pour contrôler les frontières à 900 secondes. Elle relève
+la taille de la colonne d’agrégat en base à chaque réponse et la mémoire
+du processus au démarrage puis toutes les vingt réponses. Le maximum
+des échantillons ne garantit pas la capture du pic entre deux mesures.
+
+La première exécution de ce parcours sur Linux (`e6af600`) atteint
+180 000 secondes en 200 appels et 191,182 s. Les 199 réponses de
+progression et la réponse complète totalisent 95 729 octets. L’agrégat
+stocké occupe au plus 6 798 octets selon `pg_column_size`, avec
+16 580 608 octets de mémoire résidente observés. Les essais utilisent
+`p6_w_c1`, `p6_linux_c1` et `p6_linux_final1`. Les copies pour la
+deuxième correction sont `p6_fix_c2`, `p6_validation_c2`,
+`p6_linux_c2` et `p6_w_c2`. Toutes ont pour origine `p6_c0r_a`.
+
+### Révision relue et contrôles de P6
+
+La [revue du calcul](reviews/astral_calculator_refactor/REV-CALCUL-P6.md)
+et la [revue des frontières](reviews/astral_calculator_refactor_feature_boundaries/REV-CALCUL-P6.md)
+concluent **CLEAN** après la troisième correction sur l’arbre
+`1a7fd8288fc68f0f98e6a3240db204d3bbafb884` de `main`, base `9ec45fa`.
+Les quatre bases `p6_fix_c3`, `p6_validation_c3`, `p6_linux_c3` et
+`p6_w_c3` reprennent la 006 de `p6_c0r_a`. Les anciens essais Windows
+arrêtés en cours de campagne et la première exécution Linux sur montage
+hôte ne fournissent aucune preuve de clôture.
+
+| Contrôle sur cette révision | Résultat |
+|---|---|
+| V01 | Compilation du workspace toutes cibles et 57 tests de gouvernance réussis. Diff vérifié, encodage UTF-8 contrôlé. |
+| V02 | 1/1, amorçage et montée de version en 97,24 s sur PostgreSQL 18.7. |
+| V05 à V08 sous Windows | 12/12 profils, 26/26 temps et éphémérides, 72/72 géométrie, 21/21 persistance. |
+| V09 court | 26/26 sous Windows en 110,81 s, 26/26 sous Linux en 26,81 s. |
+| V09 long sous Linux | 6/6 en 356,91 s. Les deux dates sans lieu donnent les mêmes intervalles et extrêmes qu’au tableau des témoins. |
+
+Sur Windows et Linux, le scénario de 901 secondes confirme le premier
+bloc de 900 secondes en 904 appels de l’adaptateur puis la dernière
+seconde au 909ᵉ appel, sondes comprises. Sous Windows les deux requêtes
+durent 18,924 et 1,513 s. Sous Linux elles durent 0,990 et 0,549 s.
+Au premier bloc le compteur de quota indique respectivement 34 245 et
+34 241 octets. Il inclut les données de suivi. Le stockage physique du
+seul agrégat fait l’objet d’une mesure distincte sur 50 h.
+
+Pour isoler le parcours HTTP long, utiliser les mêmes variables et la
+même copie du jeu Swiss, avec une base neuve réservée à cette mesure.
+
+```powershell
+cargo test --release --locked -p astral_calculator_http --test calculation_windows_long_tests http_fifty_hours_without_location -- --test-threads=1 --nocapture
+```
+
+Le parcours HTTP de 50 h sur Bookworm valide les 180 000 secondes en
+165,084 s, 199 réponses de progression et une réponse complète. Le total
+atteint 96 457 octets transmis, au plus 6 897 octets pour la colonne
+d’agrégat et 16 633 856 octets résidents observés pour le processus.
+
+Sous Windows x64 MSVC, le même test HTTP ciblé sur l’archive de
+`1a7fd82` termine en 1 660,019 s, avec 96 463 octets transmis, au plus
+6 887 octets pour la colonne et 5 451 776 octets privés observés.
+Chaque prise avance exactement de 900 secondes. Les 199 réponses 202
+ne contiennent aucun fait et le 200 couvre les 180 000 secondes, du
+31 décembre 1999 à 10 h UTC au 2 janvier 2000 à 12 h UTC exclu.
+G3 est satisfait pour P6 dans les conditions de cette recette. Le temps
+de calcul est sensiblement plus élevé sur Windows. Aucun délai global
+de service n’est déduit de ces mesures. Le parcours des jobs et de la
+passerelle reste à qualifier en P9.
+
 ## Calcul astrologique · P5 · Conservation des faits
 
 Avancée — La migration et la relecture des mesures ont été éprouvées sur copies.

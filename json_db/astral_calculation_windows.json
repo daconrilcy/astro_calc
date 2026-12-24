@@ -1,0 +1,26 @@
+{
+  "name": "astral_calculation_windows",
+  "structure": {
+    "columns": {
+      "id": "bigint generated always as identity, primary key",
+      "scope_hash": "string, opaque authenticated scope digest",
+      "key_hash": "string, opaque client key digest",
+      "secret_hash": "string, nullable shared-key secret digest",
+      "identity_hash": "string, resolved input identity digest",
+      "versions_json": "json, calculation versions",
+      "provenance_json": "json, source identity",
+      "state": "string, received running completed invalidated expired",
+      "cursor": "integer, confirmed candidate count",
+      "revision": "integer, optimistic concurrency version",
+      "aggregate_json": "json, confirmed aggregate and validity segments",
+      "stored_bytes": "bigint, charged serialized bytes",
+      "touched_at": "timestamp with time zone",
+      "expires_at": "timestamp with time zone",
+      "purge_at": "timestamp with time zone"
+    },
+    "constraints": {
+      "unique_key": ["scope_hash", "key_hash"]
+    }
+  },
+  "data": []
+}

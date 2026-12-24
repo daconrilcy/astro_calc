@@ -161,3 +161,139 @@ pub fn map_runtime_error(err: astral_calculator::runtime::RuntimeError) -> Respo
         ),
     }
 }
+
+/// Traduction des erreurs de fenêtre sans exposer de données d'entrée.
+pub fn window_error(
+    error: astral_calculator::application::window_calculation::WindowError,
+) -> Response {
+    use astral_calculator::application::window_calculation::WindowError as E;
+    let (status, code, message) = match error {
+        E::Unauthorized => (
+            StatusCode::UNAUTHORIZED,
+            "UNAUTHORIZED",
+            "Authentication required.",
+        ),
+        E::Forbidden => (StatusCode::FORBIDDEN, "WINDOW_FORBIDDEN", "Access denied."),
+        E::Conflict => (
+            StatusCode::CONFLICT,
+            "WINDOW_CONFLICT",
+            "Key belongs to another request.",
+        ),
+        E::VersionChanged => (
+            StatusCode::CONFLICT,
+            "WINDOW_VERSION_CHANGED",
+            "Submit a new request with a new key.",
+        ),
+        E::Expired => (StatusCode::GONE, "WINDOW_EXPIRED", "Submit a new request."),
+        E::NotFound => (
+            StatusCode::NOT_FOUND,
+            "WINDOW_NOT_FOUND",
+            "Window not found.",
+        ),
+        E::Quota => (
+            StatusCode::TOO_MANY_REQUESTS,
+            "WINDOW_QUOTA",
+            "Requester quota exceeded.",
+        ),
+        E::GlobalQuota => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "WINDOW_SATURATED",
+            "Global capacity exhausted. Retry later.",
+        ),
+        E::Closed => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "WINDOW_STOPPED",
+            "Calculation is stopped. Retry when available.",
+        ),
+        E::SourceUnavailable => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "WINDOW_SOURCE_UNAVAILABLE",
+            "Required ephemeris source unavailable.",
+        ),
+        E::ReferencesUnavailable => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "WINDOW_REFERENCES_UNAVAILABLE",
+            "Required reference data unavailable.",
+        ),
+        E::TaskUnavailable => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "WINDOW_TASK_UNAVAILABLE",
+            "Calculation task unavailable. Retry later.",
+        ),
+        E::Unavailable => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "WINDOW_DEPENDENCY_UNAVAILABLE",
+            "Calculation dependency unavailable.",
+        ),
+        E::Timeout => (
+            StatusCode::GATEWAY_TIMEOUT,
+            "WINDOW_TIMEOUT",
+            "Calculation deadline exceeded.",
+        ),
+        E::Invalid(cause) => return window_invalid(cause),
+        E::Internal(_) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "WINDOW_INTERNAL",
+            "Calculation failed.",
+        ),
+    };
+    error_response(status, code, message, None)
+}
+
+fn window_invalid(
+    cause: astral_calculator::application::window_calculation::WindowInvalidCause,
+) -> Response {
+    use astral_calculator::application::window_calculation::WindowInvalidCause as C;
+    let (code, field, action) = match cause {
+        C::Selection => (
+            "WINDOW_INVALID_SELECTION",
+            "selection",
+            "Select a valid profile.",
+        ),
+        C::Timezone => (
+            "WINDOW_INVALID_TIMEZONE",
+            "timezone",
+            "Provide a valid, unambiguous civil time and offset.",
+        ),
+        C::Interval => (
+            "WINDOW_INVALID_INTERVAL",
+            "precision",
+            "Provide a valid civil interval within the profile limit.",
+        ),
+        C::System => (
+            "WINDOW_INVALID_SYSTEM",
+            "systems",
+            "Select supported reference systems.",
+        ),
+        C::Location => (
+            "WINDOW_INVALID_LOCATION",
+            "location",
+            "Provide valid coordinates.",
+        ),
+        C::Geometry => (
+            "WINDOW_INVALID_GEOMETRY",
+            "location",
+            "Choose a compatible location and house system.",
+        ),
+        C::Coverage => (
+            "WINDOW_OUTSIDE_COVERAGE",
+            "date",
+            "Choose a date within ephemeris coverage.",
+        ),
+    };
+    error_response(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        code,
+        action,
+        Some(json!({"field": field, "action": action})),
+    )
+}
+
+pub(crate) fn bad_window_request() -> Response {
+    error_response(
+        StatusCode::BAD_REQUEST,
+        "WINDOW_BAD_REQUEST",
+        "Invalid window request structure.",
+        None,
+    )
+}

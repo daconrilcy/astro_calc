@@ -21,6 +21,8 @@ use crate::infra::db::{
 };
 
 pub mod compat;
+pub mod windows;
+pub use windows::{build_window_service, WindowService};
 
 /// Service runtime concret câblé sur PostgreSQL.
 pub type ChartCalculationRuntimeService<E> = EngineFacadeService<

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use astral_calculator::bootstrap::env::load_dotenv;
 
 /// Regroupe tous les parametres utilises par le service HTTP.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct AppConfig {
     pub bind_addr: SocketAddr,
     pub allow_public_bind: bool,
@@ -168,4 +168,73 @@ fn env_bool(name: &str, default: bool) -> bool {
     env_var(name)
         .map(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
         .unwrap_or(default)
+}
+
+impl std::fmt::Debug for AppConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("AppConfig")
+            .field("bind_addr", &self.bind_addr)
+            .field("allow_public_bind", &self.allow_public_bind)
+            .field("auth_enabled", &self.requires_auth())
+            .field("max_body_bytes", &self.max_body_bytes)
+            .field("request_timeout_ms", &self.request_timeout_ms)
+            .field("schemas_dir", &self.schemas_dir)
+            .field("openapi_path", &self.openapi_path)
+            .finish()
+    }
+}
+impl AppConfig {
+    /// Politique des fenêtres candidates. Les valeurs sont validées avant admission.
+    pub fn window_policy(
+        &self,
+    ) -> Result<astral_calculator::application::window_calculation::WindowPolicy, String> {
+        use astral_calculator::application::window_calculation::WindowPolicy;
+        let mut policy = WindowPolicy::default();
+        policy.timeout = std::time::Duration::from_millis(self.request_timeout_ms);
+        policy.max_native = window_setting("ASTRAL_WINDOW_MAX_NATIVE", policy.max_native)?;
+        policy.max_native_per_scope = window_setting(
+            "ASTRAL_WINDOW_MAX_NATIVE_PER_SCOPE",
+            policy.max_native_per_scope,
+        )?;
+        policy.max_block_seconds =
+            window_setting("ASTRAL_WINDOW_BLOCK_SECONDS", policy.max_block_seconds)?;
+        policy.limits.scope_count =
+            window_setting("ASTRAL_WINDOW_SCOPE_COUNT", policy.limits.scope_count)?;
+        policy.limits.global_count =
+            window_setting("ASTRAL_WINDOW_GLOBAL_COUNT", policy.limits.global_count)?;
+        policy.limits.scope_bytes =
+            window_setting("ASTRAL_WINDOW_SCOPE_BYTES", policy.limits.scope_bytes)?;
+        policy.limits.global_bytes =
+            window_setting("ASTRAL_WINDOW_GLOBAL_BYTES", policy.limits.global_bytes)?;
+        let ttl = window_setting("ASTRAL_WINDOW_TTL_SECONDS", policy.ttl.num_seconds())?;
+        let retention = window_setting(
+            "ASTRAL_WINDOW_RETENTION_SECONDS",
+            policy.retention.num_seconds(),
+        )?;
+        if self.request_timeout_ms < 4
+            || policy.max_native == 0
+            || policy.max_native_per_scope == 0
+            || !(1..=900).contains(&policy.max_block_seconds)
+            || policy.limits.scope_count == 0
+            || policy.limits.global_count == 0
+            || policy.limits.scope_bytes == 0
+            || policy.limits.global_bytes == 0
+            || ttl <= 0
+            || retention <= 0
+            || ttl > 31_536_000
+            || retention > 31_536_000
+        {
+            return Err("Invalid window policy.".into());
+        }
+        Ok(policy.with_retention_seconds(ttl, retention))
+    }
+}
+
+fn window_setting<T: std::str::FromStr>(name: &str, default: T) -> Result<T, String> {
+    match std::env::var(name) {
+        Ok(value) => value.parse().map_err(|_| format!("Invalid {name}.")),
+        Err(std::env::VarError::NotPresent) => Ok(default),
+        Err(_) => Err(format!("Invalid {name}.")),
+    }
 }
