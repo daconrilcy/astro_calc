@@ -58,7 +58,7 @@ fn simple_reason(reason_code: &str) -> BasicProjectionReason {
 }
 
 fn current_payload() -> BasicPayload {
-    BasicPayload {
+    let mut payload = BasicPayload {
         product_code: "basic".to_string(),
         chart_calculation_id: 1,
         reference_version_id: 1,
@@ -185,69 +185,6 @@ fn current_payload() -> BasicPayload {
                     },
                 ],
             },
-            BasicObjectPosition {
-                object_code: "moon".to_string(),
-                object_name: "Moon".to_string(),
-                longitude_deg: 144.0,
-                sign_id: 5,
-                sign_code: "leo".to_string(),
-                sign_name: "Leo".to_string(),
-                house_id: Some(11),
-                house_number: Some(11),
-                house_name: Some("Community".to_string()),
-                motion_state_id: Some(1),
-                sign_context: Some(json!({
-                    "element": "fire",
-                    "modality": "fixed",
-                    "polarity": "yang"
-                })),
-                house_context: Some(json!({
-                    "theme_code": "community"
-                })),
-                house_modality: Some(json!({
-                    "code": "succedent",
-                    "accidental_strength": "medium",
-                    "interpretation_weight": "medium"
-                })),
-                object_context: Some(json!({
-                    "role": "luminary",
-                    "nature": ["luminary"],
-                    "is_luminary": true
-                })),
-                motion_context: Some(json!({
-                    "motion_state": "direct",
-                    "label": "Direct",
-                    "motion_family": "forward"
-                })),
-                dignity_context: json!([]),
-                visibility_context: json!({
-                    "horizon_position_id": 1,
-                    "horizon_position": "above_horizon",
-                    "altitude_deg": 14.0,
-                    "is_visible": true,
-                    "source": "calculated_altitude"
-                }),
-                accidental_dignity_context: vec![
-                    BasicAccidentalDignityContextSummary {
-                        condition_code: "succedent_house".to_string(),
-                        condition_family: "house_modality".to_string(),
-                        polarity: "contextual".to_string(),
-                        strength_score: 0.45,
-                    },
-                    BasicAccidentalDignityContextSummary {
-                        condition_code: "above_horizon".to_string(),
-                        condition_family: "horizon".to_string(),
-                        polarity: "contextual".to_string(),
-                        strength_score: 0.45,
-                    },
-                    BasicAccidentalDignityContextSummary {
-                        condition_code: "sect_affinity_mismatch".to_string(),
-                        condition_family: "sect".to_string(),
-                        polarity: "debility".to_string(),
-                        strength_score: 0.35,
-                    },
-                ],
-            },
         ],
         angles: vec![
             angle_fact(
@@ -305,7 +242,7 @@ fn current_payload() -> BasicPayload {
                 "angle",
                 "ascendant",
                 "gemini",
-                "mercury",
+                "sun",
                 "identity_ruler",
             )),
             mc_ruler: Some(test_ruler_context(
@@ -313,7 +250,7 @@ fn current_payload() -> BasicPayload {
                 "angle",
                 "mc",
                 "gemini",
-                "mercury",
+                "sun",
                 "public_direction_ruler",
             )),
             ..BasicRulershipContext::default()
@@ -585,7 +522,86 @@ fn current_payload() -> BasicPayload {
             primary_signal_keys: vec!["object_position:sun".to_string()],
             secondary_slot_candidates: Vec::new(),
         }],
+    };
+    let mut moon = payload.positions[0].clone();
+    moon.object_code = "moon".into();
+    moon.object_name = "Moon".into();
+    moon.longitude_deg = 144.0;
+    moon.sign_id = 5;
+    moon.sign_code = "leo".into();
+    moon.sign_name = "Leo".into();
+    moon.house_id = Some(11);
+    moon.house_number = Some(11);
+    moon.house_name = Some("Community".into());
+    moon.sign_context = Some(json!({"element": "fire", "modality": "fixed", "polarity": "yang"}));
+    moon.house_context = Some(json!({"theme_code": "community"}));
+    moon.house_modality = Some(
+        json!({"code": "succedent", "accidental_strength": "medium", "interpretation_weight": "medium"}),
+    );
+    moon.visibility_context["altitude_deg"] = json!(14.0);
+    moon.accidental_dignity_context[0].condition_code = "succedent_house".into();
+    moon.accidental_dignity_context[0].polarity = "contextual".into();
+    moon.accidental_dignity_context[0].strength_score = 0.45;
+    moon.accidental_dignity_context[2].condition_code = "sect_affinity_mismatch".into();
+    moon.accidental_dignity_context[2].polarity = "debility".into();
+    moon.accidental_dignity_context[2].strength_score = 0.35;
+    payload.positions.push(moon);
+    let angles: Vec<_> = payload.angles.iter().map(|angle| {
+        let mut position = payload.positions[0].clone();
+        position.object_code = angle.angle_code.clone();
+        position.object_name = angle.angle_name.clone();
+        position.longitude_deg = angle.longitude_deg;
+        position.sign_id = angle.sign_id;
+        position.sign_code = angle.sign_code.clone();
+        position.sign_name = angle.sign_name.clone();
+        position.house_id = angle.house_id;
+        position.house_number = Some(angle.house_number);
+        position.house_name = angle.house_name.clone();
+        position.object_context = Some(json!({"role": "angle"}));
+        position.visibility_context = json!({"horizon_position_id": 1, "horizon_position": "above_horizon",
+            "altitude_deg": null, "is_visible": null, "source": "angle_context"});
+        position.accidental_dignity_context.clear();
+        position
+    }).collect();
+    payload.positions.extend(angles);
+    let mut source = payload
+        .rulership_context
+        .ascendant_ruler
+        .as_ref()
+        .unwrap()
+        .ruler_sources[0]
+        .clone();
+    source.object_code = "sun".into();
+    for (body, sign) in [("sun", "gemini"), ("moon", "leo")] {
+        payload.rulership_context.dispositor_links.push(
+            astral_calculator::domain::BasicDispositorLink {
+                object_code: body.into(),
+                object_sign_code: sign.into(),
+                dispositor_object_code: "sun".into(),
+                dispositor_signal_key: "object_position:sun".into(),
+                ruler_sources: vec![source.clone()],
+                interpretive_hint: "Fixture".into(),
+            },
+        );
+        payload.rulership_context.rulership_chains.push(
+            astral_calculator::domain::BasicRulershipChain {
+                object_code: body.into(),
+                chain: if body == "sun" {
+                    vec!["sun".into(), "sun".into()]
+                } else {
+                    vec!["moon".into(), "sun".into(), "sun".into()]
+                },
+                termination: "final_dispositor".into(),
+            },
+        );
     }
+    payload.rulership_context.final_dispositors.push(
+        astral_calculator::domain::BasicFinalDispositor {
+            object_code: "sun".into(),
+            source_objects: vec!["moon".into(), "sun".into()],
+        },
+    );
+    payload
 }
 
 #[test]
@@ -614,7 +630,10 @@ fn persisted_payload_reuse_rejects_stale_rulership_reference_sources() {
 #[test]
 fn persisted_payload_reuse_accepts_matching_rulership_reference_sources() {
     let payload = current_payload();
-    let current_rulers = vec![domicile_ruler_reference("gemini", "mercury", 3)];
+    let current_rulers = vec![
+        domicile_ruler_reference("gemini", "sun", 1),
+        domicile_ruler_reference("leo", "sun", 1),
+    ];
 
     assert!(has_current_rulership_references(&payload, &current_rulers));
 }
@@ -622,7 +641,10 @@ fn persisted_payload_reuse_accepts_matching_rulership_reference_sources() {
 #[test]
 fn persisted_payload_reuse_rejects_stale_rulership_reference_weight() {
     let payload = current_payload();
-    let mut current_rulers = vec![domicile_ruler_reference("gemini", "mercury", 3)];
+    let mut current_rulers = vec![
+        domicile_ruler_reference("gemini", "sun", 1),
+        domicile_ruler_reference("leo", "sun", 1),
+    ];
     current_rulers[0].weight = 0.5;
 
     assert!(!has_current_rulership_references(&payload, &current_rulers));

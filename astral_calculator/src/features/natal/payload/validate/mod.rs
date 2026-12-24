@@ -54,7 +54,7 @@ pub fn is_current_basic_payload(
         && angles::has_current_angles(payload)
         && dignities::has_current_dignities(payload)
         && emphasis::has_current_chart_emphasis(payload, projection_reason_definitions)
-        && rulership::has_current_rulership_context(&payload.rulership_context)
+        && rulership::has_current_rulership_context(payload)
         && house_axes::has_current_house_axis_emphasis(
             payload,
             projection_reason_definitions,

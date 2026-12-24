@@ -1,3 +1,28 @@
+## Calcul astrologique · P4 · Aspects, maisons et scores
+
+Avancée — Les phases des 213 relations historiques et les secteurs concordent avec les témoins.
+Blocage — Aucun sur P4, validé après deux corrections.
+Décision — Conserver séparément les résultats des deux écoles.
+
+La variation instantanée de l’orbe distingue le rapprochement de
+l’éloignement. Une cible natale est fixe dans un transit. Une vitesse
+manquante sur un angle du ciel laisse la phase indéterminée hors exactitude.
+Dans ces deux états, exact ou indéterminé, le booléen d’application est nul.
+Le [suivi de P4](docs/BASIC_PAYLOAD_IMPLEMENTATION.md) décrit les mesures
+et la transition des anciens résultats.
+
+La maison d’un point se lit entre deux cuspides successives. Le maître
+dépend du signe de la première cuspide, même si la maison est vide.
+La lecture peut donc montrer pourquoi le milieu du ciel se situe en IX
+dans un système de maisons égales tout en gardant son association à la X.
+Chaque score géométrique se recompose à partir de ses contributions,
+y compris lorsque la sélection de lecture omet les points concernés.
+Un corps en maison angulaire ou proche d’un angle reçoit une seule
+contribution d’angularité, même s’il remplit les deux conditions.
+Le montage vérifie que tous les aspects attendus sont présents et
+proviennent de la même école. Les conditions et pondérations doivent
+correspondre au référentiel publié.
+
 ## Calcul astrologique · P3 · Temps civil et source des mesures
 
 Avancée — Les parcours de calcul partagent les contrôles de date et de lieu.

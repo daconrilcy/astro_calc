@@ -172,7 +172,7 @@ pub struct LunarPhaseReference {
     pub description: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 /// Structure AccidentalDignityConditionReference.
 pub struct AccidentalDignityConditionReference {
     pub condition_code: String,
@@ -184,7 +184,7 @@ pub struct AccidentalDignityConditionReference {
     pub description: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 /// Structure ObjectSectAffinityReference.
 pub struct ObjectSectAffinityReference {
     pub object_code: String,
@@ -236,7 +236,7 @@ pub struct ProjectionLabelDefinition {
     pub sort_order: i32,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 /// Structure AccidentalConditionTrigger.
 pub struct AccidentalConditionTrigger {
     pub trigger_family: String,
@@ -323,7 +323,7 @@ pub struct ProfileScores {
     pub accidental_parameters: ProfileAccidentalParameters,
 }
 
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 pub struct ProfileDignityWeight {
     pub score_profile_id: i32,
     pub essential_dignity_types_id: Option<i32>,
@@ -332,6 +332,8 @@ pub struct ProfileDignityWeight {
     pub functional_weight: f64,
     pub expression_weight: f64,
     pub intensity_weight: f64,
+    #[serde(default)]
+    pub essential_type_code: Option<String>,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -421,4 +423,7 @@ pub struct CalculationProfileSnapshot {
     pub signs: Vec<ProfileSign>,
     pub domiciles: Vec<ProfileDomicile>,
     pub angle_objects: std::collections::BTreeMap<i32, i32>,
+    pub accidental_conditions: Vec<AccidentalDignityConditionReference>,
+    pub accidental_triggers: Vec<AccidentalConditionTrigger>,
+    pub sect_affinities: Vec<ObjectSectAffinityReference>,
 }

@@ -9,6 +9,7 @@ use crate::domain::{
 };
 use crate::features::natal::catalog::BasicPayloadCatalog;
 use crate::features::natal::payload::rules::chart_context::is_angle_role;
+use crate::features::natal::payload::rules::house_axes::interpretive_hint;
 
 use super::projection_reasons::{
     reason_active_signal, reason_angle_in_house, reason_cross_axis_aspect,
@@ -18,11 +19,11 @@ use super::projection_reasons::{
 
 #[derive(Default)]
 /// Structure HouseScoreDraft.
-struct HouseScoreDraft {
-    raw_score: f64,
-    reason_details: Vec<BasicProjectionReason>,
-    source_signal_keys: Vec<String>,
-    source_context_keys: Vec<String>,
+pub(super) struct HouseScoreDraft {
+    pub(super) raw_score: f64,
+    pub(super) reason_details: Vec<BasicProjectionReason>,
+    pub(super) source_signal_keys: Vec<String>,
+    pub(super) source_context_keys: Vec<String>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -36,6 +37,7 @@ pub(super) fn build_house_axis_emphasis(
     signals: &[BasicSignal],
     catalog: &BasicPayloadCatalog,
     locale: &str,
+    geometric: Option<&[crate::domain::GeometricHouseScore]>,
 ) -> Vec<BasicHouseAxisEmphasis> {
     let scoring = &catalog.product_scoring;
     if references.is_empty() {
@@ -70,6 +72,7 @@ pub(super) fn build_house_axis_emphasis(
                 &position_house_by_object,
                 catalog,
                 locale,
+                geometric,
             )
         })
         .collect::<Vec<_>>();
@@ -101,39 +104,60 @@ fn build_axis(
     position_house_by_object: &HashMap<&str, i32>,
     catalog: &BasicPayloadCatalog,
     locale: &str,
+    geometric: Option<&[crate::domain::GeometricHouseScore]>,
 ) -> BasicHouseAxisEmphasis {
     let scoring = &catalog.product_scoring;
-    let mut first = score_house(
-        reference.house_a_number,
-        &reference.theme_a_code,
-        positions,
-        angles,
-        dignities,
-        chart_emphasis,
-        rulership_context,
-        signals,
-        signal_keys,
-        position_house_by_object,
-    );
-    let mut second = score_house(
-        reference.house_b_number,
-        &reference.theme_b_code,
-        positions,
-        angles,
-        dignities,
-        chart_emphasis,
-        rulership_context,
-        signals,
-        signal_keys,
-        position_house_by_object,
-    );
-    add_cross_axis_aspects(
-        reference,
-        signals,
-        position_house_by_object,
-        &mut first,
-        &mut second,
-    );
+    let mut first = match geometric {
+        Some(scores) => super::geometric_draft(
+            scores,
+            reference.house_a_number,
+            &reference.theme_a_code,
+            positions,
+            angles,
+        ),
+        None => score_house(
+            reference.house_a_number,
+            &reference.theme_a_code,
+            positions,
+            angles,
+            dignities,
+            chart_emphasis,
+            rulership_context,
+            signals,
+            signal_keys,
+            position_house_by_object,
+        ),
+    };
+    let mut second = match geometric {
+        Some(scores) => super::geometric_draft(
+            scores,
+            reference.house_b_number,
+            &reference.theme_b_code,
+            positions,
+            angles,
+        ),
+        None => score_house(
+            reference.house_b_number,
+            &reference.theme_b_code,
+            positions,
+            angles,
+            dignities,
+            chart_emphasis,
+            rulership_context,
+            signals,
+            signal_keys,
+            position_house_by_object,
+        ),
+    };
+    if geometric.is_none() {
+        add_cross_axis_aspects(
+            reference,
+            signals,
+            position_house_by_object,
+            &mut first,
+            &mut second,
+        );
+    }
     let first_score = normalized_house_score(first.raw_score, scoring.house_axis_full_score);
     let second_score = normalized_house_score(second.raw_score, scoring.house_axis_full_score);
     let axis_score = round4(
@@ -221,24 +245,19 @@ fn score_house(
         .filter(|position| position.house_number == Some(house_number))
     {
         let object_code = position.object_code.as_str();
-        add_score(
-            &mut draft,
-            object_source_weight(position) * 0.35,
-            reason_object_in_house(object_code, house_number, Some(theme_code)),
-        );
-        if is_luminary(position) {
+        if !is_angle(position) {
             add_score(
                 &mut draft,
-                0.25,
-                reason_luminary_in_house(object_code, house_number, theme_code),
+                object_source_weight(position) * 0.35,
+                reason_object_in_house(object_code, house_number, Some(theme_code)),
             );
-        }
-        if is_angle(position) {
-            add_score(
-                &mut draft,
-                0.35,
-                reason_angle_in_house(object_code, house_number, theme_code),
-            );
+            if is_luminary(position) {
+                add_score(
+                    &mut draft,
+                    0.25,
+                    reason_luminary_in_house(object_code, house_number, theme_code),
+                );
+            }
         }
         push_signal_if_exists(
             &mut draft.source_signal_keys,
@@ -478,159 +497,6 @@ fn polarity_balance(
         "balanced_axis".to_string()
     } else {
         "weak_axis".to_string()
-    }
-}
-
-fn interpretive_hint(
-    reference: &HouseAxisReference,
-    polarity_balance: &str,
-    locale: &str,
-) -> String {
-    match polarity_balance {
-        "primary_house_dominant" => localized_axis_hint(
-            locale,
-            &reference.label,
-            &format!(
-                "is activated mainly through house {} ({}), with house {} ({}) present as a secondary counterpoint.",
-                reference.house_a_number,
-                reference.theme_a_code,
-                reference.house_b_number,
-                reference.theme_b_code
-            ),
-            &format!(
-                "s'active principalement à travers la maison {} ({}), la maison {} ({}) apparaissant comme contrepoint secondaire.",
-                reference.house_a_number,
-                reference.theme_a_code,
-                reference.house_b_number,
-                reference.theme_b_code
-            ),
-            &format!(
-                "se activa principalmente a través de la casa {} ({}), con la casa {} ({}) presente como contrapunto secundario.",
-                reference.house_a_number,
-                reference.theme_a_code,
-                reference.house_b_number,
-                reference.theme_b_code
-            ),
-            &format!(
-                "wird vor allem durch Haus {} ({} ) aktiviert, während Haus {} ({}) als sekundärer Gegenpol präsent ist.",
-                reference.house_a_number,
-                reference.theme_a_code,
-                reference.house_b_number,
-                reference.theme_b_code
-            ),
-        ),
-        "secondary_house_dominant" => localized_axis_hint(
-            locale,
-            &reference.label,
-            &format!(
-                "is activated mainly through house {} ({}), with house {} ({}) present as a secondary counterpoint.",
-                reference.house_b_number,
-                reference.theme_b_code,
-                reference.house_a_number,
-                reference.theme_a_code
-            ),
-            &format!(
-                "s'active principalement à travers la maison {} ({}), la maison {} ({}) apparaissant comme contrepoint secondaire.",
-                reference.house_b_number,
-                reference.theme_b_code,
-                reference.house_a_number,
-                reference.theme_a_code
-            ),
-            &format!(
-                "se activa principalmente a través de la casa {} ({}), con la casa {} ({}) presente como contrapunto secundario.",
-                reference.house_b_number,
-                reference.theme_b_code,
-                reference.house_a_number,
-                reference.theme_a_code
-            ),
-            &format!(
-                "wird vor allem durch Haus {} ({}) aktiviert, während Haus {} ({}) als sekundärer Gegenpol präsent ist.",
-                reference.house_b_number,
-                reference.theme_b_code,
-                reference.house_a_number,
-                reference.theme_a_code
-            ),
-        ),
-        "balanced_axis" => localized_axis_hint(
-            locale,
-            &reference.label,
-            &format!(
-                "is activated with both house {} ({}) and house {} ({}) strongly active.",
-                reference.house_a_number,
-                reference.theme_a_code,
-                reference.house_b_number,
-                reference.theme_b_code
-            ),
-            &format!(
-                "s'active avec les maisons {} ({}) et {} ({}) toutes deux fortement actives.",
-                reference.house_a_number,
-                reference.theme_a_code,
-                reference.house_b_number,
-                reference.theme_b_code
-            ),
-            &format!(
-                "se activa con la casa {} ({}) y la casa {} ({}) ambas fuertemente activas.",
-                reference.house_a_number,
-                reference.theme_a_code,
-                reference.house_b_number,
-                reference.theme_b_code
-            ),
-            &format!(
-                "ist mit Haus {} ({}) und Haus {} ({}) gleichermaßen stark aktiviert.",
-                reference.house_a_number,
-                reference.theme_a_code,
-                reference.house_b_number,
-                reference.theme_b_code
-            ),
-        ),
-        _ => localized_axis_hint(
-            locale,
-            &reference.label,
-            &format!(
-                "is weakly activated across house {} ({}) and house {} ({}).",
-                reference.house_a_number,
-                reference.theme_a_code,
-                reference.house_b_number,
-                reference.theme_b_code
-            ),
-            &format!(
-                "est faiblement activé à travers les maisons {} ({}) et {} ({}).",
-                reference.house_a_number,
-                reference.theme_a_code,
-                reference.house_b_number,
-                reference.theme_b_code
-            ),
-            &format!(
-                "está débilmente activado entre la casa {} ({}) y la casa {} ({}).",
-                reference.house_a_number,
-                reference.theme_a_code,
-                reference.house_b_number,
-                reference.theme_b_code
-            ),
-            &format!(
-                "ist schwach über Haus {} ({}) und Haus {} ({}) aktiviert.",
-                reference.house_a_number,
-                reference.theme_a_code,
-                reference.house_b_number,
-                reference.theme_b_code
-            ),
-        ),
-    }
-}
-
-fn localized_axis_hint(
-    locale: &str,
-    label: &str,
-    en_tail: &str,
-    fr_tail: &str,
-    es_tail: &str,
-    de_tail: &str,
-) -> String {
-    match locale {
-        "fr" => format!("{label} {fr_tail}"),
-        "es" => format!("{label} {es_tail}"),
-        "de" => format!("{label} {de_tail}"),
-        _ => format!("{label} {en_tail}"),
     }
 }
 

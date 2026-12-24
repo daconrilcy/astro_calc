@@ -93,7 +93,7 @@ fn projection_label_seed_contains_expected_family_minimums() {
         ("valence", 13),
         ("tonal_absence", 5),
         ("intensity_modifier", 2),
-        ("phase", 3),
+        ("phase", 4),
         ("motion_display", 3),
         ("reading_slot", 5),
         ("axis_balance", 3),
@@ -121,6 +121,9 @@ fn projection_tonal_absence_and_intensity_have_distinct_catalog_roles() {
     };
     assert!(has("tonal_absence", "fr"));
     assert!(has("intensity_modifier", "amplifying"));
+    for phase in ["applying", "exact", "separating", "indeterminate"] {
+        assert!(has("phase", phase));
+    }
     assert!(!has("valence", "amplifying"));
 }
 

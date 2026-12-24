@@ -16,6 +16,8 @@ pub mod math {
 /// États de mouvement apparent résolus depuis les références runtime.
 pub mod motion;
 pub mod profile;
+/// House rulership from an explicit profile.
+pub mod rulership;
 pub(crate) mod swisseph_runtime;
 /// Calculs réutilisables de transits et d'aspects transit-vers-natal.
 pub mod transits;

@@ -47,4 +47,10 @@ pub use references::{
     ProfileEndpoint, ProfileOrbRule, ProfileScores, ProfileSign, ProfileThresholds,
     ProjectionLabelDefinition, ProjectionReasonDefinition, SignReference,
 };
-pub use scoring::{BasicAccidentalScoringSnapshot, BasicProductScoringSnapshot};
+pub(crate) use scoring::geometric_house_scores;
+pub use scoring::{
+    BasicAccidentalScoringSnapshot, BasicProductScoringSnapshot, GeometricDignity,
+    GeometricDignityRule, GeometricDignitySource, GeometricEvidence, GeometricFactRef,
+    GeometricHouseScore, GeometricScoreBreakdown, GeometricScoreTerm, RulershipChain,
+    RulershipStep, RulershipTermination,
+};

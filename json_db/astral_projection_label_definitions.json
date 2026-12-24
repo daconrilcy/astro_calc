@@ -48,6 +48,7 @@
     { "label_family": "phase", "label_code": "separating", "label_template_en": "Separating", "is_active": true, "sort_order": 10 },
     { "label_family": "phase", "label_code": "applying", "label_template_en": "Applying", "is_active": true, "sort_order": 20 },
     { "label_family": "phase", "label_code": "exact", "label_template_en": "Exact", "is_active": true, "sort_order": 30 },
+    { "label_family": "phase", "label_code": "indeterminate", "label_template_en": "Indeterminate", "is_active": true, "sort_order": 40 },
     { "label_family": "motion_display", "label_code": "direct", "label_template_en": "Direct motion", "is_active": true, "sort_order": 10 },
     { "label_family": "motion_display", "label_code": "retrograde", "label_template_en": "Retrograde motion", "is_active": true, "sort_order": 20 },
     { "label_family": "motion_display", "label_code": "stationary", "label_template_en": "Stationary motion", "is_active": true, "sort_order": 30 },

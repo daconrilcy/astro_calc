@@ -16,8 +16,8 @@
       "aspect_id": "integer, FK -> astral_aspects.id",
       "aspect_definition_id": "integer|null, FK -> astral_aspect_definitions.id",
       "orb_deg": "number",
-      "phase_state": "string, enum:applying|exact|separating|out_of_orb",
-      "is_applying": "boolean",
+      "phase_state": "string, enum:applying|exact|separating|out_of_orb|indeterminate",
+      "is_applying": "boolean|null",
       "is_exact": "boolean",
       "strength_score": "number|null",
       "calculation_notes_json": "json|null"

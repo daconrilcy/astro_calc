@@ -1,7 +1,7 @@
 use std::process::{Command, Output};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-#[path = "calculation_profile_fixture.rs"]
+mod calculation_phase_migration_fixture;
 mod calculation_profile_fixture;
 
 fn python() -> Command {
@@ -468,6 +468,7 @@ fn bootstrap_and_upgrade_are_atomic_and_repeatable() {
     assert!(profile_snapshot(&first) == profile_snapshot(&second));
     assert_catalog(&first);
     assert_catalog(&second);
+    calculation_phase_migration_fixture::verify(&container, nonce, &first);
 
     partial
         .sql("CREATE TABLE preserved (id integer PRIMARY KEY); INSERT INTO preserved VALUES (7)");
@@ -491,37 +492,7 @@ fn bootstrap_and_upgrade_are_atomic_and_repeatable() {
     ]));
     assert!(!missing_profile.status.success());
 
-    let historical = Database::create(&container, "historical", nonce);
-    historical.historical("002");
-    assert_eq!(
-        historical.sql("SELECT revision FROM astral_calculation_schema_revisions"),
-        "002"
-    );
-    historical.sql("CREATE TABLE preserved_history (id integer PRIMARY KEY); INSERT INTO preserved_history VALUES (42)");
-    let before = legacy_snapshot(&historical);
-    assert!(!historical.migrate(&revision, &[]).status.success());
-    success(historical.migrate(&revision, &["--admission-closed"]));
-    assert!(before == legacy_snapshot(&historical));
-    assert!(profile_snapshot(&first) == profile_snapshot(&historical));
-    assert_catalog(&historical);
-    let labels = "SELECT string_agg(label_family || '|' || label_code || '|' || label_template_en, ',' ORDER BY label_family, label_code) FROM astral_projection_label_definitions";
-    assert_eq!(first.sql(labels), historical.sql(labels));
-    assert_eq!(historical.sql("SELECT id FROM preserved_history"), "42");
-    success(historical.migrate(&revision, &[]));
-    success(historical.migrate(&revision, &["--verify-only"]));
-
-    let adopted = Database::create(&container, "adopted", nonce);
-    adopted.historical("001");
-    let before = legacy_snapshot(&adopted);
-    adopted.sql("DROP TABLE astral_calculation_schema_revisions");
-    assert!(!adopted
-        .migrate(&revision, &["--from-revision", "001"])
-        .status
-        .success());
-    success(adopted.migrate(&revision, &["--from-revision", "001", "--admission-closed"]));
-    assert!(before == legacy_snapshot(&adopted));
-    assert!(profile_snapshot(&first) == profile_snapshot(&adopted));
-    success(adopted.migrate(&revision, &["--verify-only"]));
+    verify_historical_upgrades(&container, nonce, &revision, &first);
 
     assert_publication_guards(&second);
 
@@ -531,4 +502,38 @@ fn bootstrap_and_upgrade_are_atomic_and_repeatable() {
         .status
         .success());
     assert!(!first.migrate(&revision, &[]).status.success());
+}
+
+fn verify_historical_upgrades(container: &str, nonce: u128, revision: &str, first: &Database) {
+    let historical = Database::create(container, "historical", nonce);
+    historical.historical("002");
+    assert_eq!(
+        historical.sql("SELECT revision FROM astral_calculation_schema_revisions"),
+        "002"
+    );
+    historical.sql("CREATE TABLE preserved_history (id integer PRIMARY KEY); INSERT INTO preserved_history VALUES (42)");
+    let before = legacy_snapshot(&historical);
+    assert!(!historical.migrate(revision, &[]).status.success());
+    success(historical.migrate(revision, &["--admission-closed"]));
+    assert!(before == legacy_snapshot(&historical));
+    assert!(profile_snapshot(first) == profile_snapshot(&historical));
+    assert_catalog(&historical);
+    let labels = "SELECT string_agg(label_family || '|' || label_code || '|' || label_template_en, ',' ORDER BY label_family, label_code) FROM astral_projection_label_definitions";
+    assert_eq!(first.sql(labels), historical.sql(labels));
+    assert_eq!(historical.sql("SELECT id FROM preserved_history"), "42");
+    success(historical.migrate(revision, &[]));
+    success(historical.migrate(revision, &["--verify-only"]));
+
+    let adopted = Database::create(container, "adopted", nonce);
+    adopted.historical("001");
+    let before = legacy_snapshot(&adopted);
+    adopted.sql("DROP TABLE astral_calculation_schema_revisions");
+    assert!(!adopted
+        .migrate(revision, &["--from-revision", "001"])
+        .status
+        .success());
+    success(adopted.migrate(revision, &["--from-revision", "001", "--admission-closed"]));
+    assert!(before == legacy_snapshot(&adopted));
+    assert!(profile_snapshot(first) == profile_snapshot(&adopted));
+    success(adopted.migrate(revision, &["--verify-only"]));
 }

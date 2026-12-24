@@ -2,18 +2,19 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use crate::astrology::rulership::HouseRuler;
 use crate::domain::{
     BasicChartEmphasis, BasicDispositorLink, BasicFinalDispositor, BasicMutualReception,
     BasicRulerContext, BasicRulerSource, BasicRulershipChain, BasicRulershipContext, BasicSignal,
     DomicileRulerReference, ObjectPositionFact,
 };
 
-const MAX_CHAIN_DEPTH: usize = 6;
-
 pub(crate) fn build_rulership_context(
     positions: &[ObjectPositionFact],
     chart_emphasis: &BasicChartEmphasis,
     rulers: &[DomicileRulerReference],
+    house_rulers: &[HouseRuler],
+    chains: &[BasicRulershipChain],
     signals: &[BasicSignal],
     locale: &str,
 ) -> BasicRulershipContext {
@@ -74,18 +75,26 @@ pub(crate) fn build_rulership_context(
         .dominant_houses
         .iter()
         .filter_map(|house| {
-            dominant_house_sign(positions, house.house_number).and_then(|sign_code| {
-                ruler_context_for_sign(
-                    "dominant_house",
-                    &format!("house_{}", house.house_number),
-                    sign_code,
-                    "dominant_house_ruler",
-                    &rules_by_sign,
-                    &positions_by_object,
-                    &signal_keys,
-                    locale,
-                )
-            })
+            house_rulers
+                .iter()
+                .find(|ruler| ruler.house_number == house.house_number)
+                .and_then(|ruler| {
+                    rulers.iter().find(|rule| {
+                        rule.sign_id == ruler.sign_id && rule.chart_object_id == ruler.object_id
+                    })
+                })
+                .and_then(|rule| {
+                    ruler_context_for_sign(
+                        "dominant_house",
+                        &format!("house_{}", house.house_number),
+                        &rule.sign_code,
+                        "dominant_house_ruler",
+                        &rules_by_sign,
+                        &positions_by_object,
+                        &signal_keys,
+                        locale,
+                    )
+                })
         })
         .collect();
     let dispositor_links = dispositor_links(
@@ -95,7 +104,7 @@ pub(crate) fn build_rulership_context(
         &signal_keys,
         locale,
     );
-    let rulership_chains = rulership_chains(positions, &rules_by_sign);
+    let rulership_chains = chains.to_vec();
     let final_dispositors = final_dispositors(&rulership_chains);
     let mutual_receptions = mutual_receptions(&rulership_chains);
 
@@ -136,12 +145,7 @@ pub(crate) fn has_current_rulership_context(context: &BasicRulershipContext) -> 
                 && !link.dispositor_signal_key.trim().is_empty()
                 && !link.ruler_sources.is_empty()
         })
-        && context.rulership_chains.iter().all(|chain| {
-            !chain.object_code.trim().is_empty()
-                && !chain.chain.is_empty()
-                && chain.chain.len() <= 7
-                && !chain.termination.trim().is_empty()
-        })
+        && chains_match_links(context)
         && context.final_dispositors.iter().all(|dispositor| {
             !dispositor.object_code.trim().is_empty()
                 && !dispositor.source_objects.is_empty()
@@ -164,6 +168,51 @@ pub(crate) fn has_current_rulership_context(context: &BasicRulershipContext) -> 
                     .all(|object_code| !object_code.trim().is_empty())
         })
         && mutual_receptions_match_chains(context)
+}
+
+/// Vérifie les arêtes et la première répétition de chaque chaîne projetée.
+fn chains_match_links(context: &BasicRulershipContext) -> bool {
+    let links: HashMap<_, _> = context
+        .dispositor_links
+        .iter()
+        .map(|link| {
+            (
+                link.object_code.as_str(),
+                link.dispositor_object_code.as_str(),
+            )
+        })
+        .collect();
+    if links.len() != context.dispositor_links.len() {
+        return false;
+    }
+    context.rulership_chains.iter().all(|chain| {
+        if chain.chain.first() != Some(&chain.object_code) || chain.chain.len() < 2 {
+            return false;
+        }
+        let mut seen = HashSet::new();
+        let prefix = &chain.chain[..chain.chain.len() - 1];
+        if !prefix.iter().all(|code| seen.insert(code.as_str())) {
+            return false;
+        }
+        if !chain
+            .chain
+            .windows(2)
+            .all(|pair| links.get(pair[0].as_str()) == Some(&pair[1].as_str()))
+        {
+            return false;
+        }
+        let Some(last) = chain.chain.last() else {
+            return false;
+        };
+        let Some(index) = prefix.iter().position(|code| code == last) else {
+            return false;
+        };
+        match prefix.len() - index {
+            1 => chain.termination == "final_dispositor",
+            2 => chain.termination == "mutual_reception",
+            _ => chain.termination == "cycle",
+        }
+    })
 }
 
 pub(crate) fn matches_domicile_ruler_references(
@@ -193,20 +242,15 @@ pub(crate) fn matches_domicile_ruler_references(
 }
 
 pub(crate) fn is_mobile_position(position: &ObjectPositionFact) -> bool {
-    let role_is_angle = position
-        .facts_json
-        .as_ref()
-        .and_then(|facts| facts.get("object_context"))
-        .and_then(|context| context.get("role"))
-        .and_then(|value| value.as_str())
-        == Some("angle");
-    let has_angle_context = position
-        .facts_json
-        .as_ref()
-        .and_then(|facts| facts.get("angle_context"))
-        .is_some();
-
-    !role_is_angle && !has_angle_context
+    let context = position.context();
+    !context.as_ref().is_some_and(|context| {
+        context.angle_context.is_some()
+            || context
+                .object_context
+                .as_ref()
+                .and_then(|object| object.role.as_deref())
+                == Some("angle")
+    })
 }
 
 /// Fonction rules_by_sign.
@@ -332,66 +376,6 @@ fn dispositor_links(
         .collect()
 }
 
-/// Fonction rulership_chains.
-fn rulership_chains(
-    positions: &[ObjectPositionFact],
-    rules_by_sign: &HashMap<&str, Vec<&DomicileRulerReference>>,
-) -> Vec<BasicRulershipChain> {
-    let position_sign_by_object = positions
-        .iter()
-        .filter(|position| is_mobile_position(position))
-        .map(|position| (position.object_code.as_str(), position.sign_code.as_str()))
-        .collect::<HashMap<_, _>>();
-
-    positions
-        .iter()
-        .filter(|position| is_mobile_position(position))
-        .map(|position| {
-            let mut chain = vec![position.object_code.clone()];
-            let mut seen = HashSet::from([position.object_code.clone()]);
-            let mut current = position.object_code.as_str();
-            let mut termination = "unresolved".to_string();
-
-            for _ in 0..MAX_CHAIN_DEPTH {
-                let Some(sign_code) = position_sign_by_object.get(current).copied() else {
-                    break;
-                };
-                let Some(next) = rules_by_sign
-                    .get(sign_code)
-                    .and_then(|rules| rules.first())
-                    .map(|rule| rule.object_code.as_str())
-                else {
-                    break;
-                };
-                chain.push(next.to_string());
-                if next == current {
-                    termination = "final_dispositor".to_string();
-                    break;
-                }
-                if !seen.insert(next.to_string()) {
-                    termination =
-                        if chain.len() >= 3 && chain[chain.len() - 3] == chain[chain.len() - 1] {
-                            "mutual_reception".to_string()
-                        } else {
-                            "cycle".to_string()
-                        };
-                    break;
-                }
-                current = next;
-            }
-            if termination == "unresolved" && chain.len() > MAX_CHAIN_DEPTH {
-                termination = "max_depth".to_string();
-            }
-
-            BasicRulershipChain {
-                object_code: position.object_code.clone(),
-                chain,
-                termination,
-            }
-        })
-        .collect()
-}
-
 /// Fonction final_dispositors.
 fn final_dispositors(chains: &[BasicRulershipChain]) -> Vec<BasicFinalDispositor> {
     let mut grouped: HashMap<String, Vec<String>> = HashMap::new();
@@ -446,15 +430,6 @@ fn mutual_receptions(chains: &[BasicRulershipChain]) -> Vec<BasicMutualReception
     }
     values.sort_by(|left, right| left.object_codes.cmp(&right.object_codes));
     values
-}
-
-/// Fonction dominant_house_sign.
-fn dominant_house_sign(positions: &[ObjectPositionFact], house_number: i32) -> Option<&str> {
-    positions
-        .iter()
-        .filter(|position| position.house_number == Some(house_number))
-        .min_by(|left, right| left.longitude_deg.total_cmp(&right.longitude_deg))
-        .map(|position| position.sign_code.as_str())
 }
 
 /// Fonction ruler_position_signal_key.

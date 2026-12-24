@@ -1,3 +1,253 @@
+## Calcul astrologique · P4 · Aspects, secteurs et scores
+
+Avancée — Les phases, les maîtrises et les secteurs concordent avec les témoins.
+Blocage — Aucun sur P4. La revue indépendante valide le calcul candidat.
+Décision — Vérifier les cohortes historiques séparément de la sélection des deux écoles.
+
+V00 sur `main@d1cc005` confirme un arbre propre et les seules compositions
+de recette déjà inventoriées. Dans `astral-calcul-p1-pg`, les bases `p4_a`
+et `p4_b` sont vierges. `p4_upgrade`, `p4_bad` et `p4_baseline` reprennent
+le socle 003 de `p2_c1_a`. La copie `p4_hist` de `p2_c1_hist` conserve les
+32 calculs de P1. Les fichiers de recette de P4 sont dans `tmp_target/p4-*`.
+
+Les 852 relations de cette copie comprennent 116 applications,
+712 séparations et 24 exactitudes comptées sur les quatre systèmes.
+Ces 24 relations ont un booléen d’application faux. La colonne est déjà
+nullable en base, le contrôle d’énumération exclut l’état indéterminé.
+Les profils publiés portent tous deux un seuil de phase de 0,1° et une
+limite de station de 0,0001° par jour.
+
+### Détection des phases
+
+Sur `p4_baseline`, les huit thèmes Placidus calculés avec la CLI de
+`d1cc005` reproduisent les 16 inversions parmi les 93 paires orientées
+et 114 séparations injustifiées aux angles. Les six relations exactes
+comprennent quatre paires entre corps et deux impliquant un angle.
+
+La révision 004 a été appliquée avant consommation. Deux installations
+et la montée de version depuis 003 donnent 159 tables, 1 883 lignes et
+222 clés étrangères. Aucun écart de schéma ni de contenu hors horodatages
+techniques. Les 49 tables historiques contrôlées restent identiques. Une
+division par zéro injectée avant validation sur `p4_bad` préserve 003,
+sans fonction ni libellé de la nouvelle version. `p4_val` et `p4_tests`
+sont des copies de `p4_a`.
+
+Avant le raccordement des opérations de T1, l’avis indépendant porte le
+plafond de dix à douze fichiers de production. Les six fichiers de domaine,
+calcul et signaux du plan s’accompagnent de deux données JSON, une migration,
+du modèle de lecture, du contrôle de disponibilité et du port d’éphémérides
+pour appliquer les seuils du profil aux mesures réelles. Les lectures,
+écritures et conversions SQL transmettent déjà le champ sans branchement.
+Les routes publiques restent en transition jusqu’à P8 et P9.
+
+Un second avis indépendant autorise un treizième fichier avant son
+édition. Dans `astrology/profile.rs`, rendre le code du contexte accessible
+aux notes d’aspects évite de dupliquer ses trois valeurs.
+
+### Témoins indépendants de variation
+
+Les mesures du 24 décembre 2026 proviennent de l’[API Horizons du JPL](https://ssd-api.jpl.nasa.gov/doc/horizons.html)
+version 1.2, mode OBSERVER, centre 500@399, UT, grandeur 31, précision
+étendue, sortie CSV. Deux époques par paire sont séparées de 60 secondes.
+Les cibles sont 301/799 pour B, 10/301 pour C et 299/999 pour G. Le modèle
+est DE441 pour la Lune, le Soleil et Vénus, ura184_merged pour Uranus et
+plu060_merged pour Pluton. Seules les dates de test et les cibles ont été
+transmises. Les orbes ci-dessous sont calculés depuis les longitudes
+écliptiques apparentes de date.
+
+| Cas | Relation | Orbe initial | Orbe à +60 s |
+|---|---|---:|---:|
+| B | Lune carré Uranus | 1,4853820° | 1,4770688° |
+| C | Soleil conjoint Lune | 0,2029738° | 0,1932423° |
+| G | Vénus opposée à Pluton | 0,3639118° | 0,3633701° |
+
+Les 93 phases orientées, quatre exactitudes entre corps, deux exactitudes
+impliquant un angle et 114 autres relations aux angles concordent avec les
+213 témoins. Pour les relations aux angles, les anciennes valeurs d’orbe
+s’écartent au maximum de 0,002874062° des nouvelles après le changement
+de temps de P3. La cohorte historique sert à comparer les phases. La mesure
+absolue utilise les instants alignés de P3, puis la recette de P10.
+Pour les deux écoles, le contrôle des nouvelles relations compare les
+ensembles de clés, règles, limites, orbes et états. Il recalcule les positions
+à ±60 secondes et à ±1 seconde pour lever une ambiguïté de variation.
+
+### Secteurs et pondérations avant correction
+
+Sur `p4_baseline`, les 32 thèmes de la révision P3 reproduisent les
+18 écarts de maîtrise parmi les 96 maisons dominantes et 16 écarts de
+secteur pour les 64 placements du MC et du FC. Les 92 dignités essentielles,
+320 évaluations accidentelles, cinq phases lunaires distinctes et 320
+mouvements (256 directs et 64 rétrogrades) servent de témoins de conservation.
+
+La lecture de `p4_val` avec la révision 004 confirme quatre systèmes,
+douze signes, quatre angles, six axes avec douze membres, trois modalités,
+huit phases lunaires et sept affinités de secte. La base fournit quinze
+définitions de conditions accidentelles, les paramètres de score accidentel
+et deux profils de pondération Basic. La série classique de 38 règles est
+distincte des douze domiciles de chacune des deux écoles contrôlés en P2.
+
+Pour T2, un avis indépendant préalable porte le plafond de sept à huit.
+Les quatre fichiers de calcul comprennent la déclaration du module
+`astrology/rulership.rs`. Les règles natales de maîtrise et d’angles ainsi
+que `build/mod.rs` et `build/rulership.rs` transmettent et utilisent l’école
+et les cuspides du candidat. Le délégué `build/angles.rs` ne change pas.
+Le raccordement des deux montages du service reste prévu en P5.
+
+Le calcul et le montage de lecture ont été contrôlés sans écriture
+de thème. La recherche indépendante de la cuspide précédente retrouve
+les 64 placements du MC et du FC par école. Sur les 384 maisons de chaque
+école, dont 96 repérées par les clés de la sélection historique, le signe
+et le maître concordent avec les douze domiciles attendus. La IX de B
+en Placidus débute en Sagittaire et relève de Jupiter. En maisons égales,
+le MC de B se trouve en IX et garde son association symbolique à la X.
+Le montage sans cuspides ne déduit plus un maître de maison d’un occupant.
+
+### Explication des résultats
+
+L’avis indépendant sur T3 autorise jusqu’à treize fichiers avant
+élargissement. Outre les neuf producteurs, règles, validateurs et types
+prévus et le module commun des maîtrises, trois points de passage sont
+nécessaires. Le montage natal transmet le profil, le domaine réexporte
+les types de contribution et la règle lunaire choisit son secteur avant
+tout arrondi. Le délégué de construction ne décide pas du secteur.
+
+Les deux profils de la base de recette portent huit facteurs de dominance,
+huit poids de dignité essentielle, vingt-deux poids accidentels et leurs
+paramètres. Le facteur d’angularité appartient au profil de dominance 2
+avec un poids de 1,3. L’angle Soleil–Lune est classé sur huit intervalles
+semi-ouverts. La nouvelle lune couvre notamment le passage de 337,5° à
+22,5° par 0°.
+
+Un second avis indépendant porte le plafond de T3 à quinze fichiers pour
+la lecture du référentiel. Dans `domain/references.rs` et
+`infra/db/runtime_queries/reference/profiles.rs`, l’identifiant du poids
+est relié au code des seuls types essentiels référencés par les règles de
+la version publiée. La lecture SQL de contrôle retrouve douze domiciles,
+sept exaltations, douze exils et sept chutes. La protection de 003 couvre
+ces types. Les quatre autres poids essentiels sans règle n’autorisent
+aucune déduction de code. Les signes suivent l’ordre du référentiel.
+
+Le relecteur a confirmé la portée de cette jointure et la substitution
+de `rules/house_axes.rs` au délégué inchangé `build/lunar_phase.rs`.
+Les règles d’axes portent le rendu localisé commun au producteur et au
+validateur. Comparer un texte français à la seule formulation anglaise
+rendait une lecture valide obsolète.
+
+La vérification du montage de B avec ses signaux de placement a isolé
+une seconde dépendance à la sélection. Après avis indépendant, la règle
+`rules/angles.rs` remplace le délégué inchangé `validate/rulership.rs`
+dans le périmètre de T3. Les quatre angles doivent être vérifiables même
+si l’ascendant ne fait pas partie des signaux choisis. Un signal angulaire
+présent reste soumis au contrôle de sa preuve.
+
+Le parcours direct de P4 précède l’enrichissement des signaux par la
+relecture SQL. Dans `p4_val`, les 14 profils de signal par objet, les
+20 profils d’aspect et leurs 20 effets interprétatifs relèvent uniquement
+de la version de référence 1. La version 2 du calcul ne fournit pas ces
+valences à la sortie du calcul brut. Un signal d’aspect non enrichi échoue
+au contrôle de lecture. En P5, le raccordement des montages doit fournir
+les références éditoriales requises dès la première lecture et à la reprise,
+sans choisir une version de secours ni supprimer un aspect du calcul.
+
+Le profil classique 1 et le profil de lecture 5 diffèrent. Par exemple,
+le poids d’expression du domicile vaut respectivement 0,7 et 1.
+Les quinze conditions accidentelles ont leurs propres variations de score.
+Leurs codes ne recouvrent pas ceux des vingt-deux poids accidentels.
+
+Le calcul géométrique regroupe les termes par secteur réel et par objet.
+Chaque terme expose ses références, sa valeur, son poids et leur produit.
+La somme des produits donne le score du secteur avant sélection de lecture.
+La maîtrise de la première cuspide, l’angularité et la nature luminaire
+sont des indicateurs. Une maison angulaire ou la proximité d’un angle
+suffit pour l’angularité. Le cumul de ces deux critères n’ajoute pas de
+seconde contribution. La part de maisons gouvernées et la part
+des autres points reliés par aspect se calculent sur les ensembles complets.
+Pour les corps, la condition accidentelle rapporte le résultat borné à son
+intervalle. La hauteur détermine le côté de l’horizon et la hauteur maximale.
+Une égalité au maximum conserve tous les ex æquo.
+
+Le montage candidat normalise les sommes des secteurs avant de classer
+les axes. L’ancien montage conserve ses critères éditoriaux, avec un seul
+passage par la voie des angles pour un point angulaire. Le constructeur
+candidat restitue ensemble la projection et les faits indépendants de sa
+sélection. À la réutilisation en P5, le
+contrôle des sources des maîtres reçoit les références de la seule école
+retenue, comme au premier montage.
+
+Les dix corps portent chacun une évaluation des dignités. Pour les trois
+corps hors de la série classique, le calcul indique que celle-ci ne
+s’applique pas. Sur les 32 thèmes par école, les tests retrouvent les
+92 dignités essentielles et les 320 évaluations accidentelles. Ils
+exercent aussi chaque règle de la série classique et les deux côtés
+des huit frontières lunaires. Les chaînes de maîtres s’arrêtent au
+premier retour sur un corps déjà rencontré. Une boucle de sept corps
+permet de détecter le retour de l’ancienne coupure à six.
+
+### Témoins de mouvement et d’horizon
+
+Une seconde intégration de Swiss via Python utilise les copies de recette
+à Paris, à 2,3522° est, 48,8566° nord et 0 m. Pour Mercure, `utc_to_jd`
+puis `calc_ut` avec les indicateurs Swiss et vitesse donnent le 1er avril
+2024, à 21 h 14 min 30 s, 22 h 14 min 30 s et 23 h 14 min 30 s UTC,
+respectivement +0,00492779079, −0,00000014769 et −0,00492126245 °/jour.
+
+Pour le Soleil, la position équatoriale topocentrique et la hauteur
+géométrique sans réfraction fournie par `azalt` encadrent les changements
+de secte le 1er janvier 2000 en UTC. Les hauteurs passent de −0,001617927°
+à +0,000585378° entre 07 h 50 min 21 s et la seconde suivante, puis de
++0,000969311° à −0,001233898° entre 15 h 57 min 32 s et la seconde suivante.
+Ce contrôle vérifie l’intégration du moteur sans prétendre mesurer une
+visibilité optique.
+
+### Reproduction et revue
+
+Appliquer les [blocs 1, 2 et 7 du plan](cadrage/plan-corrections-calcul-astrologique.md)
+puis la commande du bloc 16 sur la base de recette 004 en utilisant
+le conteneur et le port explicites de P1. La suite `calculation_geometry_tests`
+lit les données de `tests/fixtures/calculation/` et les deux profils publiés.
+La base `p4_validation_c0` est une copie sans calcul de `p4_a`.
+Un premier passage du bloc 16 a révélé que le catalogue de test s’arrêtait à
+trois phases. Avec le quatrième libellé et la comparaison stricte conservée,
+les six tests de `projection_label_catalog_tests` passent.
+Le [rapport de revue](reviews/astral_calculator_refactor/REV-CALCUL-P4.md)
+et le [contrôle des frontières](reviews/astral_calculator_refactor_feature_boundaries/REV-CALCUL-P4.md)
+distinguent les preuves du calcul candidat du raccordement des routes.
+
+### Contrôle des conditions à la publication
+
+Sur `p4_validation_c1`, copie de la première 004, quatre transactions
+annulées ont pu changer le delta de la maison angulaire de 0,25 à 0,2,
+désactiver l’affinité du Soleil, retirer le déclencheur de proximité du MC
+et vider les affinités. Après annulation, on retrouve 0,25, sept affinités
+et quinze déclencheurs. Sur les copies `p4_c1_*` du premier correctif,
+PostgreSQL refuse ces quatre opérations après publication.
+
+Le contrôle de la montée depuis 003 injecte aussi chaque anomalie avant
+la migration dans une transaction annulée. La suppression d’un déclencheur
+et les désactivations des références sont détectées. La première garde
+accepte encore un delta modifié en amont. Les copies `p4_c1r_*` servent
+à vérifier la correspondance des valeurs avec le catalogue d’origine.
+
+La garde complétée dans 004 refuse les quatre altérations en amont et
+les quatre mutations après publication. Les deux installations vierges
+et la montée de version concordent de nouveau sur les 159 tables, les
+1 883 lignes et les 222 clés étrangères. Les 49 tables historiques
+contrôlées restent identiques. La panne injectée laisse la révision 003
+intacte. La copie `p4_check_c1` de `p4_c1r_a` est réservée à la validation.
+
+Au second passage, le profil chargé fournit les définitions, déclencheurs
+et affinités de l’école publiée. Le montage compare les valeurs et
+reconstitue les index. Il refuse aussi bien la perte simultanée d’une
+définition et de son déclencheur qu’un changement de delta. Il contrôle
+la sélection natale complète sur les positions et le profil, y compris
+pour distinguer une sélection vide d’une liste effacée.
+
+La validation indépendante sous Windows de l’arbre `d48705e`, sur la
+copie `p4_check_c2` du même modèle, réussit V01, V02, V05 et V07,
+les six tests de projection et les 458 tests du bloc 16 sans saut.
+La qualification intégrée des clients et des deux plateformes reste
+prévue dans les lots suivants.
+
 ## Calcul astrologique · P3 · Mesures communes
 
 Avancée — Les calculs complets et simplifiés concordent à la frontière de 0°.

@@ -1,8 +1,25 @@
 //! Primitives de transits réutilisables par les produits horoscope.
 
 use crate::astrology::angles::shortest_angular_distance;
-use crate::astrology::aspects::canonical_aspect_orb_deg;
+use crate::astrology::aspects::{aspect_phase, canonical_aspect_orb_deg, AspectPhaseMeasurement};
 use crate::domain::{AspectDefinition, ObjectPositionFact};
+
+/// Mesure un transit vers une cible natale fixe dans le temps du transit.
+pub fn transit_aspect_phase(
+    transit: &ObjectPositionFact,
+    natal: &ObjectPositionFact,
+    angle: f64,
+    exact_threshold: f64,
+) -> AspectPhaseMeasurement {
+    aspect_phase(
+        transit.longitude_deg,
+        transit.apparent_speed_deg_per_day,
+        natal.longitude_deg,
+        Some(0.0),
+        angle,
+        exact_threshold,
+    )
+}
 
 #[derive(Debug, Clone)]
 /// Aspect transit-vers-natal retenu pour assemblage produit.

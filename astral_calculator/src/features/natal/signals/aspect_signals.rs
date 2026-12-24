@@ -71,34 +71,40 @@ pub(super) fn aspect_interpretive_hint(
     aspect_name: &str,
     locale: &str,
 ) -> String {
+    let phase = match (aspect.phase_state.as_str(), locale) {
+        ("indeterminate", "fr") => "indéterminée",
+        ("indeterminate", "es") => "indeterminada",
+        ("indeterminate", "de") => "unbestimmt",
+        _ => aspect.phase_state.as_str(),
+    };
     match locale {
         "fr" => format!(
             "Lisez ce {aspect_name} comme {} entre {} et {}, en prêtant attention à la phase {}.",
             aspect_hint_quality_phrase(aspect, locale),
             aspect.source_object_name,
             aspect.target_object_name,
-            aspect.phase_state
+            phase
         ),
         "es" => format!(
             "Lea este {aspect_name} como {} entre {} y {}, prestando atención a la fase {}.",
             aspect_hint_quality_phrase(aspect, locale),
             aspect.source_object_name,
             aspect.target_object_name,
-            aspect.phase_state
+            phase
         ),
         "de" => format!(
             "Lesen Sie diesen {aspect_name} als {} zwischen {} und {}, mit Blick auf die {}-Phase.",
             aspect_hint_quality_phrase(aspect, locale),
             aspect.source_object_name,
             aspect.target_object_name,
-            aspect.phase_state
+            phase
         ),
         _ => format!(
             "Read this {aspect_name} as {} between {} and {}, with attention to the {} phase.",
             aspect_hint_quality_phrase(aspect, locale),
             aspect.source_object_name,
             aspect.target_object_name,
-            aspect.phase_state
+            phase
         ),
     }
 }

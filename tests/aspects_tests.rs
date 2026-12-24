@@ -136,11 +136,11 @@ fn aspect_phase_uses_relative_speed() {
     }];
     let applying = detect_aspects(&[position(1, 0.0, 1.0), position(2, 2.0, 0.0)], &aspects);
     assert_eq!(applying[0].phase_state, "applying");
-    assert!(applying[0].is_applying);
+    assert_eq!(applying[0].is_applying, Some(true));
 
     let separating = detect_aspects(&[position(1, 0.0, -1.0), position(2, 2.0, 0.0)], &aspects);
     assert_eq!(separating[0].phase_state, "separating");
-    assert!(!separating[0].is_applying);
+    assert_eq!(separating[0].is_applying, Some(false));
 }
 
 #[test]
@@ -281,4 +281,161 @@ fn canonical_aspect_orb_deg_rejects_orb_above_family_max() {
     };
     assert_eq!(canonical_aspect_orb_deg(&aspect), None);
     assert!(detect_aspects(&[position(1, 0.0, 0.0), position(2, 3.0, 0.0)], &[aspect]).is_empty());
+}
+
+#[test]
+fn candidate_refuses_inconsistent_published_aspect_definition() {
+    use astral_calculator::astrology::ephemeris::EphemerisEngine;
+    use astral_calculator::astrology::profile::ProfileContext;
+    use astral_calculator::domain::{
+        CalculatedChartFacts, CalculationProfileSnapshot, CalculationReferenceData, ChartObject,
+        HouseSystem, NatalChartInput,
+    };
+    use astral_calculator::runtime::RuntimeError;
+
+    struct FixedEngine;
+    impl EphemerisEngine for FixedEngine {
+        fn calculate_chart(
+            &self,
+            _: &NatalChartInput,
+            _: &[ChartObject],
+            _: &[AspectDefinition],
+            _: &HouseSystem,
+            _: &CalculationReferenceData,
+        ) -> Result<CalculatedChartFacts, RuntimeError> {
+            let mut left = position(1, 0.0, 0.0);
+            let mut right = position(2, 1.0, 0.0);
+            left.apparent_speed_deg_per_day = None;
+            right.apparent_speed_deg_per_day = None;
+            Ok(CalculatedChartFacts {
+                positions: vec![left, right],
+                house_cusps: vec![],
+                aspects: vec![],
+            })
+        }
+    }
+
+    let profile: CalculationProfileSnapshot = serde_json::from_value(json!({
+        "profile": {
+            "id": 1, "reference_version_id": 1, "astral_system_id": 1, "code": "traditional",
+            "phase_exact_deg": 0.1, "station_deg_per_day": 0.0001, "max_civil_window_seconds": 180000,
+            "intensity_thresholds": {"strong_ratio": 0.2, "moderate_ratio": 0.5, "weak_ratio": 0.8},
+            "score_parameters": {
+                "essential_score_profile_id": 1, "accidental_score_profile_id": 1, "dominance_score_profile_id": 1,
+                "essential_weights": [], "accidental_weights": [], "dominance_weights": [],
+                "accidental_parameters": {"id": 1, "code": "test", "overall_score_baseline": 0.0,
+                    "overall_score_min": 0.0, "overall_score_max": 1.0, "angle_proximity_max_orb_deg": 1.0}
+            },
+            "allow_natal_definition_fallback": true, "body_types": {"1": "luminary", "2": "personal_planet"}
+        },
+        "version": "test",
+        "aspects": [{"aspect_id": 1, "definition_id": 1, "code": "conjunction", "angle": 0.0,
+            "default_orb_deg": 8.0, "intensity_thresholds": {"strong_ratio": 0.2, "moderate_ratio": 0.5, "weak_ratio": 0.8}}],
+        "rules": [], "signs": [], "domiciles": [], "angle_objects": {},
+        "accidental_conditions": [], "accidental_triggers": [], "sect_affinities": []
+    })).unwrap();
+    let input = NatalChartInput {
+        subject_label: None,
+        birth_datetime_utc: "2000-01-01T12:00:00Z".parse().unwrap(),
+        latitude_deg: 0.0,
+        longitude_deg: 0.0,
+        altitude_m: None,
+        reference_version_id: 1,
+        calculation_profile_id: Some(1),
+        zodiacal_reference_system_id: 1,
+        coordinate_reference_system_id: 1,
+        house_system_id: 1,
+        product_code: None,
+        language_code: None,
+        client_idempotency_key: None,
+    };
+    let refs = CalculationReferenceData {
+        tropical_zodiacal_reference_system_id: 1,
+        geocentric_coordinate_reference_system_id: 1,
+        signs: vec![],
+        houses: vec![],
+        motion_states: vec![],
+        horizon_positions: vec![],
+        angle_points: vec![],
+    };
+    let houses = HouseSystem {
+        id: 1,
+        code: "test".into(),
+        name: "test".into(),
+        calculation_engine_code: "test".into(),
+    };
+    let mut definition = AspectDefinition {
+        id: 1,
+        code: "conjunction".into(),
+        name: "Conjunction".into(),
+        angle: 0.0,
+        family: "major".into(),
+        default_orb_deg: Some(8.0),
+        max_default_orb_deg: 8.0,
+    };
+    let calculate = |definition: &AspectDefinition| {
+        FixedEngine.calculate_profile_chart(
+            &input,
+            &[],
+            std::slice::from_ref(definition),
+            Some(&houses),
+            &refs,
+            &profile,
+            ProfileContext::Natal,
+        )
+    };
+    assert_eq!(calculate(&definition).unwrap().aspects.len(), 1);
+    definition.angle = 1.0;
+    assert!(calculate(&definition).is_err());
+    definition.angle = 0.0;
+    definition.code = "wrong".into();
+    assert!(calculate(&definition).is_err());
+
+    struct ReferenceEngine(std::cell::Cell<usize>);
+    impl EphemerisEngine for ReferenceEngine {
+        fn calculate_chart(
+            &self,
+            _: &NatalChartInput,
+            _: &[ChartObject],
+            _: &[AspectDefinition],
+            _: &HouseSystem,
+            _: &CalculationReferenceData,
+        ) -> Result<CalculatedChartFacts, RuntimeError> {
+            self.0.set(self.0.get() + 1);
+            Ok(CalculatedChartFacts {
+                positions: vec![],
+                house_cusps: vec![],
+                aspects: vec![],
+            })
+        }
+        fn profile_geocentric_positions(
+            &self,
+            _: &NatalChartInput,
+            _: &[ChartObject],
+            _: &CalculationReferenceData,
+        ) -> Result<Vec<astral_calculator::domain::ObjectPositionFact>, RuntimeError> {
+            self.0.set(self.0.get() + 1);
+            Ok(vec![])
+        }
+    }
+    let engine = ReferenceEngine(std::cell::Cell::new(0));
+    for system in [None, Some(&houses)] {
+        for (zodiac, coordinate, valid) in [(1, 1, true), (2, 1, false), (1, 2, false)] {
+            let mut request = input.clone();
+            request.zodiacal_reference_system_id = zodiac;
+            request.coordinate_reference_system_id = coordinate;
+            let before = engine.0.get();
+            let result = engine.calculate_profile_chart(
+                &request,
+                &[],
+                &[],
+                system,
+                &refs,
+                &profile,
+                ProfileContext::Natal,
+            );
+            assert_eq!(result.is_ok(), valid);
+            assert_eq!(engine.0.get() - before, usize::from(valid));
+        }
+    }
 }

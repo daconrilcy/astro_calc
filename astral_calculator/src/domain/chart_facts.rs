@@ -511,7 +511,7 @@ pub struct AspectFact {
     pub aspect_family: String,
     pub orb_deg: f64,
     pub phase_state: String,
-    pub is_applying: bool,
+    pub is_applying: Option<bool>,
     pub is_exact: bool,
     pub strength_score: Option<f64>,
     pub primary_valence: Option<String>,

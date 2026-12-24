@@ -495,7 +495,7 @@ pub(crate) struct PersistedAspectFact {
     pub(crate) aspect_family: String,
     pub(crate) orb_deg: f64,
     pub(crate) phase_state: String,
-    pub(crate) is_applying: bool,
+    pub(crate) is_applying: Option<bool>,
     pub(crate) is_exact: bool,
     pub(crate) strength_score: Option<f64>,
     pub(crate) primary_valence: Option<String>,

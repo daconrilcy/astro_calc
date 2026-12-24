@@ -1,0 +1,9 @@
+{
+  "source": "NASA JPL Horizons API 1.2, OBSERVER CENTER 500@399, UT, CSV_FORMAT YES, EXTRA_PREC YES, TIME_DIGITS FRACSEC, QUANTITIES 31",
+  "coordinate": "ObsEcLon, apparent geocentric ecliptic of date, degrees",
+  "cases": [
+    {"case":"B","source":301,"target":799,"ephemerides":["DE441","ura184_merged"],"angle":90.0,"source_lon":[223.3237860,223.3321341],"target_lon":[314.8091680,314.8092029],"phase":"applying"},
+    {"case":"C","source":10,"target":301,"ephemerides":["DE441","DE441"],"angle":0.0,"source_lon":[19.3861885,19.3868711],"target_lon":[19.1832147,19.1936288],"phase":"applying"},
+    {"case":"G","source":299,"target":999,"ephemerides":["DE441","plu060_merged"],"angle":180.0,"source_lon":[315.7272212,315.7277517],"target_lon":[136.0911330,136.0911218],"phase":"applying"}
+  ]
+}

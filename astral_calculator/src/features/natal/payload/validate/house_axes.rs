@@ -6,7 +6,7 @@ use crate::domain::{
     BasicHouseAxisEmphasis, BasicPayload, BasicSignal, HouseAxisReference,
     ProjectionReasonDefinition,
 };
-use crate::features::natal::payload::rules::house_axes::{axis_label, canonical_axis_reference};
+use crate::features::natal::payload::rules::house_axes::canonical_axis_reference;
 use crate::features::natal::payload::shared::text::{
     has_text, has_unique_non_empty_strings, is_normalized_score, push_unique,
 };
@@ -132,7 +132,7 @@ fn has_current_axis(
             .iter()
             .chain(axis.source_context_keys.iter())
             .all(|key| has_text(key))
-        && axis.interpretive_hint == expected_interpretive_hint(axis, house_axis_references)
+        && has_current_interpretive_hint(axis, reference)
         && has_current_cross_axis_aspect_context(axis, signals_by_key, position_house_by_object)
         && axis.house_scores.iter().enumerate().all(|(index, score)| {
             score.house_number == axis.houses[index]
@@ -241,36 +241,16 @@ fn round4(value: f64) -> f64 {
     (value * 10_000.0).round() / 10_000.0
 }
 
-/// Fonction expected_interpretive_hint.
-fn expected_interpretive_hint(
+fn has_current_interpretive_hint(
     axis: &BasicHouseAxisEmphasis,
-    house_axis_references: &[HouseAxisReference],
-) -> String {
-    match axis.polarity_balance.as_str() {
-        "primary_house_dominant" => format!(
-            "{} is activated mainly through house {} ({}), with house {} ({}) present as a secondary counterpoint.",
-            axis_label(axis.axis_code.as_str(), house_axis_references),
-            axis.houses[0],
-            axis.theme_codes[0],
-            axis.houses[1],
-            axis.theme_codes[1]
-        ),
-        "secondary_house_dominant" => format!(
-            "{} is activated mainly through house {} ({}), with house {} ({}) present as a secondary counterpoint.",
-            axis_label(axis.axis_code.as_str(), house_axis_references),
-            axis.houses[1],
-            axis.theme_codes[1],
-            axis.houses[0],
-            axis.theme_codes[0]
-        ),
-        "balanced_axis" => format!(
-            "{} is activated with both house {} ({}) and house {} ({}) strongly active.",
-            axis_label(axis.axis_code.as_str(), house_axis_references),
-            axis.houses[0],
-            axis.theme_codes[0],
-            axis.houses[1],
-            axis.theme_codes[1]
-        ),
-        _ => String::new(),
-    }
+    reference: &HouseAxisReference,
+) -> bool {
+    ["en", "fr", "es", "de"].iter().any(|locale| {
+        axis.interpretive_hint
+            == crate::features::natal::payload::rules::house_axes::interpretive_hint(
+                reference,
+                &axis.polarity_balance,
+                locale,
+            )
+    })
 }

@@ -515,6 +515,7 @@ fn test_projection_label_definitions() -> Vec<ProjectionLabelDefinition> {
         definition("phase", "separating", "Separating", 10),
         definition("phase", "applying", "Applying", 20),
         definition("phase", "exact", "Exact", 30),
+        definition("phase", "indeterminate", "Indeterminate", 40),
         definition("motion_display", "direct", "Direct motion", 10),
         definition("motion_display", "retrograde", "Retrograde motion", 20),
         definition("motion_display", "stationary", "Stationary motion", 30),

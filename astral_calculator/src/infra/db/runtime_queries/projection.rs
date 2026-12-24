@@ -7,7 +7,7 @@ impl RuntimeQueries {
     pub async fn projection_labels_ready(&self) -> Result<bool, RuntimeError> {
         Ok(sqlx::query_scalar::<_, bool>(
             r#"
-            SELECT (SELECT count(*) = 1 AND min(revision) = '003'
+            SELECT (SELECT count(*) = 1 AND min(revision) = '004'
                     FROM astral_calculation_schema_revisions)
                AND astral_projection_catalog_ready()
                AND astral_calculation_catalog_ready()

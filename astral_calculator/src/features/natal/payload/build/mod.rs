@@ -46,18 +46,148 @@ use reading_plan::build_reading_plan;
 use rulership::build_rulership_context;
 use signal_filters::{is_angle_to_angle_aspect_signal, is_structural_axis_signal_for_pairs};
 
-pub(crate) struct BasicPayloadBuilderInput<'a> {
-    pub(crate) chart_calculation_id: i32,
-    pub(crate) input: &'a NatalChartInput,
-    pub(crate) positions: &'a [ObjectPositionFact],
-    pub(crate) signals: &'a [InterpretationSignalRow],
-    pub(crate) domicile_rulers: &'a [crate::domain::DomicileRulerReference],
-    pub(crate) house_axes: &'a [HouseAxisReference],
-    pub(crate) lunar_phases: &'a [LunarPhaseReference],
-    pub(crate) accidental_conditions: &'a [AccidentalDignityConditionReference],
-    pub(crate) sect_affinities: &'a [ObjectSectAffinityReference],
-    pub(crate) catalog: &'a BasicPayloadCatalog,
-    pub(crate) language_code: &'a str,
+pub struct BasicPayloadBuilderInput<'a> {
+    pub chart_calculation_id: i32,
+    pub input: &'a NatalChartInput,
+    pub positions: &'a [ObjectPositionFact],
+    pub signals: &'a [InterpretationSignalRow],
+    pub domicile_rulers: &'a [crate::domain::DomicileRulerReference],
+    pub house_axes: &'a [HouseAxisReference],
+    pub lunar_phases: &'a [LunarPhaseReference],
+    pub accidental_conditions: &'a [AccidentalDignityConditionReference],
+    pub sect_affinities: &'a [ObjectSectAffinityReference],
+    pub catalog: &'a BasicPayloadCatalog,
+    pub language_code: &'a str,
+}
+
+fn geometric_draft(
+    scores: &[crate::domain::GeometricHouseScore],
+    house: i32,
+    theme: &str,
+    positions: &[ObjectPositionFact],
+    angles: &[crate::domain::BasicAngleFact],
+) -> house_axes::HouseScoreDraft {
+    use projection_reasons::{
+        reason_angle_in_house, reason_object_in_house, reason_theme_emphasis,
+    };
+    let score = scores
+        .iter()
+        .find(|score| score.house_number == house)
+        .map_or(0.0, |s| s.total);
+    let mut reasons = Vec::new();
+    for position in positions.iter().filter(|p| p.house_number == Some(house)) {
+        reasons.push(
+            if angles.iter().any(|a| a.angle_code == position.object_code) {
+                reason_angle_in_house(&position.object_code, house, theme)
+            } else {
+                reason_object_in_house(&position.object_code, house, Some(theme))
+            },
+        );
+    }
+    if reasons.is_empty() {
+        reasons.push(reason_theme_emphasis(theme));
+    }
+    house_axes::HouseScoreDraft {
+        raw_score: score,
+        reason_details: reasons,
+        ..Default::default()
+    }
+}
+
+/// Assemble les preuves complètes avant sélection éditoriale.
+pub fn build_geometric_evidence(
+    facts: &crate::domain::CalculatedChartFacts,
+    profile: &crate::domain::CalculationProfileSnapshot,
+    catalog: &BasicPayloadCatalog,
+    conditions: &[AccidentalDignityConditionReference],
+    affinities: &[ObjectSectAffinityReference],
+    lunar_phases: &[LunarPhaseReference],
+) -> Result<crate::domain::GeometricEvidence, crate::shared::error::RuntimeError> {
+    use crate::shared::error::RuntimeError;
+    let invalid = || RuntimeError::InvalidRuntimeTable("invalid geometric facts".into());
+    let ids: HashSet<_> = facts.positions.iter().map(|p| p.chart_object_id).collect();
+    if ids.len() != facts.positions.len()
+        || ids.len() != profile.profile.body_types.len()
+        || profile
+            .profile
+            .body_types
+            .keys()
+            .any(|id| !ids.contains(id))
+        || profile.angle_objects.values().any(|id| !ids.contains(id))
+    {
+        return Err(invalid());
+    }
+    crate::astrology::aspects::validate_natal_aspect_facts(
+        &facts.positions,
+        &facts.aspects,
+        profile,
+    )?;
+    let rulers = crate::astrology::rulership::house_rulers(&facts.house_cusps, profile)?;
+    for position in &facts.positions {
+        if !position.matches_calculation_profile(profile) {
+            return Err(invalid());
+        }
+        if crate::astrology::house_geometry::house_number_from_cusps(
+            position.longitude_deg,
+            &facts.house_cusps,
+        ) != position.house_number
+            || position.house_number.is_none()
+        {
+            return Err(invalid());
+        }
+    }
+    let chains = crate::astrology::rulership::rulership_graph(&facts.positions, profile)?;
+    let (essential, accidental) =
+        dignities::geometric_dignities(&facts.positions, profile, catalog, conditions, affinities)?;
+    let lunar_phase =
+        lunar_phase::build_lunar_phase_context(lunar_phases, &facts.positions, &[], &[], "en")
+            .ok_or_else(invalid)?;
+    let house_scores = crate::domain::geometric_house_scores(
+        facts,
+        profile,
+        &rulers
+            .iter()
+            .map(|r| (r.house_number, r.object_id))
+            .collect::<Vec<_>>(),
+        &accidental,
+    )?;
+    Ok(crate::domain::GeometricEvidence {
+        profile_code: profile.profile.code.clone(),
+        reference_version: profile.version.clone(),
+        convention: "geometric_house_factors_v1".into(),
+        house_scores,
+        rulership_chains: chains,
+        essential_dignities: essential,
+        accidental_dignities: accidental,
+        lunar_phase,
+    })
+}
+
+/// Monte ensemble la projection éditoriale et ses preuves géométriques indépendantes.
+pub fn build_candidate_payload(
+    input: BasicPayloadBuilderInput<'_>,
+    facts: &crate::domain::CalculatedChartFacts,
+    profile: &crate::domain::CalculationProfileSnapshot,
+) -> Result<(BasicPayload, crate::domain::GeometricEvidence), crate::shared::error::RuntimeError> {
+    let evidence = build_geometric_evidence(
+        facts,
+        profile,
+        input.catalog,
+        input.accidental_conditions,
+        input.sect_affinities,
+        input.lunar_phases,
+    )?;
+    let input = BasicPayloadBuilderInput {
+        positions: &facts.positions,
+        ..input
+    };
+    let payload = build_payload_with_geometry_scores(
+        input,
+        &facts.house_cusps,
+        profile,
+        Some(&evidence.house_scores),
+    )?;
+    Ok((payload, evidence))
 }
 
 /// Fonction build_basic_payload.
@@ -183,8 +313,65 @@ pub fn build_basic_payload_with_accidental_references(
     })
 }
 
+/// Construit le payload avec les cuspides et l'école du profil résolu.
+pub fn build_basic_payload_with_geometry(
+    builder_input: BasicPayloadBuilderInput<'_>,
+    cusps: &[crate::domain::HouseCuspFact],
+    profile: &crate::domain::CalculationProfileSnapshot,
+) -> Result<BasicPayload, crate::shared::error::RuntimeError> {
+    build_payload_with_geometry_scores(builder_input, cusps, profile, None)
+}
+
+fn build_payload_with_geometry_scores(
+    builder_input: BasicPayloadBuilderInput<'_>,
+    cusps: &[crate::domain::HouseCuspFact],
+    profile: &crate::domain::CalculationProfileSnapshot,
+    scores: Option<&[crate::domain::GeometricHouseScore]>,
+) -> Result<BasicPayload, crate::shared::error::RuntimeError> {
+    use crate::shared::error::RuntimeError;
+    let invalid =
+        || RuntimeError::InvalidRuntimeTable("invalid selected domicile references".into());
+    if builder_input.input.reference_version_id != profile.profile.reference_version_id {
+        return Err(invalid());
+    }
+    if let Some(scores) = scores {
+        let houses: HashSet<_> = scores.iter().map(|score| score.house_number).collect();
+        if houses.len() != 12
+            || builder_input.house_axes.iter().any(|axis| {
+                !houses.contains(&axis.house_a_number) || !houses.contains(&axis.house_b_number)
+            })
+        {
+            return Err(invalid());
+        }
+    }
+    let house_rulers = crate::astrology::rulership::house_rulers(cusps, profile)?;
+    let graph = crate::astrology::rulership::rulership_graph(builder_input.positions, profile)?;
+    let chains = rulership::project_rulership_chains(&graph, builder_input.positions)?;
+    let rulers = crate::astrology::rulership::selected_rulership_references(
+        builder_input.positions,
+        profile,
+        builder_input.domicile_rulers,
+    )?;
+    Ok(build_payload_with_rules(
+        builder_input,
+        Some((&rulers, &house_rulers, &chains, scores)),
+    ))
+}
+
 pub(crate) fn build_basic_payload_from(
     builder_input: BasicPayloadBuilderInput<'_>,
+) -> BasicPayload {
+    build_payload_with_rules(builder_input, None)
+}
+
+fn build_payload_with_rules(
+    builder_input: BasicPayloadBuilderInput<'_>,
+    selected: Option<(
+        &[crate::domain::DomicileRulerReference],
+        &[crate::astrology::rulership::HouseRuler],
+        &[crate::domain::BasicRulershipChain],
+        Option<&[crate::domain::GeometricHouseScore]>,
+    )>,
 ) -> BasicPayload {
     let BasicPayloadBuilderInput {
         chart_calculation_id,
@@ -199,6 +386,11 @@ pub(crate) fn build_basic_payload_from(
         catalog,
         language_code,
     } = builder_input;
+
+    let (domicile_rulers, house_rulers, chains, scores) = match selected {
+        Some((rulers, houses, chains, scores)) => (rulers, houses, Some(chains), scores),
+        None => (domicile_rulers, &[][..], None, None),
+    };
 
     let structural_axis_pairs = structural_axis_pairs_from_positions(positions);
     let angle_object_codes = angle_object_codes_from_positions(positions);
@@ -233,6 +425,8 @@ pub(crate) fn build_basic_payload_from(
         positions,
         &chart_emphasis,
         domicile_rulers,
+        house_rulers,
+        chains,
         &basic_signals,
         locale,
     );
@@ -246,6 +440,7 @@ pub(crate) fn build_basic_payload_from(
         &basic_signals,
         catalog,
         locale,
+        scores,
     );
     let reading_plan = build_reading_plan(&basic_signals);
     let lunar_phase_context = lunar_phase::build_lunar_phase_context(

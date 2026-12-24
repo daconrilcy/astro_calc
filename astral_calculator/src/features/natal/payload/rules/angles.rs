@@ -64,12 +64,7 @@ where
                 sign_code: position.sign_code.clone(),
                 sign_name: position.sign_name.clone(),
                 house_id: position.house_id,
-                house_number: angle_context
-                    .get("associated_house_number")
-                    .and_then(|value| value.as_i64())
-                    .and_then(|value| i32::try_from(value).ok())
-                    .or(position.house_number)
-                    .unwrap_or_default(),
+                house_number: position.house_number.unwrap_or_default(),
                 house_name: position.house_name.clone(),
             })
         })
@@ -177,7 +172,8 @@ pub(crate) fn has_current_angles(payload: &BasicPayload) -> bool {
         .map(|angle| (angle.angle_code.as_str(), angle))
         .collect();
 
-    angles_by_code.len() == 4
+    payload.angles.len() == 4
+        && angles_by_code.len() == 4
         && canonical_angle_is_valid(&angles_by_code, "ascendant", "descendant", "horizontal")
         && canonical_angle_is_valid(&angles_by_code, "descendant", "ascendant", "horizontal")
         && canonical_angle_is_valid(&angles_by_code, "mc", "ic", "vertical")
@@ -193,15 +189,30 @@ pub(crate) fn has_current_angles(payload: &BasicPayload) -> bool {
                 && angle.longitude_deg >= 0.0
                 && angle.longitude_deg < 360.0
         })
-        && payload.signals.iter().any(|signal| {
-            signal.signal_key.starts_with("angle:ascendant:sign:")
-                && signal
-                    .evidence
-                    .as_ref()
-                    .and_then(|evidence| evidence.get("fact_type"))
-                    .and_then(|value| value.as_str())
-                    == Some("chart_angle")
-        })
+        && payload
+            .angles
+            .iter()
+            .all(|angle| angle_matches_position(angle, payload))
+        && payload
+            .signals
+            .iter()
+            .all(|signal| has_current_angle_evidence(payload, signal))
+}
+
+fn angle_matches_position(angle: &crate::domain::BasicAngleFact, payload: &BasicPayload) -> bool {
+    let mut positions = payload
+        .positions
+        .iter()
+        .filter(|p| p.object_code == angle.angle_code);
+    let Some(position) = positions.next() else {
+        return false;
+    };
+    positions.next().is_none()
+        && position.house_id == angle.house_id
+        && position.house_number == Some(angle.house_number)
+        && position.sign_id == angle.sign_id
+        && position.sign_code == angle.sign_code
+        && position.longitude_deg == angle.longitude_deg
 }
 
 pub(crate) fn has_current_angle_evidence(payload: &BasicPayload, signal: &BasicSignal) -> bool {
@@ -219,14 +230,34 @@ pub(crate) fn has_current_angle_evidence(payload: &BasicPayload, signal: &BasicS
     let Some(angle_code) = evidence.get("angle_code").and_then(|value| value.as_str()) else {
         return false;
     };
-    let Some(expected_opposite) = payload
+    let Some(angle) = payload
         .angles
         .iter()
         .find(|angle| angle.angle_code == angle_code)
-        .map(|angle| angle.opposite_angle_code.as_str())
     else {
         return false;
     };
+    if signal.signal_key != format!("angle:{}:sign:{}", angle.angle_code, angle.sign_code) {
+        return false;
+    }
+    if evidence
+        .get("sign_id")
+        .is_some_and(|v| v.as_i64() != Some(i64::from(angle.sign_id)))
+        || evidence
+            .get("house_number")
+            .is_some_and(|v| v.as_i64() != Some(i64::from(angle.house_number)))
+        || evidence
+            .get("longitude_deg")
+            .is_some_and(|v| v.as_f64() != Some(angle.longitude_deg))
+        || evidence
+            .get("sign_code")
+            .is_some_and(|v| v.as_str() != Some(angle.sign_code.as_str()))
+        || evidence
+            .get("axis")
+            .is_some_and(|v| v.as_str() != Some(angle.axis.as_str()))
+    {
+        return false;
+    }
 
     if evidence
         .get("opposite_angle_code")
@@ -239,7 +270,7 @@ pub(crate) fn has_current_angle_evidence(payload: &BasicPayload, signal: &BasicS
     evidence
         .get("opposite_angle_object_code")
         .and_then(|value| value.as_str())
-        == Some(expected_opposite)
+        == Some(angle.opposite_angle_code.as_str())
 }
 
 /// Fonction canonical_angle_is_valid.

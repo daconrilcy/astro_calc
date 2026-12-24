@@ -21,7 +21,7 @@ pub(crate) fn build_lunar_phase_context(
     let moon = positions
         .iter()
         .find(|position| position.object_code == "moon")?;
-    let angle = round4_degree(moon.longitude_deg - sun.longitude_deg);
+    let angle = normalize_360(moon.longitude_deg - sun.longitude_deg);
     let reference = references.iter().find(|reference| {
         contains_angle(reference.range_start_deg, reference.range_end_deg, angle)
     })?;
@@ -110,7 +110,7 @@ pub(crate) fn has_current_lunar_phase_context(payload: &BasicPayload) -> bool {
         .iter()
         .map(|item| item.slot.as_str())
         .collect();
-    let expected_angle = round4_degree(moon.longitude_deg - sun.longitude_deg);
+    let expected_angle = normalize_360(moon.longitude_deg - sun.longitude_deg);
 
     has_valid_phase_fields(context)
         && degree_matches(
@@ -171,7 +171,7 @@ pub(crate) fn circular_distance(left: f64, right: f64) -> f64 {
 }
 
 pub(crate) fn normalize_360(value: f64) -> f64 {
-    value.rem_euclid(360.0)
+    crate::astrology::angles::normalize_degrees(value)
 }
 
 pub(crate) fn round4(value: f64) -> f64 {

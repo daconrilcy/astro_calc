@@ -2090,7 +2090,7 @@ fn v13_contains_lunar_phase_context_from_reference_phases() {
 }
 
 #[test]
-fn lunar_phase_angle_rounding_stays_inside_zodiac_range() {
+fn lunar_phase_preserves_precision_immediately_before_zodiac_wrap() {
     let mut sun = position();
     sun.longitude_deg = 10.0;
     let mut moon = position();
@@ -2115,7 +2115,9 @@ fn lunar_phase_angle_rounding_stays_inside_zodiac_range() {
         .lunar_phase_context
         .expect("expected lunar phase context");
 
-    assert_eq!(phase.sun_moon_angle_deg, 0.0);
+    assert!((0.0..360.0).contains(&phase.sun_moon_angle_deg));
+    assert!((phase.sun_moon_angle_deg - 359.99996).abs() < 1e-10);
+    assert_eq!(phase.phase_angle_range_deg, vec![337.5, 22.5]);
     assert_eq!(phase.phase_code, "new_moon");
 }
 

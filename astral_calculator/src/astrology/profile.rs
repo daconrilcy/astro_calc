@@ -13,7 +13,7 @@ pub enum ProfileContext {
 }
 
 impl ProfileContext {
-    fn code(self) -> &'static str {
+    pub fn code(self) -> &'static str {
         match self {
             Self::Natal => "natal",
             Self::SkyToSky => "sky_to_sky",

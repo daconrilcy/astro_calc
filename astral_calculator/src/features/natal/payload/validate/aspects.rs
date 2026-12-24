@@ -41,7 +41,11 @@ pub(super) fn has_current_aspect_context(signal: &BasicSignal) -> bool {
         && context.get("secondary_effect").is_some()
         && has_any_aspect_effect(context)
         && json::has_text_value(context.get("dynamic_quality"))
-        && json::has_text_value(context.get("phase_state"))
+        && context
+            .get("phase_state")
+            .and_then(|v| v.as_str())
+            .and_then(crate::astrology::aspects::AspectPhase::from_code)
+            .is_some()
         && json::has_text_value(context.get("valence_family"))
         && json::has_bool_value(context.get("is_tonal_valence"))
         && json::has_bool_value(context.get("is_intensity_modifier"))

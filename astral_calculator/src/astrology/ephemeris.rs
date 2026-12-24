@@ -3,18 +3,114 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::astrology::profile::ProfileContext;
+#[cfg(feature = "swisseph-engine")]
+use crate::domain::HouseCuspFact;
 #[cfg(feature = "swisseph-engine")]
 use crate::domain::{AnglePointReference, HouseReference, PositionFactContext};
 use crate::domain::{
-    AspectDefinition, CalculatedChartFacts, CalculationReferenceData, ChartObject, HouseSystem,
-    NatalChartInput,
+    AspectDefinition, CalculatedChartFacts, CalculationProfileSnapshot, CalculationReferenceData,
+    ChartObject, HouseSystem, NatalChartInput, ObjectPositionFact,
 };
-#[cfg(feature = "swisseph-engine")]
-use crate::domain::{HouseCuspFact, ObjectPositionFact};
 use crate::shared::error::RuntimeError;
 
 /// Abstraction du moteur capable de produire un thème natal calculé.
 pub trait EphemerisEngine {
+    /// Calcule les faits avec un profil explicite, avec ou sans géométrie locale.
+    fn calculate_profile_chart(
+        &self,
+        input: &NatalChartInput,
+        chart_objects: &[ChartObject],
+        aspects: &[AspectDefinition],
+        house_system: Option<&HouseSystem>,
+        references: &CalculationReferenceData,
+        profile: &CalculationProfileSnapshot,
+        context: ProfileContext,
+    ) -> Result<CalculatedChartFacts, RuntimeError> {
+        validate_supported_reference_systems(input, references)?;
+        if input.reference_version_id != profile.profile.reference_version_id
+            || context == ProfileContext::TransitToNatal
+        {
+            return Err(RuntimeError::InvalidRuntimeTable(
+                "inconsistent chart calculation profile".into(),
+            ));
+        }
+        let mut chart = match house_system {
+            Some(system) => self.calculate_chart(input, chart_objects, &[], system, references)?,
+            None => CalculatedChartFacts {
+                positions: self.profile_geocentric_positions(input, chart_objects, references)?,
+                house_cusps: Vec::new(),
+                aspects: Vec::new(),
+            },
+        };
+        crate::astrology::motion::apply_profile_motion(&mut chart.positions, references, profile)?;
+        chart.aspects = crate::astrology::aspects::profile_aspect_facts(
+            &chart.positions,
+            aspects,
+            profile,
+            context,
+        )?;
+        if !chart
+            .positions
+            .iter_mut()
+            .all(|position| position.bind_calculation_profile(profile))
+        {
+            return Err(RuntimeError::InvalidRuntimeTable(
+                "invalid position facts".into(),
+            ));
+        }
+        Ok(chart)
+    }
+
+    /// Construit les positions géocentriques sans inventer de maisons ou d'angles.
+    fn profile_geocentric_positions(
+        &self,
+        input: &NatalChartInput,
+        chart_objects: &[ChartObject],
+        references: &CalculationReferenceData,
+    ) -> Result<Vec<ObjectPositionFact>, RuntimeError> {
+        let bodies: Vec<_> = chart_objects
+            .iter()
+            .filter_map(|object| object.swe_id)
+            .collect();
+        let samples = self.geocentric_samples(input.birth_datetime_utc, &bodies)?;
+        chart_objects
+            .iter()
+            .filter(|object| object.swe_id.is_some())
+            .map(|object| {
+                let sample = samples
+                    .positions
+                    .iter()
+                    .find(|sample| Some(sample.body) == object.swe_id)
+                    .ok_or_else(|| RuntimeError::Ephemeris("missing shared position".into()))?;
+                let sign = crate::astrology::zodiac::sign_for_longitude(
+                    &references.signs,
+                    sample.longitude,
+                )?;
+                Ok(ObjectPositionFact {
+                    chart_object_id: object.id,
+                    object_code: object.code.clone(),
+                    object_name: object.name.clone(),
+                    zodiacal_reference_system_id: input.zodiacal_reference_system_id,
+                    coordinate_reference_system_id: input.coordinate_reference_system_id,
+                    sign_id: sign.id,
+                    sign_code: sign.code.clone(),
+                    sign_name: sign.name.clone(),
+                    house_id: None,
+                    house_number: None,
+                    house_name: None,
+                    motion_state_id: None,
+                    horizon_position_id: None,
+                    longitude_deg: sample.longitude,
+                    latitude_deg: Some(sample.latitude),
+                    apparent_speed_deg_per_day: Some(sample.longitude_speed),
+                    altitude_deg: None,
+                    is_visible: None,
+                    facts_json: None,
+                })
+            })
+            .collect()
+    }
     /// Vérifie les sources pour cet instant avant toute réutilisation de faits.
     fn check_sources(
         &self,
@@ -129,11 +225,10 @@ impl EphemerisEngine for SwissEphemerisEngine {
         house_system: &HouseSystem,
         references: &CalculationReferenceData,
     ) -> Result<CalculatedChartFacts, RuntimeError> {
-        use crate::astrology::angles::normalize_degrees;
         use crate::astrology::aspects::detect_aspects;
         use crate::astrology::house_geometry::house_number_from_cusps;
         use crate::astrology::motion::motion_state_for_speed;
-        use crate::astrology::zodiac::{sign_for_longitude, whole_sign_house_number};
+        use crate::astrology::zodiac::sign_for_longitude;
         use swiss_eph::safe::GeoPos;
 
         validate_supported_reference_systems(input, references)?;
@@ -155,13 +250,14 @@ impl EphemerisEngine for SwissEphemerisEngine {
                     altitude: input.altitude_m.unwrap_or(0.0),
                 };
                 let house_code = house_system_code(&house_system.calculation_engine_code)?;
-                let uses_whole_sign_houses = house_code == b'W';
                 let (cusps_raw, ascendant, mc) =
                     session.houses(jd_ut, input.latitude_deg, input.longitude_deg, house_code)?;
 
                 let mut house_cusps = Vec::with_capacity(12);
                 for house_number in 1..=12 {
-                    let longitude = normalize_degrees(cusps_raw[(house_number - 1) as usize]);
+                    let longitude = crate::astrology::angles::normalize_degrees(
+                        cusps_raw[(house_number - 1) as usize],
+                    );
                     let house = house_reference_for_number(&references.houses, house_number)?;
                     let sign = sign_for_longitude(&references.signs, longitude)?;
                     house_cusps.push(HouseCuspFact {
@@ -172,7 +268,6 @@ impl EphemerisEngine for SwissEphemerisEngine {
                     });
                 }
 
-                let ascendant_longitude = normalize_degrees(ascendant);
                 let mut positions = Vec::new();
 
                 add_angle_positions(
@@ -198,15 +293,12 @@ impl EphemerisEngine for SwissEphemerisEngine {
                     let longitude = position.longitude;
                     let latitude = position.latitude;
                     let speed = position.longitude_speed;
-                    let house_number = if uses_whole_sign_houses {
-                        Some(whole_sign_house_number(ascendant_longitude, longitude))
-                    } else {
-                        house_number_from_cusps(longitude, &house_cusps)
-                    };
+                    let house_number = house_number_from_cusps(longitude, &house_cusps)
+                        .ok_or_else(|| {
+                            RuntimeError::Ephemeris("invalid body house partition".into())
+                        })?;
                     let sign = sign_for_longitude(&references.signs, longitude)?;
-                    let house = house_number
-                        .map(|number| house_reference_for_number(&references.houses, number))
-                        .transpose()?;
+                    let house = house_reference_for_number(&references.houses, house_number)?;
                     let motion_state =
                         motion_state_for_speed(Some(speed), &references.motion_states);
                     let motion_state_id = motion_state.map(|state| state.id);
@@ -237,9 +329,9 @@ impl EphemerisEngine for SwissEphemerisEngine {
                         sign_id: sign.id,
                         sign_code: sign.code.clone(),
                         sign_name: sign.name.clone(),
-                        house_id: house.map(|house| house.id),
-                        house_number,
-                        house_name: house.map(|house| house.name.clone()),
+                        house_id: Some(house.id),
+                        house_number: Some(house_number),
+                        house_name: Some(house.name.clone()),
                         motion_state_id,
                         horizon_position_id: Some(horizon_position_id),
                         longitude_deg: longitude,
@@ -252,7 +344,7 @@ impl EphemerisEngine for SwissEphemerisEngine {
                         )),
                         facts_json: PositionFactContext::facts_json_for_calculated_position(
                             sign,
-                            house,
+                            Some(house),
                             object,
                             motion_state,
                             horizon_position_id,
@@ -314,7 +406,10 @@ fn add_angle_positions(
         };
         let longitude = angle_longitude(angle, ascendant_longitude, mc_longitude)?;
         let sign = crate::astrology::zodiac::sign_for_longitude(&references.signs, longitude)?;
-        let house = house_reference_for_number(&references.houses, angle.associated_house)?;
+        let house_number =
+            crate::astrology::house_geometry::house_number_from_cusps(longitude, house_cusps)
+                .ok_or_else(|| RuntimeError::Ephemeris("invalid angle house partition".into()))?;
+        let house = house_reference_for_number(&references.houses, house_number)?;
         let horizon_position_code = angle_horizon_position_code(angle.code.as_str())?;
         let horizon_position_id = horizon_position_id(references, horizon_position_code)?;
 
@@ -332,7 +427,7 @@ fn add_angle_positions(
             sign_code: sign.code.clone(),
             sign_name: sign.name.clone(),
             house_id: Some(house.id),
-            house_number: Some(angle.associated_house),
+            house_number: Some(house_number),
             house_name: Some(house.name.clone()),
             motion_state_id: None,
             horizon_position_id: Some(horizon_position_id),
@@ -351,7 +446,7 @@ fn add_angle_positions(
                 angle,
                 house_cusps
                     .iter()
-                    .find(|cusp| cusp.house_number == angle.associated_house)
+                    .find(|cusp| cusp.house_number == house_number)
                     .map(|cusp| cusp.longitude_deg),
                 horizon_position_id,
                 horizon_position_code,
@@ -438,7 +533,6 @@ fn house_reference_for_number(
         })
 }
 
-#[cfg(feature = "swisseph-engine")]
 /// Refuse les référentiels non encore pris en charge par l'implémentation
 /// courante.
 fn validate_supported_reference_systems(
