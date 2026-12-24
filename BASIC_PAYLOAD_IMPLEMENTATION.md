@@ -1,3 +1,16 @@
+## Calcul astrologique · P8 · Réponses vérifiables
+
+Avancée — Les 20 aspects de B sont disponibles même en lecture compacte.
+Blocage — Aucun sur P8 après deux corrections et la revue CLEAN.
+Décision — Exposer les preuves du calcul avant le choix des éléments de lecture.
+
+Le [suivi des contrôles](docs/BASIC_PAYLOAD_IMPLEMENTATION.md) décrit
+les témoins et la séparation entre le calcul et la sélection.
+Les deux écoles donnent les mêmes réponses en CLI et en HTTP pour
+une demande identique. Voir les revues du
+[calcul](docs/reviews/astral_calculator_refactor/REV-CALCUL-P8.md)
+et des [frontières](docs/reviews/astral_calculator_refactor_feature_boundaries/REV-CALCUL-P8.md).
+
 ## Calcul astrologique · P7 · Horoscopes
 
 Avancée — Les sept signes lunaires et les 24 créneaux Premium sont vérifiés.

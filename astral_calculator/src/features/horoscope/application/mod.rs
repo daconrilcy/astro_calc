@@ -8,8 +8,10 @@ use crate::features::horoscope::{
 };
 use crate::shared::error::RuntimeError;
 
+mod candidate;
 pub mod horoscope_service;
 
+pub use candidate::{CandidateHoroscopeCapability, CandidateHoroscopeResponse};
 pub use horoscope_service::HoroscopeService;
 
 #[async_trait]

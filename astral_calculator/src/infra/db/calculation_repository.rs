@@ -26,6 +26,14 @@ pub struct CalculationRepository {
 
 #[async_trait]
 impl CandidateChartStore for CalculationRepository {
+    async fn candidate_fact_reference(
+        &self,
+        tx: &mut Self::Tx,
+        reference_version_id: i32,
+    ) -> Result<i32, RuntimeError> {
+        RuntimeQueries::candidate_fact_reference(tx, reference_version_id).await
+    }
+
     async fn candidate_projection_reference(
         &self,
         tx: &mut Self::Tx,

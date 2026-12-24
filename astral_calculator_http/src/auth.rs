@@ -137,3 +137,52 @@ fn single_header<'a>(headers: &'a axum::http::HeaderMap, name: &'static str) -> 
         Some(value)
     }
 }
+
+/// Authenticated technical identity used by both natal and horoscope requests.
+#[derive(Clone)]
+pub(crate) struct CandidateAuth {
+    pub scope: String,
+}
+
+pub(crate) async fn candidate_auth(
+    State(config): State<crate::config::AppConfig>,
+    mut request: Request<Body>,
+    next: Next,
+) -> Response {
+    let Some(expected) = config
+        .api_key
+        .as_deref()
+        .filter(|key| !key.trim().is_empty())
+    else {
+        return error::unauthorized();
+    };
+    let token = bearer_token(request.headers().get("authorization")).or_else(|| {
+        request
+            .headers()
+            .get("x-api-key")
+            .and_then(|value| value.to_str().ok())
+    });
+    if !token.is_some_and(|token| constant_time_eq(token, expected)) {
+        return error::unauthorized();
+    }
+    let scope = astral_calculator::application::window_calculation::hash_window_credential(
+        "technical-client",
+        expected,
+    );
+    request.extensions_mut().insert(CandidateAuth { scope });
+    next.run(request).await
+}
+
+pub(crate) fn candidate_idempotency_key(
+    headers: &axum::http::HeaderMap,
+) -> Result<Option<String>, Response> {
+    if !headers.contains_key("idempotency-key") {
+        return Ok(None);
+    }
+    single_header(headers, "idempotency-key")
+        .filter(|key| {
+            !key.is_empty() && key.len() <= 128 && key.bytes().all(|c| c.is_ascii_graphic())
+        })
+        .map(|key| Some(key.to_owned()))
+        .ok_or_else(error::bad_window_request)
+}

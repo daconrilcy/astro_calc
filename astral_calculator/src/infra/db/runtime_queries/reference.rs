@@ -2,6 +2,7 @@
 
 use super::*;
 
+mod facts;
 mod profiles;
 mod systems;
 

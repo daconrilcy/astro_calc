@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://astral-calculation.local/schemas/horoscope_period_calculation_request_v2.schema.json",
+  "title": "horoscope_period_calculation_request_v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "selection",
+    "request"
+  ],
+  "properties": {
+    "contract_version": {
+      "const": "horoscope_period_calculation_request_v2"
+    },
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "astrology_profile",
+        "reference_version_id"
+      ],
+      "properties": {
+        "astrology_profile": {
+          "enum": [
+            "traditional",
+            "modern"
+          ]
+        },
+        "reference_version_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "interpretation_profile_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "predictive_profile_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "request": {
+      "title": "horoscope_period_calculation_request",
+      "type": "object",
+      "required": [
+        "contract_version",
+        "service_code",
+        "chart_calculation_id",
+        "period_resolution",
+        "scan_plan"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "contract_version": {
+          "const": "horoscope_period_calculation_request"
+        },
+        "service_code": {
+          "enum": [
+            "horoscope_free_next_7_days_natal",
+            "horoscope_basic_next_7_days_natal",
+            "horoscope_premium_next_7_days_natal"
+          ]
+        },
+        "chart_calculation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "period_resolution": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "period_profile_code",
+            "anchor_date",
+            "timezone",
+            "included_dates",
+            "included_days",
+            "duration_days",
+            "start_datetime_utc",
+            "end_datetime_utc",
+            "start_datetime_local",
+            "end_datetime_local",
+            "end_exclusive"
+          ],
+          "properties": {
+            "period_profile_code": {
+              "type": "string"
+            },
+            "anchor_date": {
+              "type": "string"
+            },
+            "timezone": {
+              "type": "string"
+            },
+            "included_dates": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "included_days": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "duration_days": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "start_datetime_utc": {
+              "type": "string"
+            },
+            "end_datetime_utc": {
+              "type": "string"
+            },
+            "start_datetime_local": {
+              "type": "string"
+            },
+            "end_datetime_local": {
+              "type": "string"
+            },
+            "end_exclusive": {
+              "const": true
+            }
+          }
+        },
+        "scan_plan": {
+          "$ref": "#/$defs/HoroscopeScanPlan"
+        }
+      }
+    },
+    "house_system": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "HoroscopeScanPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scan_profile_code",
+        "granularity",
+        "snapshot_count",
+        "snapshots"
+      ],
+      "properties": {
+        "scan_profile_code": {
+          "type": "string"
+        },
+        "granularity": {
+          "type": "string"
+        },
+        "snapshot_count": {
+          "type": "integer"
+        },
+        "snapshots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HoroscopeSnapshotRequest"
+          }
+        }
+      }
+    },
+    "HoroscopeSnapshotRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "snapshot_key",
+        "date",
+        "reference_time_local",
+        "reference_datetime_local",
+        "reference_datetime_utc"
+      ],
+      "properties": {
+        "snapshot_key": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string"
+        },
+        "reference_time_local": {
+          "type": "string"
+        },
+        "reference_datetime_local": {
+          "type": "string"
+        },
+        "reference_datetime_utc": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -3,6 +3,23 @@ use crate::infra::db::runtime_queries::RuntimeQueries;
 use crate::shared::error::RuntimeError;
 
 impl RuntimeQueries {
+    pub(crate) async fn published_calculation_profiles(
+        &self,
+    ) -> Result<Vec<(i32, String)>, RuntimeError> {
+        Ok(sqlx::query_as::<_, (i32, String)>(
+            r#"
+            SELECT p.reference_version_id, p.code
+            FROM astral_calculation_profiles p
+            JOIN astral_reference_versions v ON v.id = p.reference_version_id
+            WHERE v.status = 'published' AND v.is_locked
+              AND astral_calculation_publication_valid(v.id)
+            ORDER BY p.reference_version_id, p.code
+            "#,
+        )
+        .fetch_all(self.pool())
+        .await?)
+    }
+
     pub(crate) async fn calculation_profile(
         &self,
         version_id: i32,

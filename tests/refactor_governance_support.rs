@@ -73,6 +73,10 @@ pub fn allows_legacy_calculator_route_reference(relative_path: &Path) -> bool {
             | "docs/GUIDE_DEBUTANT_DOCKER.md"
             | "docs/integration_api_contract.md"
             | "docs/integration_api_guide.md"
+            // Parity test of the two published route families.
+            | "tests/calculation_facts_http.rs"
+            // Published resume instructions include the second route family.
+            | "contracts/calculator/calculation_progress_v1.schema.json"
             | "tests/astral_calculator_http_tests.rs"
             | "tests/refactor_governance_review_tests.rs"
             | "tests/refactor_governance_runtime_tests.rs"

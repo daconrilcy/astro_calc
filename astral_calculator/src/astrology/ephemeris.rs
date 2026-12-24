@@ -184,6 +184,34 @@ pub use crate::astrology::swisseph_runtime::{
     GeocentricSample, GeocentricSamples, SourceCapability,
 };
 
+impl SwissEphemerisEngine {
+    /// Verify native house geometry without accepting a fallback.
+    pub fn check_house_geometry(
+        &self,
+        instant: chrono::DateTime<chrono::Utc>,
+        latitude: f64,
+        longitude: f64,
+        system: &str,
+    ) -> Result<(), RuntimeError> {
+        #[cfg(feature = "swisseph-engine")]
+        {
+            let code = house_system_code(system)?;
+            crate::astrology::swisseph_runtime::probe_house_geometry(
+                &self.ephemeris_path,
+                instant,
+                latitude,
+                longitude,
+                code,
+            )
+        }
+        #[cfg(not(feature = "swisseph-engine"))]
+        {
+            let _ = (instant, latitude, longitude, system);
+            Err(RuntimeError::EphemerisUnavailable("Swiss disabled".into()))
+        }
+    }
+}
+
 impl EphemerisEngine for SwissEphemerisEngine {
     #[cfg(feature = "swisseph-engine")]
     fn geocentric_samples(

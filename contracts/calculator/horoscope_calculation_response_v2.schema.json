@@ -1,0 +1,1629 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://astral-calculation.local/schemas/horoscope_calculation_response_v2.schema.json",
+  "title": "horoscope_calculation_response_v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "facts",
+    "projection"
+  ],
+  "properties": {
+    "contract_version": {
+      "const": "horoscope_calculation_response_v2"
+    },
+    "facts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "astrology_profile",
+        "profile_id",
+        "reference_version_id",
+        "aspect_codes",
+        "days"
+      ],
+      "properties": {
+        "astrology_profile": {
+          "enum": [
+            "traditional",
+            "modern"
+          ]
+        },
+        "profile_id": {
+          "type": "integer"
+        },
+        "reference_version_id": {
+          "type": "integer"
+        },
+        "aspect_codes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "days": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "key",
+                  "date",
+                  "instant_utc",
+                  "positions",
+                  "natal_targets",
+                  "sky_aspects",
+                  "natal_transits",
+                  "local_chart",
+                  "local_house_placements",
+                  "angle_activations"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string"
+                  },
+                  "instant_utc": {
+                    "type": "string"
+                  },
+                  "positions": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/HoroscopeTransitPosition"
+                    }
+                  },
+                  "natal_targets": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/HoroscopeTransitPosition"
+                    }
+                  },
+                  "sky_aspects": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/HoroscopeAspectView"
+                    }
+                  },
+                  "natal_transits": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/HoroscopeAspectView"
+                    }
+                  },
+                  "local_chart": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "instant_utc",
+                          "latitude",
+                          "longitude",
+                          "house_system_code",
+                          "angles",
+                          "house_cusps"
+                        ],
+                        "properties": {
+                          "instant_utc": {
+                            "type": "string"
+                          },
+                          "latitude": {
+                            "type": "number"
+                          },
+                          "longitude": {
+                            "type": "number"
+                          },
+                          "house_system_code": {
+                            "type": "string"
+                          },
+                          "angles": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "object_code",
+                                "longitude_deg",
+                                "sign_code"
+                              ],
+                              "properties": {
+                                "object_code": {
+                                  "type": "string"
+                                },
+                                "longitude_deg": {
+                                  "type": "number"
+                                },
+                                "sign_code": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "minItems": 4,
+                            "maxItems": 4
+                          },
+                          "house_cusps": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "house_id",
+                                "house_number",
+                                "sign_id",
+                                "longitude_deg"
+                              ],
+                              "properties": {
+                                "house_id": {
+                                  "type": "integer"
+                                },
+                                "house_number": {
+                                  "type": "integer"
+                                },
+                                "sign_id": {
+                                  "type": "integer"
+                                },
+                                "longitude_deg": {
+                                  "type": "number"
+                                }
+                              }
+                            },
+                            "minItems": 12,
+                            "maxItems": 12
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "local_house_placements": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "object",
+                        "local_house",
+                        "longitude_deg"
+                      ],
+                      "properties": {
+                        "object": {
+                          "type": "string"
+                        },
+                        "local_house": {
+                          "type": "integer"
+                        },
+                        "longitude_deg": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  },
+                  "angle_activations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "source",
+                        "angle",
+                        "aspect",
+                        "orb_deg",
+                        "phase",
+                        "limit_deg",
+                        "rule_id",
+                        "fallback_definition_id",
+                        "orb_reason",
+                        "evidence_key"
+                      ],
+                      "properties": {
+                        "source": {
+                          "type": "string"
+                        },
+                        "angle": {
+                          "type": "string"
+                        },
+                        "aspect": {
+                          "type": "string"
+                        },
+                        "orb_deg": {
+                          "type": "number"
+                        },
+                        "phase": {
+                          "type": "string"
+                        },
+                        "limit_deg": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "rule_id": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "fallback_definition_id": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "orb_reason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "evidence_key": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "projection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "service_code",
+        "period",
+        "slots",
+        "calculation_warnings",
+        "evidence_keys"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": "horoscope_calculation_response"
+        },
+        "service_code": {
+          "type": "string"
+        },
+        "period": {
+          "$ref": "#/$defs/HoroscopePeriod"
+        },
+        "slots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "slot_code",
+              "reference_local_time",
+              "reference_datetime_utc",
+              "sky_snapshot",
+              "moon_context",
+              "transits_to_natal",
+              "current_sky_aspects",
+              "natal_house_activations",
+              "local_house_placements",
+              "angle_activations",
+              "calculation_warnings"
+            ],
+            "properties": {
+              "slot_code": {
+                "type": "string"
+              },
+              "reference_local_time": {
+                "type": "string"
+              },
+              "reference_datetime_utc": {
+                "type": "string"
+              },
+              "sky_snapshot": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "reference_datetime_utc",
+                  "visible_objects",
+                  "source"
+                ],
+                "properties": {
+                  "reference_datetime_utc": {
+                    "type": "string"
+                  },
+                  "visible_objects": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "source": {
+                    "const": "profiled_transit"
+                  }
+                }
+              },
+              "moon_context": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "moon_sign",
+                  "natal_house",
+                  "theme_code",
+                  "source"
+                ],
+                "properties": {
+                  "moon_sign": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "natal_house": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "theme_code": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "source": {
+                    "const": "profiled_transit"
+                  }
+                }
+              },
+              "transits_to_natal": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/HoroscopeTransitFact"
+                }
+              },
+              "current_sky_aspects": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "target",
+                    "aspect",
+                    "orb_deg"
+                  ],
+                  "properties": {
+                    "source": {
+                      "type": "string"
+                    },
+                    "target": {
+                      "type": "string"
+                    },
+                    "aspect": {
+                      "type": "string"
+                    },
+                    "orb_deg": {
+                      "type": "number"
+                    }
+                  }
+                }
+              },
+              "natal_house_activations": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "object",
+                    "house"
+                  ],
+                  "properties": {
+                    "object": {
+                      "type": "string"
+                    },
+                    "house": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              },
+              "local_chart": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "instant_utc",
+                      "latitude",
+                      "longitude",
+                      "house_system_code",
+                      "angles",
+                      "house_cusps"
+                    ],
+                    "properties": {
+                      "instant_utc": {
+                        "type": "string"
+                      },
+                      "latitude": {
+                        "type": "number"
+                      },
+                      "longitude": {
+                        "type": "number"
+                      },
+                      "house_system_code": {
+                        "type": "string"
+                      },
+                      "angles": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "object_code",
+                            "longitude_deg",
+                            "sign_code"
+                          ],
+                          "properties": {
+                            "object_code": {
+                              "type": "string"
+                            },
+                            "longitude_deg": {
+                              "type": "number"
+                            },
+                            "sign_code": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "minItems": 4,
+                        "maxItems": 4
+                      },
+                      "house_cusps": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "house_id",
+                            "house_number",
+                            "sign_id",
+                            "longitude_deg"
+                          ],
+                          "properties": {
+                            "house_id": {
+                              "type": "integer"
+                            },
+                            "house_number": {
+                              "type": "integer"
+                            },
+                            "sign_id": {
+                              "type": "integer"
+                            },
+                            "longitude_deg": {
+                              "type": "number"
+                            }
+                          }
+                        },
+                        "minItems": 12,
+                        "maxItems": 12
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "local_house_placements": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "object",
+                    "local_house",
+                    "longitude_deg"
+                  ],
+                  "properties": {
+                    "object": {
+                      "type": "string"
+                    },
+                    "local_house": {
+                      "type": "integer"
+                    },
+                    "longitude_deg": {
+                      "type": "number"
+                    }
+                  }
+                }
+              },
+              "angle_activations": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "angle",
+                    "aspect",
+                    "orb_deg",
+                    "phase",
+                    "limit_deg",
+                    "rule_id",
+                    "fallback_definition_id",
+                    "orb_reason",
+                    "evidence_key"
+                  ],
+                  "properties": {
+                    "source": {
+                      "type": "string"
+                    },
+                    "angle": {
+                      "type": "string"
+                    },
+                    "aspect": {
+                      "type": "string"
+                    },
+                    "orb_deg": {
+                      "type": "number"
+                    },
+                    "phase": {
+                      "type": "string"
+                    },
+                    "limit_deg": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rule_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fallback_definition_id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "orb_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "evidence_key": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "calculation_warnings": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "calculation_warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence_keys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "AngleContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "angle_point_code",
+        "short_label",
+        "full_name",
+        "axis",
+        "opposite_angle_code",
+        "associated_house_number",
+        "house_theme_code",
+        "description",
+        "chart_object_sort_order",
+        "house_cusp_longitude_deg"
+      ],
+      "properties": {
+        "angle_point_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "short_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "full_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "axis": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "opposite_angle_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "associated_house_number": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "house_theme_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chart_object_sort_order": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "house_cusp_longitude_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "CalculationProfileProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile_id",
+        "reference_version_id",
+        "profile_code",
+        "version"
+      ],
+      "properties": {
+        "profile_id": {
+          "type": "integer"
+        },
+        "reference_version_id": {
+          "type": "integer"
+        },
+        "profile_code": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "HoroscopeAspectView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "target_id",
+        "aspect_id",
+        "orb_deg",
+        "phase",
+        "limit_deg",
+        "rule_id",
+        "fallback_definition_id",
+        "reference_version_id",
+        "profile_id",
+        "rule_reason"
+      ],
+      "properties": {
+        "source_id": {
+          "type": "integer"
+        },
+        "target_id": {
+          "type": "integer"
+        },
+        "aspect_id": {
+          "type": "integer"
+        },
+        "orb_deg": {
+          "type": "number"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "limit_deg": {
+          "type": "number"
+        },
+        "rule_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fallback_definition_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reference_version_id": {
+          "type": "integer"
+        },
+        "profile_id": {
+          "type": "integer"
+        },
+        "rule_reason": {
+          "type": "string"
+        }
+      }
+    },
+    "HoroscopePeriod": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "date",
+        "timezone"
+      ],
+      "properties": {
+        "date": {
+          "type": "string"
+        },
+        "timezone": {
+          "type": "string"
+        }
+      }
+    },
+    "HoroscopeTransitFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evidence_key",
+        "fact_type",
+        "source",
+        "transiting_object",
+        "natal_target",
+        "aspect",
+        "orb_deg",
+        "natal_house"
+      ],
+      "properties": {
+        "evidence_key": {
+          "type": "string"
+        },
+        "fact_type": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "transiting_object": {
+          "type": "string"
+        },
+        "natal_target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "aspect": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "orb_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "natal_house": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "HoroscopeTransitPosition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "position",
+        "natal_house_number"
+      ],
+      "properties": {
+        "position": {
+          "$ref": "#/$defs/ObjectPositionFact"
+        },
+        "natal_house_number": {
+          "type": "integer"
+        }
+      }
+    },
+    "HouseContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "theme_code"
+      ],
+      "properties": {
+        "theme_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "HouseModalityContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "label",
+        "accidental_strength",
+        "priority_delta",
+        "interpretation_weight"
+      ],
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "accidental_strength": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "priority_delta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "interpretation_weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MotionContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "motion_state",
+        "label",
+        "motion_family"
+      ],
+      "properties": {
+        "motion_state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "motion_family": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ObjectContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "role_label",
+        "nature",
+        "is_luminary",
+        "is_planet_symbolic",
+        "is_visible_to_naked_eye",
+        "signal_scoring"
+      ],
+      "properties": {
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "role_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nature": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_luminary": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_planet_symbolic": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_visible_to_naked_eye": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signal_scoring": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "position_priority_base",
+                "angle_priority_base",
+                "source_weight"
+              ],
+              "properties": {
+                "position_priority_base": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "angle_priority_base": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source_weight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ObjectPositionFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "chart_object_id",
+        "object_code",
+        "object_name",
+        "zodiacal_reference_system_id",
+        "coordinate_reference_system_id",
+        "sign_id",
+        "sign_code",
+        "sign_name",
+        "house_id",
+        "house_number",
+        "house_name",
+        "motion_state_id",
+        "horizon_position_id",
+        "longitude_deg",
+        "latitude_deg",
+        "apparent_speed_deg_per_day",
+        "altitude_deg",
+        "is_visible",
+        "facts_json"
+      ],
+      "properties": {
+        "chart_object_id": {
+          "type": "integer"
+        },
+        "object_code": {
+          "type": "string"
+        },
+        "object_name": {
+          "type": "string"
+        },
+        "zodiacal_reference_system_id": {
+          "type": "integer"
+        },
+        "coordinate_reference_system_id": {
+          "type": "integer"
+        },
+        "sign_id": {
+          "type": "integer"
+        },
+        "sign_code": {
+          "type": "string"
+        },
+        "sign_name": {
+          "type": "string"
+        },
+        "house_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "house_number": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "house_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "motion_state_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "horizon_position_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "longitude_deg": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 360
+        },
+        "latitude_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "apparent_speed_deg_per_day": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "altitude_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_visible": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "facts_json": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "sign_context",
+                "house_context",
+                "house_modality",
+                "object_context",
+                "motion_context",
+                "visibility_context",
+                "calculation_profile"
+              ],
+              "properties": {
+                "sign_context": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/SignContext"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "house_context": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/HouseContext"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "house_modality": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/HouseModalityContext"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "object_context": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/ObjectContext"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "motion_context": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/MotionContext"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "angle_context": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/AngleContext"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "visibility_context": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/PositionVisibilityContext"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "calculation_profile": {
+                  "$ref": "#/$defs/CalculationProfileProvenance"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "PositionVisibilityContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "horizon_position_id",
+        "horizon_position",
+        "altitude_deg",
+        "is_visible",
+        "source"
+      ],
+      "properties": {
+        "horizon_position_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "horizon_position": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "altitude_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_visible": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "SignContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "element",
+        "element_label",
+        "modality",
+        "modality_label",
+        "polarity",
+        "polarity_label",
+        "keywords"
+      ],
+      "properties": {
+        "element": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "element_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "modality": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "modality_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "polarity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "polarity_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "keywords": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

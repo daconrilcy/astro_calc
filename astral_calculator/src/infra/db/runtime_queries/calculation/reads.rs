@@ -1,3 +1,5 @@
+mod fact_binding;
+
 use super::super::*;
 use std::collections::{HashMap, HashSet};
 
@@ -177,7 +179,7 @@ impl RuntimeQueries {
         .fetch_optional(&mut **tx)
         .await?;
         let Some(row) = row else { return Ok(None) };
-        let projection = Self::candidate_projection_reference(tx, row.reference_version_id).await?;
+        let projection = Self::candidate_fact_reference(tx, row.reference_version_id).await?;
         let stored: StoredProvenance = serde_json::from_value(row.fact_provenance_json)?;
         let provenance = stored.provenance;
         validate_provenance(&provenance)?;
@@ -232,6 +234,7 @@ impl RuntimeQueries {
         let chart = Self::read_candidate_in_tx(tx, id)
             .await?
             .ok_or_else(|| invalid_candidate("candidate chart not found"))?;
+        Self::candidate_projection_reference(tx, chart.input.reference_version_id).await?;
         let labels = super::super::projection::read_aspects_for_payload(id, &mut **tx).await?;
         let labels: HashMap<_, _> = labels
             .into_iter()
@@ -293,6 +296,7 @@ impl RuntimeQueries {
         let Some((value, reference, projection, calculation, status)) = value else {
             return Ok(None);
         };
+        Self::candidate_projection_reference(tx, calculation).await?;
         let payload: BasicPayload = serde_json::from_value(value)?;
         if status != "completed"
             || reference != projection

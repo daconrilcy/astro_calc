@@ -52,3 +52,12 @@ pub struct EngineAuditPayload {
     pub contract_version: String,
     pub payload: BasicPayload,
 }
+
+/// Exact calculation with an independently assembled fact view.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CandidateNatalResponse {
+    pub calculation_result: EngineCalculationResult,
+    pub facts: crate::engine::facts::NatalFacts,
+    pub audit_payload: EngineAuditPayload,
+    pub llm_payload: LlmProjectionNatalV1,
+}

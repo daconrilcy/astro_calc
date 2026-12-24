@@ -16,6 +16,8 @@ pub enum OutputMode {
 pub enum OutputContract {
     /// Enveloppe `astro_engine_response_v1` (defaut 4A).
     Engine,
+    /// Faits indépendants de la projection éditoriale.
+    Facts,
     /// Payload audit brut `natal_structured_v14` (scripts golden v13).
     AuditOnly,
 }
@@ -35,6 +37,7 @@ pub fn cli_options_from_args(
     let mut output_contract = output_contract_from_env();
     let mut saw_engine = false;
     let mut saw_audit = false;
+    let mut saw_facts = false;
 
     for arg in args {
         match arg.as_str() {
@@ -47,21 +50,24 @@ pub fn cli_options_from_args(
                 output_contract = OutputContract::Engine;
                 saw_engine = true;
             }
-            "--help" | "-h" => {
-                return Err("usage: cargo run -- [--file] [--engine|--audit-only]\n\
-                     default: astro_engine_response_v1 envelope (4A)\n\
-                     --audit-only: raw natal_structured_v14 payload"
-                    .into());
+            "--facts" => {
+                output_contract = OutputContract::Facts;
+                saw_facts = true;
             }
-            other => {
-                return Err(format!(
-                    "unknown argument {other}; usage: cargo run -- [--file] [--engine|--audit-only]"
-                )
-                .into());
+            "--help" | "-h" => {
+                return Err(CLI_HELP.into());
+            }
+            _ => {
+                return Err(
+                    "unknown argument; usage: cargo run -- [--file] [--engine|--facts]".into(),
+                );
             }
         }
     }
 
+    if saw_facts && (saw_engine || saw_audit) {
+        return Err("cannot combine --facts with another output contract".into());
+    }
     if saw_engine && saw_audit {
         return Err(
             "cannot use --engine and --audit-only together; choose one output contract".into(),
@@ -73,6 +79,16 @@ pub fn cli_options_from_args(
         output_contract,
     })
 }
+
+/// Aide affichée avant tout accès aux dépendances.
+pub const CLI_HELP: &str = "Usage: astral_calculator [--engine|--facts] [--file]\n\
+    ASTRAL_ASTROLOGY_PROFILE: traditional or modern\n\
+    ASTRAL_TIME_PRECISION: exact, approximate or unknown\n\
+    ASTRAL_BIRTH_DATE, ASTRAL_BIRTH_TIME, ASTRAL_BIRTH_TIMEZONE\n\
+    ASTRAL_WINDOW_START, ASTRAL_WINDOW_END: optional civil interval for approximate time\n\
+    ASTRAL_UTC_OFFSET_SECONDS: optional offset for ambiguous civil time\n\
+    ASTRAL_CLIENT_ID, ASTRAL_IDEMPOTENCY_KEY, ASTRAL_WINDOW_RESUME_SECRET: window credentials\n\
+    ASTRAL_WINDOW_RESUME=true: resume a previously submitted window";
 
 /// Fonction output_mode_from_args.
 pub fn output_mode_from_args(
@@ -90,6 +106,7 @@ pub fn output_contract_from_env() -> OutputContract {
         .as_deref()
     {
         Some("audit" | "audit_only" | "natal_structured_v14" | "v13") => OutputContract::AuditOnly,
+        Some("facts") => OutputContract::Facts,
         Some("engine" | "astro_engine_response_v1" | "4a") => OutputContract::Engine,
         _ => OutputContract::Engine,
     }
@@ -120,6 +137,7 @@ pub fn root_output_dir() -> PathBuf {
 pub fn timestamped_output_filename(datetime: DateTime<Utc>, contract: OutputContract) -> String {
     let stem = match contract {
         OutputContract::Engine => "astro_engine_response",
+        OutputContract::Facts => "natal_facts",
         OutputContract::AuditOnly => "basic_payload",
     };
     format!("{stem}_{}.json", datetime.format("%Y%m%d_%H%M%S"))

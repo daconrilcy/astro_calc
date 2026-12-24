@@ -1,0 +1,1524 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://astral-calculation.local/schemas/astro_engine_response_v2.schema.json",
+  "title": "astro_engine_response_v2",
+  "if": {
+    "required": [
+      "status"
+    ],
+    "properties": {
+      "status": {
+        "const": "complete"
+      }
+    }
+  },
+  "then": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "response_contract_version",
+      "status",
+      "result"
+    ],
+    "properties": {
+      "response_contract_version": {
+        "const": "astro_engine_response_v2"
+      },
+      "status": {
+        "const": "complete"
+      },
+      "result": {
+        "$ref": "#/$defs/WindowResult"
+      }
+    }
+  },
+  "else": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "response_contract_version",
+      "calculation_result",
+      "facts",
+      "audit_payload",
+      "llm_payload"
+    ],
+    "properties": {
+      "response_contract_version": {
+        "const": "astro_engine_response_v2"
+      },
+      "calculation_result": {
+        "$ref": "#/$defs/EngineCalculationResult"
+      },
+      "facts": {
+        "$ref": "natal_facts_v1.schema.json"
+      },
+      "audit_payload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contract_version",
+          "payload"
+        ],
+        "properties": {
+          "contract_version": {
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "natal_structured_v14.schema.json"
+          }
+        }
+      },
+      "llm_payload": {
+        "$ref": "llm_projection_natal_v1.schema.json"
+      }
+    }
+  },
+  "$defs": {
+    "AmbiguousSignFactResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object_code",
+        "fact_type",
+        "possible_sign_codes",
+        "reliability"
+      ],
+      "properties": {
+        "object_code": {
+          "type": "string"
+        },
+        "fact_type": {
+          "type": "string"
+        },
+        "possible_sign_codes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reliability": {
+          "type": "string"
+        }
+      }
+    },
+    "CandidateSourceIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "body",
+        "file_name",
+        "content_sha256",
+        "coverage_tt",
+        "denum"
+      ],
+      "properties": {
+        "body": {
+          "type": "integer"
+        },
+        "file_name": {
+          "type": "string"
+        },
+        "content_sha256": {
+          "type": "string"
+        },
+        "coverage_tt": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "denum": {
+          "type": "integer"
+        }
+      }
+    },
+    "CivilInterval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end"
+      ],
+      "properties": {
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        }
+      }
+    },
+    "CivilPrecision": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "precision",
+            "time",
+            "timezone"
+          ],
+          "properties": {
+            "precision": {
+              "const": "exact"
+            },
+            "time": {
+              "type": "string"
+            },
+            "timezone": {
+              "type": "string"
+            },
+            "utc_offset_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "precision",
+            "time"
+          ],
+          "properties": {
+            "precision": {
+              "const": "approximate"
+            },
+            "time": {
+              "type": "string"
+            },
+            "timezone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "utc_offset_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "interval": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CivilInterval"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "precision"
+          ],
+          "properties": {
+            "precision": {
+              "const": "unknown"
+            },
+            "timezone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "CuspWarningResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object_code",
+        "message_code",
+        "orb_deg"
+      ],
+      "properties": {
+        "object_code": {
+          "type": "string"
+        },
+        "message_code": {
+          "type": "string"
+        },
+        "orb_deg": {
+          "type": "number"
+        }
+      }
+    },
+    "EngineCalculationResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "chart_calculation_id",
+        "engine_version",
+        "ephemeris_version",
+        "raw_payload_contract_version",
+        "llm_projection_contract_version"
+      ],
+      "properties": {
+        "status": {
+          "const": "completed"
+        },
+        "chart_calculation_id": {
+          "type": "integer"
+        },
+        "engine_version": {
+          "type": "string"
+        },
+        "ephemeris_version": {
+          "type": "string"
+        },
+        "raw_payload_contract_version": {
+          "type": "string"
+        },
+        "llm_projection_contract_version": {
+          "type": "string"
+        }
+      }
+    },
+    "GeometricFactRef": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "Position"
+          ],
+          "properties": {
+            "Position": {
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "HouseCusp"
+          ],
+          "properties": {
+            "HouseCusp": {
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "Domicile"
+          ],
+          "properties": {
+            "Domicile": {
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "Aspect"
+          ],
+          "properties": {
+            "Aspect": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "EssentialDignity"
+          ],
+          "properties": {
+            "EssentialDignity": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "AccidentalDignity"
+          ],
+          "properties": {
+            "AccidentalDignity": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        }
+      ]
+    },
+    "MeasurePoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "at",
+        "value",
+        "turns"
+      ],
+      "properties": {
+        "at": {
+          "type": "integer"
+        },
+        "value": {
+          "type": "number"
+        },
+        "turns": {
+          "type": "integer"
+        }
+      }
+    },
+    "MeasureRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "first",
+        "last",
+        "minimum",
+        "maximum",
+        "circular"
+      ],
+      "properties": {
+        "first": {
+          "$ref": "#/$defs/MeasurePoint"
+        },
+        "last": {
+          "$ref": "#/$defs/MeasurePoint"
+        },
+        "minimum": {
+          "$ref": "#/$defs/MeasurePoint"
+        },
+        "maximum": {
+          "$ref": "#/$defs/MeasurePoint"
+        },
+        "circular": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ProfileDignityWeight": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "score_profile_id",
+        "essential_dignity_types_id",
+        "accidental_dignity_type_id",
+        "score_value",
+        "functional_weight",
+        "expression_weight",
+        "intensity_weight",
+        "essential_type_code"
+      ],
+      "properties": {
+        "score_profile_id": {
+          "type": "integer"
+        },
+        "essential_dignity_types_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "accidental_dignity_type_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "score_value": {
+          "type": "number"
+        },
+        "functional_weight": {
+          "type": "number"
+        },
+        "expression_weight": {
+          "type": "number"
+        },
+        "intensity_weight": {
+          "type": "number"
+        },
+        "essential_type_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "RulershipChain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_object_id",
+        "steps",
+        "termination"
+      ],
+      "properties": {
+        "source_object_id": {
+          "type": "integer"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RulershipStep"
+          }
+        },
+        "termination": {
+          "$ref": "#/$defs/RulershipTermination"
+        }
+      }
+    },
+    "RulershipStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object_id",
+        "sign_id",
+        "ruler_object_id",
+        "weight"
+      ],
+      "properties": {
+        "object_id": {
+          "type": "integer"
+        },
+        "sign_id": {
+          "type": "integer"
+        },
+        "ruler_object_id": {
+          "type": "integer"
+        },
+        "weight": {
+          "type": "number"
+        }
+      }
+    },
+    "RulershipTermination": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "SelfRulership"
+          ],
+          "properties": {
+            "SelfRulership": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "index"
+              ],
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "MutualReception"
+          ],
+          "properties": {
+            "MutualReception": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "index"
+              ],
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "Cycle"
+          ],
+          "properties": {
+            "Cycle": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "index"
+              ],
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "SignFactResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object_code",
+        "fact_type",
+        "sign_code",
+        "reliability"
+      ],
+      "properties": {
+        "object_code": {
+          "type": "string"
+        },
+        "fact_type": {
+          "type": "string"
+        },
+        "sign_code": {
+          "type": "string"
+        },
+        "reliability": {
+          "type": "string"
+        },
+        "longitude_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "StateRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "first",
+        "last",
+        "state"
+      ],
+      "properties": {
+        "first": {
+          "type": "integer"
+        },
+        "last": {
+          "type": "integer"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "object_id",
+                "sign_id",
+                "house",
+                "motion_id",
+                "horizon_id",
+                "motion",
+                "horizon",
+                "angle",
+                "unknowns"
+              ],
+              "properties": {
+                "object_id": {
+                  "type": "integer"
+                },
+                "sign_id": {
+                  "type": "integer"
+                },
+                "house": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "motion_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "horizon_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "motion": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "horizon": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "angle": {
+                  "type": "boolean"
+                },
+                "unknowns": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "speed",
+                    "latitude",
+                    "local",
+                    "altitude"
+                  ],
+                  "properties": {
+                    "speed": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "latitude": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "local": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "altitude": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "aspect_id",
+                "phase",
+                "applying",
+                "exact",
+                "strength_available",
+                "rule",
+                "fallback",
+                "reason",
+                "exact_angle_deg",
+                "reference_version_id",
+                "orb_limit_deg"
+              ],
+              "properties": {
+                "aspect_id": {
+                  "type": "integer"
+                },
+                "phase": {
+                  "type": "string"
+                },
+                "applying": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "exact": {
+                  "type": "boolean"
+                },
+                "strength_available": {
+                  "type": "boolean"
+                },
+                "rule": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "fallback": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reason": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "exact_angle_deg": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reference_version_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "orb_limit_deg": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "$ref": "#/$defs/RulershipChain"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "family",
+                "major"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "family": {
+                  "type": "string"
+                },
+                "major": {
+                  "type": "boolean"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "unknown"
+              ],
+              "properties": {
+                "unknown": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "sect",
+                "reason"
+              ],
+              "properties": {
+                "sect": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reason": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "factor",
+                "references"
+              ],
+              "properties": {
+                "factor": {
+                  "type": "string"
+                },
+                "references": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/GeometricFactRef"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "applicable"
+              ],
+              "properties": {
+                "applicable": {
+                  "type": "boolean"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source",
+                "weight"
+              ],
+              "properties": {
+                "source": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "Essential"
+                      ],
+                      "properties": {
+                        "Essential": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "sign_id"
+                          ],
+                          "properties": {
+                            "sign_id": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "HouseModality"
+                      ],
+                      "properties": {
+                        "HouseModality": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "house_number",
+                            "modality"
+                          ],
+                          "properties": {
+                            "house_number": {
+                              "type": "integer"
+                            },
+                            "modality": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "AngleProximity"
+                      ],
+                      "properties": {
+                        "AngleProximity": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "angle_code"
+                          ],
+                          "properties": {
+                            "angle_code": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "Motion"
+                      ],
+                      "properties": {
+                        "Motion": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "state",
+                            "state_id"
+                          ],
+                          "properties": {
+                            "state": {
+                              "type": "string"
+                            },
+                            "state_id": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "Horizon"
+                      ],
+                      "properties": {
+                        "Horizon": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "position"
+                          ],
+                          "properties": {
+                            "position": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "Sect"
+                      ],
+                      "properties": {
+                        "Sect": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "chart_sect",
+                            "object_affinity"
+                          ],
+                          "properties": {
+                            "chart_sect": {
+                              "type": "string"
+                            },
+                            "object_affinity": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "weight": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/ProfileDignityWeight"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "sign_id",
+                "object_id",
+                "weight"
+              ],
+              "properties": {
+                "sign_id": {
+                  "type": "integer"
+                },
+                "object_id": {
+                  "type": "integer"
+                },
+                "weight": {
+                  "type": "number"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "house_id",
+                "sign_id"
+              ],
+              "properties": {
+                "house_id": {
+                  "type": "integer"
+                },
+                "sign_id": {
+                  "type": "integer"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "WindowResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "window",
+        "precision",
+        "civil_window",
+        "timezone",
+        "resolution_seconds",
+        "historical_limits",
+        "versions",
+        "provenance",
+        "facts",
+        "simplified"
+      ],
+      "properties": {
+        "window": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "start",
+              "end",
+              "start_reason",
+              "end_reason"
+            ],
+            "properties": {
+              "start": {
+                "type": "string"
+              },
+              "end": {
+                "type": "string"
+              },
+              "start_reason": {
+                "enum": [
+                  "exact_instant",
+                  "civil_day_start",
+                  "civil_day_end",
+                  "explicit_start",
+                  "explicit_end",
+                  "zone_transition",
+                  "world_union"
+                ]
+              },
+              "end_reason": {
+                "enum": [
+                  "exact_instant",
+                  "civil_day_start",
+                  "civil_day_end",
+                  "explicit_start",
+                  "explicit_end",
+                  "zone_transition",
+                  "world_union"
+                ]
+              }
+            }
+          },
+          "minItems": 1
+        },
+        "precision": {
+          "$ref": "#/$defs/CivilPrecision"
+        },
+        "civil_window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CivilInterval"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resolution_seconds": {
+          "const": 1
+        },
+        "historical_limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tzdb_version",
+            "note"
+          ],
+          "properties": {
+            "tzdb_version": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        },
+        "versions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "engine",
+            "ephemeris",
+            "time_model",
+            "tzdb",
+            "aggregation",
+            "product",
+            "profile",
+            "reference",
+            "profile_version",
+            "cusp_warning_orb_deg"
+          ],
+          "properties": {
+            "engine": {
+              "type": "string"
+            },
+            "ephemeris": {
+              "type": "string"
+            },
+            "time_model": {
+              "type": "string"
+            },
+            "tzdb": {
+              "type": "string"
+            },
+            "aggregation": {
+              "type": "string"
+            },
+            "product": {
+              "enum": [
+                "natal",
+                "simplified"
+              ]
+            },
+            "profile": {
+              "type": "integer"
+            },
+            "reference": {
+              "type": "integer"
+            },
+            "profile_version": {
+              "type": "string"
+            },
+            "cusp_warning_orb_deg": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "segments"
+          ],
+          "properties": {
+            "segments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "time_model",
+                  "tzdb",
+                  "jd_tt",
+                  "jd_ut1",
+                  "sources"
+                ],
+                "properties": {
+                  "time_model": {
+                    "type": "string"
+                  },
+                  "tzdb": {
+                    "type": "string"
+                  },
+                  "jd_tt": {
+                    "type": "number"
+                  },
+                  "jd_ut1": {
+                    "type": "number"
+                  },
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/CandidateSourceIdentity"
+                    }
+                  }
+                }
+              },
+              "minItems": 1
+            }
+          }
+        },
+        "facts": {
+          "$ref": "#/$defs/WindowSummary"
+        },
+        "simplified": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "facts",
+                "ambiguous_facts",
+                "cusp_warnings"
+              ],
+              "properties": {
+                "facts": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/SignFactResponse"
+                  }
+                },
+                "ambiguous_facts": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/AmbiguousSignFactResponse"
+                  }
+                },
+                "cusp_warnings": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/CuspWarningResponse"
+                  }
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "WindowSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "first_second",
+        "last_second",
+        "observed_seconds",
+        "states",
+        "measures"
+      ],
+      "properties": {
+        "profile": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "first_second": {
+          "type": "integer"
+        },
+        "last_second": {
+          "type": "integer"
+        },
+        "observed_seconds": {
+          "type": "integer"
+        },
+        "states": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/StateRun"
+            }
+          }
+        },
+        "measures": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/MeasureRun"
+            }
+          }
+        }
+      }
+    }
+  }
+}

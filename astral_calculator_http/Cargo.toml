@@ -32,9 +32,14 @@ name = "calculation_windows_long_tests"
 path = "../tests/calculation_windows_long_tests.rs"
 harness = true
 
+[features]
+default = ["swisseph-engine"]
+swisseph-engine = ["astral_calculator/swisseph-engine"]
+
 [dependencies]
-astral_calculator = { path = "../astral_calculator", features = ["swisseph-engine"] }
+astral_calculator = { path = "../astral_calculator" }
 axum.workspace = true
+chrono.workspace = true
 jsonschema.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -47,7 +52,6 @@ uuid.workspace = true
 
 [dev-dependencies]
 astral_calculator = { path = "../astral_calculator", features = ["test-utils"] }
-chrono.workspace = true
 chrono-tz = "0.10"
 dotenvy.workspace = true
 reqwest = { workspace = true, features = ["json"] }
@@ -58,4 +62,9 @@ hyper = { version = "1", features = ["full"] }
 [[test]]
 name = "calculation_horoscope_tests"
 path = "../tests/calculation_horoscope_tests.rs"
+harness = true
+
+[[test]]
+name = "calculation_facts_tests"
+path = "../tests/calculation_facts_tests.rs"
 harness = true

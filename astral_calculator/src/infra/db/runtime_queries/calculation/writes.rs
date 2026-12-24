@@ -13,7 +13,7 @@ impl RuntimeQueries {
     ) -> Result<i32, RuntimeError> {
         super::reads::validate_provenance(&candidate.identity.provenance)?;
         let projection =
-            Self::candidate_projection_reference(tx, candidate.input.reference_version_id).await?;
+            Self::candidate_fact_reference(tx, candidate.input.reference_version_id).await?;
         let profile_matches = sqlx::query_scalar::<_, bool>(
             r#"SELECT EXISTS(SELECT 1 FROM astral_calculation_profiles
                WHERE id = $1 AND reference_version_id = $2 AND code = $3)"#,

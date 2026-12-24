@@ -1,3 +1,205 @@
+## Calcul astrologique · P8 · Faits et interfaces
+
+Avancée — La CLI et l’API livrent les mêmes vingt aspects et les mêmes faits pour B.
+Blocage — Aucun sur P8 après deux corrections et la revue CLEAN.
+Décision — Préserver toutes les relations dans le bloc de faits, même en mode compact.
+
+V00 sur `main@c6dcaf7` donne un arbre propre et les seules compositions
+de recette du plan. Aucune instance Astral de développement n’est en
+service. Les copies PostgreSQL 18.7 `p8_baseline`, `p8_facts`,
+`p8_facade` et `p8_tests` reprennent `p6_c0r_a` en révision 006 dans
+le conteneur de P5. Le contrôle préalable trouve les deux profils
+de la version 2 avec quatorze objets chacun, douze maisons, douze
+signes, quatre exclusions simplifiées et les profils de projection
+`compact`, `standard`, `rich` et `expert`. Les fichiers temporaires
+de cette vague sont réservés sous `tmp_target/p8-*`.
+
+### Avant modification des réponses
+
+Sur la base de départ vide en calculs, la commande CLI `--engine`
+du bloc 4 en niveau `compact` produit le thème B le 1er janvier 2000
+à 12 h UTC en Placidus, à Paris. La table des positions contient
+quatorze lignes, celles des cuspides et des aspects respectivement
+douze et vingt-deux. La réponse ne contient pas de bloc `facts`.
+Les douze signaux de l’audit comportent deux relations, Soleil–Saturne
+et Soleil–FC. La projection compacte garde le seul trigone Soleil–Saturne
+dans ses aspects majeurs. Les contrôles candidats doivent comparer les
+paires admissibles de chaque profil à la réponse et à la persistance.
+Le nombre historique de vingt-deux ne constitue pas un seuil.
+
+### Organisation de la recette
+
+Les autres copies de la même base 006 sont `p8_t1`, `p8_http`,
+`p8_contracts`, `p8_http_tests`, `p8_cli`, `p8_validation_c0` et
+`p8_linux_c0`. La recette distingue les quatre lignes d’exclusion
+du profil simplifié, les trois motifs de limitation, les six niveaux
+de précision des entrées et les quatre périmètres calculables.
+Deux périmètres possèdent les mêmes indicateurs de géométrie
+angulaire. Leur ordre de lecture ne définit pas le produit.
+
+Pour provoquer la panne du rendu sans altérer la base publiée, la
+recette de lecture utilise un schéma temporaire prioritaire propre à
+ses connexions. Seule la table des libellés de sélection y est vide.
+Le test client reçoit exclusivement le JSON. Il reconstitue les
+relations en parcourant les dictionnaires, pendant qu’un autre
+contrôle compare les valeurs aux tables et aux règles du profil.
+
+### T1 · Faits avant sélection
+
+Sur B le premier passage des quatre scénarios V11 trouve vingt
+aspects pour chaque école. L’énumération indépendante des paires et
+les comparaisons des positions, aspects et cuspides à la relecture
+passent dans les deux cas. À paramètres identiques, compact et expert
+livrent les mêmes faits et des sélections différentes. Deux clients
+reçoivent deux identifiants distincts et ne peuvent pas réutiliser
+le thème de l’autre. Sans libellés de rendu, la lecture des faits
+réussit et la projection échoue. En simplifié exact, le retrait du
+lieu produit une grille géocentrique d’une seconde sans angles.
+
+Le rapprochement par extrémités et type d’aspect entre les deux
+bases explique le passage de 22 à 20 sur B. Les deux écoles ont
+les mêmes seuils pour ces quatre paires. Les valeurs sont arrondies
+ici après comparaison.
+
+| Paire et aspect | Orbe mesuré | Limite du profil | Changement |
+|---|---:|---:|---|
+| Pluton et Uranus, sextile | 3,3544° | 2° | Retrait |
+| Mercure et Ascendant, trigone | 5,1127° | 5° | Retrait |
+| Mercure et Descendant, sextile | 5,1127° | 4° | Retrait |
+| Soleil et Mercure, conjonction | 8,479639° | 10° | Ajout |
+
+### T2 · Contrat du routeur candidat
+
+Les deux familles de chemins du calculateur partagent le même
+traitement. Le chemin de faits seuls est réservé à
+`POST /v1/internal/calculations/natal/facts`. Une clé technique est
+nécessaire. Le branchement de recette est `app::build_candidate_app`
+avec le même `AppState`. La bascule des clients relève de P9.
+
+| Échange | Forme convenue |
+|---|---|
+| Entrée natale | `request_contract_version` vaut `astro_engine_request_v2` pour le complet et les faits seuls, ou `astro_simplified_natal_request_v2` pour le simplifié. `calculation_type` distingue `natal` de `synastry`, reconnu mais indisponible. `request` contient le `CandidateRequest<CandidateBirth>` de P2. `projection_level`, `language_code` et `location_label` sont facultatifs. Les défauts de lecture sont `standard` et `fr`. Le simplifié précise `selection.interpretation_profile_code` à `natal_simplified`. |
+| Instant natal | Réponse de façade T1 avec `response_contract_version` à `astro_engine_response_v2` ou `astro_simplified_natal_response_v2`. La route de faits seule livre directement le bloc `natal_facts_v1`. |
+| Fenêtre | 202 porte `contract_version` à `calculation_progress_v1`, `status` à `progress`, le curseur, le total, `resume` et `resume_instruction` pour le même chemin. Le 200 associe `response_contract_version` de la route, `status` à `complete` et `result` de P6. La route de faits emploie la version complète pour cette fenêtre. |
+| Entrée horoscope | `contract_version` vaut `horoscope_calculation_request_v2` ou `horoscope_period_calculation_request_v2`. `selection` porte le choix de P2 et `request` le plan construit en P7. Transférer `house_system_code` dans le champ `house_system` de l’enveloppe, obligatoire pour le quotidien Premium. En quotidien, `offsets` peut expliciter les décalages en secondes par créneau. |
+| Sortie horoscope | `contract_version` vaut `horoscope_calculation_response_v2` ou `horoscope_period_calculation_response_v2`. `facts` porte la vue intégrale de P7 et `projection` la sélection de la période ou du jour demandé. |
+
+La recette de reprise utilise le 3 novembre 2024 à New York. L’heure
+annoncée est 01 h 15 avec décalage explicite de −14 400 s. Les trois
+secondes civiles à partir de cette heure apparaissent deux fois. La
+base conserve deux segments, le test traite deux secondes par bloc.
+Les curseurs 2 et 4 correspondent à deux réponses 202. Le second
+routeur relit la progression après le premier bloc. Le résultat à six
+secondes est comparé à celui d’un seul bloc. Entre les deux premiers
+appels, une reprise avec un secret incorrect est refusée en 403 et
+un changement de niveau éditorial avec le bon secret en 409. Le
+curseur reste à 2. Ce parcours couvre le complet, les faits seuls et
+le simplifié.
+
+Les contrôles ont relevé des écarts entre sérialisation et schémas
+pour le contexte des corps sans angle, les signes sans longitude
+ponctuelle et les champs de résolution de période. Le client de test
+vérifie directement les sorties de façade avec les mêmes schémas que
+ceux publiés. Le registre assemble les références dans le document
+servi sans appel réseau. Les erreurs de validation de sortie sont
+localisées par chemin sans journaliser les données de naissance.
+
+V11 après T2 passe sur Windows avec deux tests de régression et
+dix-sept scénarios de faits en 51,50 s hors compilation. Les douze
+créneaux de Paris et les douze de Sydney sont contrôlés par les
+deux chemins. Chaque créneau comporte quatre angles locaux. Les
+longitudes géocentriques et les relations au thème natal restent
+identiques. Les 26 tests V09 passent encore après la liaison des
+paramètres de l’enveloppe à la reprise. V01 passe sur toutes les
+cibles du workspace et les 57 tests de gouvernance.
+
+### T3 · Comparaison des interfaces
+
+Les contrôles indépendants utilisent cinq copies 006 supplémentaires
+dans la même recette. `p8_b_api` et `p8_b_cli` permettent de comparer
+les identifiants attribués dans le même ordre. `p8_cli_err` et
+`p8_noswiss` isolent les refus. `p8_windows_c0` est réservée à la
+validation indépendante. La version historique par défaut exclut
+les profils de calcul. La CLI doit donc identifier la révision
+publiée qui porte l’école demandée.
+
+La lecture des publications retrouve la révision 2 pour les deux
+écoles. Une version fournie explicitement doit correspondre. Les
+profils d’interprétation et de prévision ne choisissent jamais
+l’école. La découverte distingue les systèmes présents en base de
+ceux calculables. Elle donne par corps et par date les résultats
+des sondes, sans déduire une couverture continue de quelques instants.
+
+V04 sur B, niveau expert, sans filtrer les identifiants ni arrondir
+les nombres, donne zéro différence après décodage JSON. Le test
+`p8_v04_export` avec `ASTRAL_V04_EXPORT=1` conserve les quatre
+sorties Axum sous `tmp_target/p8-api-*.json`. Sur la deuxième base
+vide, exécuter `--engine` puis `--facts` en école traditionnelle
+puis moderne, et répéter dans le même ordre. Les deux passages CLI
+correspondent aux réponses HTTP. Le thème 1 est traditionnel et
+le 2 moderne. Les faits seuls sont identiques au bloc embarqué
+dans chacune des six réponses complètes.
+
+Sur une troisième base vide, les deux modes refusent les douze cas
+suivants avec code de sortie 1, stdout vide et motif sur stderr.
+École ou précision absente, heure double ou inexistante, zone
+inconnue, latitude hors limites, système inconnu, version 1,
+date de 1750, Placidus à Tromsø, borne isolée et synastrie.
+Aucune clé ni secret témoin ni adresse de connexion dans les sorties.
+Les nombres de thèmes et de fenêtres restent à zéro après 24 refus.
+
+Sur `p8_validation_c0`, une première fenêtre de 901 secondes atteint
+son terme en cinq écritures. L’arrêt prévu à 900 n’est pas observé
+car le budget de temps réduit aussi les blocs. Pour l’essai de
+reprise, surveiller la première écriture strictement intermédiaire
+de la nouvelle demande. La CLI `--facts` est interrompue au curseur
+230, révision 1, sans résultat sur stdout. Un mauvais secret donne
+`WINDOW_FORBIDDEN` et le même curseur. La reprise explicite avec
+les trois valeurs d’origine termine à 901, révision 5. Deux lectures
+terminales, chacune de 562 756 octets, donnent le même JSON sans
+message sur stderr. Aucun thème ponctuel n’est créé.
+
+Pour reproduire cet arrêt, reprendre l’entrée B en précision
+`approximate`, début le 1er janvier 2000 à 12 h UTC, fin exclusive
+à 12 h 15 min 01 s. Fournir `ASTRAL_CLIENT_ID`,
+`ASTRAL_IDEMPOTENCY_KEY` et `ASTRAL_WINDOW_RESUME_SECRET` dès
+la première invocation, puis `ASTRAL_WINDOW_RESUME=true` à chaque
+reprise. Utiliser une nouvelle clé et un secret aléatoire de 16
+octets en hexadécimal pour chaque essai indépendant.
+
+### Contrôles de clôture
+
+La revue indépendante est CLEAN sur l’arbre
+`29e9b4f070f59517383a0e079e67b6e3db32f3bc` après deux corrections.
+Les essais directs utilisent les copies `p8_c2_*` de la révision 006.
+Le [rapport de calcul](reviews/astral_calculator_refactor/REV-CALCUL-P8.md)
+décrit les cinq incidents, l’admission concurrente et les erreurs
+de capacité. La [revue des frontières](reviews/astral_calculator_refactor_feature_boundaries/REV-CALCUL-P8.md)
+détaille le périmètre, la séparation du rendu et les mesures de taille.
+
+| Bloc du plan | Windows | Linux Bookworm x86-64, Rust 1.95 |
+|---|---|---|
+| V01 | Compilation du workspace et 57 tests de gouvernance | — |
+| V04 | 4 sorties B, 15 tests avec Swiss et 12 sans Swiss | — |
+| V05 | 12 | 12 |
+| V06 et V07 | — | 27 et 72 |
+| V08 | 21 | 21 |
+| V09 | 26 | 26 |
+| V10 | — | 45 |
+| V11 | 27 et 1 vérification HTTP sans Swiss | 27 |
+
+Un tiret indique un bloc non rejoué sur cette plateforme pour cette
+correction. Les commandes sont celles du plan, avec `--release` sur
+Linux. Les trois suites V08, V09 et V11 Linux prennent 31,57 s,
+34,02 s et 74,02 s hors compilation. Les deux premiers essais V08
+Windows ont rencontré un verrou de l’exécutable pendant les essais
+CLI. La relance après libération a exécuté les 21 tests avec succès.
+Les comparaisons CLI sur les deux bases vides retrouvent zéro écart
+à la création et à la relecture. Le passage de la première à la
+deuxième correction ne change aucune des quatre réponses de B
+lorsque le catalogue de rendu est complet. Le routeur candidat
+reste séparé jusqu’à la migration coordonnée de P9.
+
 ## Calcul astrologique · P7 · Horoscopes
 
 Avancée — Les deux réponses Premium de recette passent de 500 à 200.

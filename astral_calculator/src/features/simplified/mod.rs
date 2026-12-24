@@ -26,7 +26,8 @@ pub use request::{
     AstroSimplifiedNatalRequest, SimplifiedLocationRequest, SIMPLIFIED_REQUEST_CONTRACT_VERSION,
 };
 pub use response::{
-    AstroSimplifiedNatalResponse, LlmPayloadControls, SIMPLIFIED_RESPONSE_CONTRACT_VERSION,
+    AstroSimplifiedNatalResponse, CandidateSimplifiedResponse, CandidateSimplifiedSelection,
+    LlmPayloadControls, SimplifiedCalculatedFacts, SIMPLIFIED_RESPONSE_CONTRACT_VERSION,
 };
 
 #[cfg(any(test, feature = "test-utils"))]

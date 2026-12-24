@@ -163,10 +163,25 @@ pub trait CalculationReferenceLoader: Send + Sync {
     ) -> Result<Vec<crate::domain::AnglePointReference>, RuntimeError>;
 }
 
+pub struct CandidateReferenceMetadata {
+    pub objects: Vec<crate::domain::ChartObject>,
+    pub signs: Vec<crate::domain::SignReference>,
+    pub houses: Vec<crate::domain::HouseReference>,
+    pub house_axes: Vec<crate::domain::HouseAxisReference>,
+    pub sect_affinities: Vec<crate::domain::ObjectSectAffinityReference>,
+}
+
 #[async_trait]
 pub trait NatalReferenceStore:
     ReferenceVersionProvider + CalculationReferenceLoader + Send + Sync
 {
+    /// Metadata bound to the published calculation and its immutable projection snapshot.
+    async fn candidate_reference_metadata(
+        &self,
+        calculation_version: i32,
+        projection_version: i32,
+    ) -> Result<CandidateReferenceMetadata, RuntimeError>;
+
     async fn active_chart_objects(
         &self,
         reference_version_id: i32,
@@ -234,6 +249,14 @@ pub trait HoroscopeCatalog: Send + Sync {
 
 #[async_trait]
 pub trait PayloadCatalogStore: Send + Sync {
+    /// Load scoring references without requiring editorial labels.
+    async fn geometric_payload_catalog(
+        &self,
+        product_code: &str,
+        payload_contract_version: &str,
+        reference_version_id: i32,
+    ) -> Result<BasicPayloadCatalog, RuntimeError>;
+
     async fn basic_payload_catalog(
         &self,
         product_code: &str,

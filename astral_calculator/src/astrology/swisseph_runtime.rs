@@ -225,3 +225,17 @@ impl SwissEphemerisEngine {
         )
     }
 }
+
+#[cfg(feature = "swisseph-engine")]
+pub(crate) fn probe_house_geometry(
+    path: &std::path::Path,
+    instant: chrono::DateTime<chrono::Utc>,
+    latitude: f64,
+    longitude: f64,
+    system: u8,
+) -> Result<(), crate::shared::error::RuntimeError> {
+    with_session(path, longitude, latitude, 0.0, |session| {
+        let (_, jd) = session.time(instant)?;
+        session.houses(jd, latitude, longitude, system).map(|_| ())
+    })
+}

@@ -63,6 +63,16 @@ pub struct NewCandidateChart<'a> {
 
 #[async_trait]
 pub trait CandidateChartStore: CalculationTransactionManager {
+    /// Resolve the binding while checking calculation references only.
+    async fn candidate_fact_reference(
+        &self,
+        tx: &mut Self::Tx,
+        reference_version_id: i32,
+    ) -> Result<i32, RuntimeError> {
+        self.candidate_projection_reference(tx, reference_version_id)
+            .await
+    }
+
     /// Resolve and verify the explicit editorial binding before calculation.
     async fn candidate_projection_reference(
         &self,

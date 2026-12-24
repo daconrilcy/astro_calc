@@ -36,6 +36,36 @@ use crate::reference_status::{
 use crate::schema_registry::{openapi_bytes, SchemaRegistry};
 use crate::state::AppState;
 
+mod candidate;
+mod horoscope;
+mod natal;
+
+pub(crate) use candidate::router as candidate_router;
+
+pub(crate) const CALCULATION_PREFIXES: [&str; 2] =
+    ["/v1/internal/calculations", "/v1/calculations"];
+
+pub(crate) fn candidate_public_router(state: crate::state::CandidateHttpState) -> Router {
+    let app = state.app.clone();
+    let public = Router::new()
+        .route("/health", get(health_live))
+        .route("/health/live", get(health_live))
+        .route("/v1/schemas/{version}", get(get_schema))
+        .route("/openapi.yaml", get(openapi_spec))
+        .with_state(app.clone());
+    let probes = Router::new()
+        .route("/health/ready", get(candidate_ready))
+        .route("/v1/contracts", get(candidate_contracts))
+        .route("/v1/reference/status", get(candidate_reference_status))
+        .with_state(state);
+    public
+        .merge(probes)
+        .layer(axum::middleware::from_fn_with_state(
+            app,
+            crate::auth::require_api_key,
+        ))
+}
+
 /// Construit le routeur principal avec toutes les routes exposees par le service.
 pub fn router(state: AppState) -> Router {
     Router::new()
@@ -118,6 +148,55 @@ async fn list_contracts(State(state): State<AppState>) -> impl IntoResponse {
         "contracts": state.schema_registry.contract_links(),
         "openapi": "/openapi.yaml"
     }))
+}
+
+async fn candidate_contracts(State(state): State<crate::state::CandidateHttpState>) -> Response {
+    let work = candidate_contracts_inner(state.app.clone());
+    match candidate::admitted(&state, None, work).await {
+        Ok(response) => response,
+        Err(response) => response,
+    }
+}
+
+async fn candidate_contracts_inner(state: AppState) -> Response {
+    let capabilities = crate::reference_status::calculation_capabilities(&state.pool).await;
+    Json(json!({
+        "service": "astral_calculator_http",
+        "surface": "internal_calculator_http",
+        "canonical_calculation_base_path": "/v1/internal/calculations",
+        "legacy_calculation_base_path": "/v1/calculations",
+        "contracts": state.schema_registry.contract_links(),
+        "openapi": "/openapi.yaml",
+        "capabilities": capabilities
+    }))
+    .into_response()
+}
+
+async fn candidate_ready(State(state): State<crate::state::CandidateHttpState>) -> Response {
+    let work = health_ready(State(state.app.clone()));
+    match candidate::admitted(&state, None, work).await {
+        Ok(response) => response,
+        Err(response) => response,
+    }
+}
+
+async fn candidate_reference_status(
+    State(state): State<crate::state::CandidateHttpState>,
+) -> Response {
+    let work = candidate_reference_status_inner(state.app.clone());
+    match candidate::admitted(&state, None, work).await {
+        Ok(response) => response,
+        Err(response) => response,
+    }
+}
+
+async fn candidate_reference_status_inner(state: AppState) -> Response {
+    let db_ok = database_ready(&state.pool).await;
+    let status = check_reference_status(&state.pool).await;
+    let capabilities = crate::reference_status::calculation_capabilities(&state.pool).await;
+    Json(json!({"status": status.status, "database": db_ok,
+        "checks": reference_check_details(&status), "capabilities": capabilities}))
+    .into_response()
 }
 
 /// Renvoie le schema JSON correspondant a une version donnee.

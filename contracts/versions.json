@@ -25,5 +25,17 @@
     "error_response": "error_response_v1",
     "period_window_request": "period_window_request_v1",
     "period_window_response": "period_window_response_v1"
+  },
+  "calculator_candidates": {
+    "astro_engine_request_v2": "astro_engine_request_v2",
+    "astro_engine_response_v2": "astro_engine_response_v2",
+    "astro_simplified_natal_request_v2": "astro_simplified_natal_request_v2",
+    "astro_simplified_natal_response_v2": "astro_simplified_natal_response_v2",
+    "horoscope_calculation_request_v2": "horoscope_calculation_request_v2",
+    "horoscope_calculation_response_v2": "horoscope_calculation_response_v2",
+    "horoscope_period_calculation_request_v2": "horoscope_period_calculation_request_v2",
+    "horoscope_period_calculation_response_v2": "horoscope_period_calculation_response_v2",
+    "natal_facts_v1": "natal_facts_v1",
+    "calculation_progress_v1": "calculation_progress_v1"
   }
 }

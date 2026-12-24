@@ -6,6 +6,9 @@ pub mod application;
 pub mod calculation_refs;
 /// Module env.
 pub mod env;
+/// Faits de calcul indépendants de la projection éditoriale.
+pub mod facts;
+mod facts_dictionary;
 /// Module projection.
 pub mod projection;
 /// Module request.
@@ -30,8 +33,8 @@ pub use resolve::{
     local_birth_to_utc, validate_and_resolve_request, validate_request_early, ResolvedEngineRequest,
 };
 pub use response::{
-    AstroEngineResponse, EngineAuditPayload, EngineCalculationResult, EngineEchoLocation,
-    EngineRequestEcho,
+    AstroEngineResponse, CandidateNatalResponse, EngineAuditPayload, EngineCalculationResult,
+    EngineEchoLocation, EngineRequestEcho,
 };
 
 use crate::domain::{BasicPayload, RuntimeOptions};

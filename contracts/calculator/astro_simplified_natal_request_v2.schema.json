@@ -1,0 +1,272 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://astral-calculation.local/schemas/astro_simplified_natal_request_v2.schema.json",
+  "title": "astro_simplified_natal_request_v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "request_contract_version",
+    "calculation_type",
+    "request"
+  ],
+  "properties": {
+    "request_contract_version": {
+      "const": "astro_simplified_natal_request_v2"
+    },
+    "calculation_type": {
+      "enum": [
+        "natal",
+        "synastry"
+      ]
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "selection",
+        "input"
+      ],
+      "properties": {
+        "subject_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "selection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "astrology_profile",
+            "reference_version_id",
+            "interpretation_profile_code"
+          ],
+          "properties": {
+            "astrology_profile": {
+              "enum": [
+                "traditional",
+                "modern"
+              ]
+            },
+            "reference_version_id": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "interpretation_profile_code": {
+              "const": "natal_simplified"
+            },
+            "predictive_profile_code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "date",
+            "precision",
+            "systems"
+          ],
+          "properties": {
+            "date": {
+              "type": "string",
+              "format": "date"
+            },
+            "precision": {
+              "$ref": "#/$defs/CivilPrecision"
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "latitude_deg",
+                    "longitude_deg"
+                  ],
+                  "properties": {
+                    "latitude_deg": {
+                      "type": "number"
+                    },
+                    "longitude_deg": {
+                      "type": "number"
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "systems": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "zodiacal_reference_system",
+                "coordinate_reference_system",
+                "house_system"
+              ],
+              "properties": {
+                "zodiacal_reference_system": {
+                  "type": "string"
+                },
+                "coordinate_reference_system": {
+                  "type": "string"
+                },
+                "house_system": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "projection_level": {
+      "enum": [
+        "compact",
+        "standard",
+        "rich",
+        "expert"
+      ]
+    },
+    "language_code": {
+      "type": "string"
+    },
+    "location_label": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "CivilInterval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end"
+      ],
+      "properties": {
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        }
+      }
+    },
+    "CivilPrecision": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "precision",
+            "time",
+            "timezone"
+          ],
+          "properties": {
+            "precision": {
+              "const": "exact"
+            },
+            "time": {
+              "type": "string"
+            },
+            "timezone": {
+              "type": "string"
+            },
+            "utc_offset_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "precision",
+            "time"
+          ],
+          "properties": {
+            "precision": {
+              "const": "approximate"
+            },
+            "time": {
+              "type": "string"
+            },
+            "timezone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "utc_offset_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "interval": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CivilInterval"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "precision"
+          ],
+          "properties": {
+            "precision": {
+              "const": "unknown"
+            },
+            "timezone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

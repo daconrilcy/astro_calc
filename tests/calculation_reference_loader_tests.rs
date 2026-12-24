@@ -152,6 +152,23 @@ impl CalculationReferenceLoader for FakeCalculationReferenceRepository {
 
 #[async_trait]
 impl NatalReferenceStore for FakeCalculationReferenceRepository {
+    async fn candidate_reference_metadata(
+        &self,
+        _: i32,
+        projection: i32,
+    ) -> Result<astral_calculator::application::ports::CandidateReferenceMetadata, RuntimeError>
+    {
+        Ok(
+            astral_calculator::application::ports::CandidateReferenceMetadata {
+                objects: self.active_chart_objects(projection).await?,
+                signs: self.sign_references().await?,
+                houses: self.house_references().await?,
+                house_axes: self.house_axis_references().await?,
+                sect_affinities: self.object_sect_affinity_references().await?,
+            },
+        )
+    }
+
     async fn active_chart_objects(
         &self,
         reference_version_id: i32,

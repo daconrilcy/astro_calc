@@ -27,6 +27,53 @@ pub fn build_app(state: AppState) -> Router {
         .layer(TraceLayer::new_for_http())
 }
 
+/// Isolated candidate router. The running server continues to use build_app.
+pub fn build_candidate_app(state: AppState) -> Router {
+    let policy = match state.config.window_policy() {
+        Ok(policy) => policy,
+        Err(_) => {
+            return Router::new().fallback(|| async {
+                crate::error::service_not_ready(
+                    "Candidate window policy unavailable.",
+                    serde_json::json!({}),
+                )
+            })
+        }
+    };
+    build_candidate_app_with_policy(state, policy)
+}
+
+/// Construct the candidate router with an explicit window policy.
+pub fn build_candidate_app_with_policy(
+    mut state: AppState,
+    mut policy: astral_calculator::application::ports::WindowPolicy,
+) -> Router {
+    let registry =
+        match crate::schema_registry::SchemaRegistry::candidate_from_dir(&state.config.schemas_dir)
+        {
+            Ok(registry) => registry,
+            Err(_) => {
+                return Router::new().fallback(|| async {
+                    crate::error::service_not_ready(
+                        "Candidate schema registry unavailable.",
+                        serde_json::json!({}),
+                    )
+                })
+            }
+        };
+    state.schema_registry = std::sync::Arc::new(registry);
+    policy.timeout = policy
+        .timeout
+        .min(Duration::from_millis(state.config.request_timeout_ms));
+    let config = state.config.clone();
+    let candidate = crate::state::CandidateHttpState::new(state.clone(), policy);
+    candidate.windows.start_maintenance();
+    crate::routes::candidate_public_router(candidate.clone())
+        .merge(routes::candidate_router(candidate))
+        .layer(RequestBodyLimitLayer::new(config.max_body_bytes))
+        .layer(axum::middleware::from_fn_with_state(config, window_timeout))
+}
+
 /// Routeur candidat de recette, à raccorder au serveur lors de la bascule prévue.
 pub fn build_window_app<N, E, W>(state: crate::state::WindowHttpState<N, E, W>) -> Router
 where

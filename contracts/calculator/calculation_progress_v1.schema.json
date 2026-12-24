@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://astral-calculation.local/schemas/calculation_progress_v1.schema.json",
+  "title": "calculation_progress_v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "status",
+    "cursor",
+    "total",
+    "resume",
+    "resume_instruction"
+  ],
+  "properties": {
+    "contract_version": {
+      "const": "calculation_progress_v1"
+    },
+    "status": {
+      "const": "progress"
+    },
+    "cursor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "total": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "resume": {
+      "const": true
+    },
+    "resume_instruction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "path",
+        "body",
+        "headers",
+        "resume_header_value"
+      ],
+      "properties": {
+        "method": {
+          "const": "POST"
+        },
+        "path": {
+          "enum": [
+            "/v1/internal/calculations/natal",
+            "/v1/internal/calculations/natal/simplified",
+            "/v1/internal/calculations/natal/facts",
+            "/v1/calculations/natal",
+            "/v1/calculations/natal/simplified"
+          ]
+        },
+        "body": {
+          "const": "unchanged"
+        },
+        "headers": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": {
+            "enum": ["idempotency-key", "x-window-resume-secret", "x-window-resume"]
+          }
+        },
+        "resume_header_value": {
+          "const": "true"
+        }
+      }
+    }
+  }
+}

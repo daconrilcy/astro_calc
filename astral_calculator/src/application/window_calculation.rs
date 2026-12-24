@@ -58,7 +58,8 @@ pub struct WindowCalculationService<N, E, W> {
     store: Arc<W>,
     options: RuntimeOptions,
     policy: WindowPolicy,
-    capacity: Arc<Semaphore>,
+    /// Global admission budget shared by window and exact calculations.
+    pub capacity: Arc<Semaphore>,
     scopes: Mutex<HashMap<String, Weak<Semaphore>>>,
     closed: Arc<AtomicBool>,
     clock: Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>,
@@ -162,6 +163,19 @@ where
         resume: bool,
         product: WindowProduct,
     ) -> Result<WindowResponse, WindowError> {
+        self.calculate_bound(request, access, resume, product, None)
+            .await
+    }
+
+    /// Bind transport-level projection choices to the durable request identity.
+    pub async fn calculate_bound(
+        &self,
+        request: CandidateRequest<CandidateBirth>,
+        access: WindowAccess,
+        resume: bool,
+        product: WindowProduct,
+        binding: Option<&str>,
+    ) -> Result<WindowResponse, WindowError> {
         if access.scope_hash.is_empty()
             || access.key_hash.is_empty()
             || access.secret_hash.as_deref().is_none_or(str::is_empty)
@@ -179,26 +193,28 @@ where
         }
         let cancelled = Arc::new(AtomicBool::new(false));
         let _guard = Cancellation(cancelled.clone());
-        let started = Instant::now();
-        let deadline = started + self.policy.timeout;
-        tokio::time::timeout(
-            self.policy.timeout,
-            self.calculate_inner(request, access, resume, product, cancelled, deadline),
-        )
-        .await
-        .map_err(|_| WindowError::Timeout)?
+        let deadline = Instant::now() + self.policy.timeout;
+        let request_hash = match binding {
+            Some(binding) => hash_json(&(hash_json(&(&request, product))?, binding))?,
+            None => hash_json(&(&request, product))?,
+        };
+        let request = (request, request_hash);
+        let calculation =
+            self.calculate_inner(request, access, resume, product, cancelled, deadline);
+        tokio::time::timeout(self.policy.timeout, calculation)
+            .await
+            .map_err(|_| WindowError::Timeout)?
     }
 
     async fn calculate_inner(
         &self,
-        request: CandidateRequest<CandidateBirth>,
+        (request, request_hash): (CandidateRequest<CandidateBirth>, String),
         access: WindowAccess,
         resume: bool,
         product: WindowProduct,
         cancelled: Arc<AtomicBool>,
         deadline: Instant,
     ) -> Result<WindowResponse, WindowError> {
-        let request_hash = hash_json(&(&request, product))?;
         let previous = self.store.inspect(&access, (self.clock)()).await?;
         validate_window_input(&request)?;
         if let Some(snapshot) = previous.as_ref() {
@@ -383,7 +399,7 @@ where
         Ok(())
     }
 
-    fn acquire(
+    pub fn acquire(
         &self,
         scope: &str,
     ) -> Result<(OwnedSemaphorePermit, OwnedSemaphorePermit), WindowError> {
@@ -393,14 +409,14 @@ where
         let semaphore = {
             let mut scopes = self.scopes.lock().map_err(|_| WindowError::Unavailable)?;
             scopes.retain(|_, weak| weak.strong_count() > 0);
-            match scopes.get(scope).and_then(Weak::upgrade) {
-                Some(semaphore) => semaphore,
-                None => {
+            scopes
+                .get(scope)
+                .and_then(Weak::upgrade)
+                .unwrap_or_else(|| {
                     let semaphore = Arc::new(Semaphore::new(self.policy.max_native_per_scope));
                     scopes.insert(scope.to_owned(), Arc::downgrade(&semaphore));
                     semaphore
-                }
-            }
+                })
         };
         let local = semaphore
             .try_acquire_owned()

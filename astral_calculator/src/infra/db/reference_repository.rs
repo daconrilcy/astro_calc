@@ -1,5 +1,7 @@
 //! Module astral_calculator\src\infra\db\reference_repository.rs du moteur astral_calculator.
 
+mod facts;
+
 use sqlx::PgPool;
 
 use async_trait::async_trait;
@@ -23,6 +25,12 @@ use crate::domain::{
     HorizonPositionReference, HouseReference, HouseSystem, MotionStateReference, SignReference,
 };
 use crate::shared::error::RuntimeError;
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PublishedCalculationProfile {
+    pub reference_version_id: i32,
+    pub profile_code: String,
+}
 
 #[derive(Clone)]
 /// Structure ReferenceRepository.
@@ -110,62 +118,6 @@ impl CalculationReferenceLoader for ReferenceRepository {
 }
 
 #[async_trait]
-impl NatalReferenceStore for ReferenceRepository {
-    async fn active_chart_objects(
-        &self,
-        reference_version_id: i32,
-    ) -> Result<Vec<ChartObject>, RuntimeError> {
-        ReferenceRepository::active_chart_objects(self, reference_version_id).await
-    }
-
-    async fn aspect_definitions(&self) -> Result<Vec<AspectDefinition>, RuntimeError> {
-        ReferenceRepository::aspect_definitions(self).await
-    }
-
-    async fn major_aspect_family_reference(
-        &self,
-    ) -> Result<AppMajorAspectFamilyReference, RuntimeError> {
-        ReferenceRepository::major_aspect_family_reference(self)
-            .await
-            .map(|row| AppMajorAspectFamilyReference {
-                expected_aspect_count: row.expected_aspect_count,
-                max_default_orb_deg: row.max_default_orb_deg,
-            })
-    }
-
-    async fn domicile_ruler_references(
-        &self,
-        reference_version_id: i32,
-    ) -> Result<Vec<DomicileRulerReference>, RuntimeError> {
-        ReferenceRepository::domicile_ruler_references(self, reference_version_id).await
-    }
-
-    async fn house_axis_references(
-        &self,
-    ) -> Result<Vec<crate::domain::HouseAxisReference>, RuntimeError> {
-        ReferenceRepository::house_axis_references(self).await
-    }
-
-    async fn lunar_phase_references(
-        &self,
-    ) -> Result<Vec<crate::domain::LunarPhaseReference>, RuntimeError> {
-        ReferenceRepository::lunar_phase_references(self).await
-    }
-
-    async fn accidental_dignity_condition_references(
-        &self,
-    ) -> Result<Vec<crate::domain::AccidentalDignityConditionReference>, RuntimeError> {
-        ReferenceRepository::accidental_dignity_condition_references(self).await
-    }
-
-    async fn object_sect_affinity_references(
-        &self,
-    ) -> Result<Vec<crate::domain::ObjectSectAffinityReference>, RuntimeError> {
-        ReferenceRepository::object_sect_affinity_references(self).await
-    }
-}
-
-#[async_trait]
 impl LocalizationCatalog for ReferenceRepository {
     async fn language_id_for_code(&self, code: &str) -> Result<i32, RuntimeError> {
         ReferenceRepository::language_id_for_code(self, code).await
@@ -209,6 +161,35 @@ impl ReferenceSystemCatalog for ReferenceRepository {
 }
 
 impl ReferenceRepository {
+    pub async fn published_calculation_profiles(
+        &self,
+    ) -> Result<Vec<PublishedCalculationProfile>, RuntimeError> {
+        Ok(self
+            .inner
+            .published_calculation_profiles()
+            .await?
+            .into_iter()
+            .map(
+                |(reference_version_id, profile_code)| PublishedCalculationProfile {
+                    reference_version_id,
+                    profile_code,
+                },
+            )
+            .collect())
+    }
+
+    pub async fn published_calculation_version(&self, code: &str) -> Result<i32, RuntimeError> {
+        let profiles = self.published_calculation_profiles().await?;
+        let mut versions = profiles.iter().filter(|p| p.profile_code == code);
+        let version = versions.next().map(|p| p.reference_version_id);
+        match (version, versions.next()) {
+            (Some(id), None) => Ok(id),
+            _ => Err(RuntimeError::InvalidRuntimeTable(
+                "published calculation profile missing or ambiguous".into(),
+            )),
+        }
+    }
+
     /// Fonction new.
     pub fn new(pool: PgPool) -> Self {
         Self {
@@ -276,6 +257,16 @@ impl ReferenceRepository {
         &self,
         reference_version_id: i32,
     ) -> Result<Vec<ChartObject>, RuntimeError> {
+        if let Some(projection) = self.inner.candidate_binding(reference_version_id).await? {
+            return Ok(self
+                .inner
+                .candidate_metadata_rows(reference_version_id, projection)
+                .await?
+                .objects
+                .into_iter()
+                .map(map_chart_object)
+                .collect());
+        }
         Ok(self
             .inner
             .active_chart_objects(reference_version_id)

@@ -297,3 +297,30 @@ pub(crate) fn bad_window_request() -> Response {
         None,
     )
 }
+
+/// Candidate errors expose stable causes without echoing input or credentials.
+pub(crate) fn candidate_runtime_error(error: astral_calculator::runtime::RuntimeError) -> Response {
+    use astral_calculator::runtime::RuntimeError as E;
+    let (code, field, action) = error.diagnostic();
+    let status = match &error {
+        _ if code == "INTERNAL_ERROR" => StatusCode::INTERNAL_SERVER_ERROR,
+        E::InvalidEngineRequest(_) if code == "CHART_INCOMPATIBLE" => StatusCode::CONFLICT,
+        E::InvalidEngineRequest(_) | E::InvalidHouseGeometry(_) | E::EphemerisCoverage(_) => {
+            StatusCode::UNPROCESSABLE_ENTITY
+        }
+        E::EphemerisUnavailable(_)
+        | E::Ephemeris(_)
+        | E::InvalidRuntimeTable(_)
+        | E::InvalidProjectionReasonDefinition(_)
+        | E::InvalidProjectionLabelDefinition(_)
+        | E::Database(_) => StatusCode::SERVICE_UNAVAILABLE,
+        E::RunningCalculationInProgress { .. } => StatusCode::CONFLICT,
+        E::Json(_) => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    error_response(
+        status,
+        code,
+        action,
+        Some(json!({"field": field, "action": action})),
+    )
+}

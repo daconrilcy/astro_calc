@@ -1,0 +1,3376 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://astral-calculation.local/schemas/natal_facts_v1.schema.json",
+  "title": "natal_facts_v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "input",
+    "precision",
+    "provenance",
+    "engine_version",
+    "ephemeris_version",
+    "dictionary",
+    "positions",
+    "house_cusps",
+    "aspects",
+    "structural_exclusions",
+    "geometry"
+  ],
+  "properties": {
+    "contract_version": {
+      "const": "natal_facts_v1"
+    },
+    "input": {
+      "$ref": "#/$defs/ResolvedFactsInput"
+    },
+    "precision": {
+      "$ref": "#/$defs/FactsPrecision"
+    },
+    "provenance": {
+      "$ref": "#/$defs/CandidateFactProvenance"
+    },
+    "engine_version": {
+      "type": "string"
+    },
+    "ephemeris_version": {
+      "type": "string"
+    },
+    "dictionary": {
+      "$ref": "#/$defs/FactDictionary"
+    },
+    "positions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ObjectPositionFact"
+      },
+      "minItems": 14,
+      "maxItems": 14
+    },
+    "house_cusps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ResolvedHouseCusp"
+      },
+      "minItems": 12,
+      "maxItems": 12
+    },
+    "aspects": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AspectFact"
+      }
+    },
+    "structural_exclusions": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
+    "geometry": {
+      "$ref": "#/$defs/NatalGeometryFacts"
+    }
+  },
+  "$defs": {
+    "AngleContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "angle_point_code",
+        "short_label",
+        "full_name",
+        "axis",
+        "opposite_angle_code",
+        "associated_house_number",
+        "house_theme_code",
+        "description",
+        "chart_object_sort_order",
+        "house_cusp_longitude_deg"
+      ],
+      "properties": {
+        "angle_point_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "short_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "full_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "axis": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "opposite_angle_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "associated_house_number": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "house_theme_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chart_object_sort_order": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "house_cusp_longitude_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "AspectFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_chart_object_id",
+        "source_object_code",
+        "source_object_name",
+        "target_chart_object_id",
+        "target_object_code",
+        "target_object_name",
+        "aspect_id",
+        "aspect_code",
+        "aspect_name",
+        "aspect_family",
+        "orb_deg",
+        "phase_state",
+        "is_applying",
+        "is_exact",
+        "strength_score",
+        "primary_valence",
+        "intensity_modifier",
+        "secondary_effect",
+        "valence_family",
+        "valence_is_tonal",
+        "valence_is_intensity_modifier",
+        "calculation_notes_json"
+      ],
+      "properties": {
+        "source_chart_object_id": {
+          "type": "integer"
+        },
+        "source_object_code": {
+          "type": "string"
+        },
+        "source_object_name": {
+          "type": "string"
+        },
+        "target_chart_object_id": {
+          "type": "integer"
+        },
+        "target_object_code": {
+          "type": "string"
+        },
+        "target_object_name": {
+          "type": "string"
+        },
+        "aspect_id": {
+          "type": "integer"
+        },
+        "aspect_code": {
+          "type": "string"
+        },
+        "aspect_name": {
+          "type": "string"
+        },
+        "aspect_family": {
+          "type": "string"
+        },
+        "orb_deg": {
+          "type": "number"
+        },
+        "phase_state": {
+          "type": "string"
+        },
+        "is_applying": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_exact": {
+          "type": "boolean"
+        },
+        "strength_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "primary_valence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "intensity_modifier": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "secondary_effect": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "valence_family": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "valence_is_tonal": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "valence_is_intensity_modifier": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "calculation_notes_json": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reference_version_id",
+            "reference_version",
+            "profile_id",
+            "profile_code",
+            "context",
+            "orb_limit_deg",
+            "selected_rule_id",
+            "fallback_definition_id",
+            "orb_reason",
+            "orb_candidates",
+            "exact_angle_deg",
+            "phase_exact_deg",
+            "station_deg_per_day",
+            "intensity_thresholds"
+          ],
+          "properties": {
+            "reference_version_id": {
+              "type": "integer"
+            },
+            "reference_version": {
+              "type": "string"
+            },
+            "profile_id": {
+              "type": "integer"
+            },
+            "profile_code": {
+              "type": "string"
+            },
+            "context": {
+              "type": "string"
+            },
+            "orb_limit_deg": {
+              "type": "number"
+            },
+            "selected_rule_id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "fallback_definition_id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "orb_reason": {
+              "enum": [
+                "ranked_rule",
+                "natal_definition_fallback"
+              ]
+            },
+            "orb_candidates": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "rule_id",
+                  "limit_deg",
+                  "reversed",
+                  "rank"
+                ],
+                "properties": {
+                  "rule_id": {
+                    "type": "integer"
+                  },
+                  "limit_deg": {
+                    "type": "number"
+                  },
+                  "reversed": {
+                    "type": "boolean"
+                  },
+                  "rank": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "minItems": 4,
+                    "maxItems": 4
+                  }
+                }
+              }
+            },
+            "exact_angle_deg": {
+              "type": "number"
+            },
+            "phase_exact_deg": {
+              "type": "number"
+            },
+            "station_deg_per_day": {
+              "type": "number"
+            },
+            "intensity_thresholds": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "exact_orb_deg",
+                "strong_ratio",
+                "moderate_ratio",
+                "weak_ratio"
+              ],
+              "properties": {
+                "exact_orb_deg": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "strong_ratio": {
+                  "type": "number"
+                },
+                "moderate_ratio": {
+                  "type": "number"
+                },
+                "weak_ratio": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "AstrologyProfile": {
+      "enum": [
+        "traditional",
+        "modern"
+      ]
+    },
+    "BasicLunarPhaseContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "phase_code",
+        "phase_label",
+        "cycle_family",
+        "sun_object_code",
+        "moon_object_code",
+        "sun_longitude_deg",
+        "moon_longitude_deg",
+        "sun_moon_angle_deg",
+        "phase_angle_range_deg",
+        "exact_phase_anchor_deg",
+        "distance_to_exact_phase_deg",
+        "phase_progress_ratio",
+        "is_major_lunar_phase",
+        "related_signal_keys",
+        "related_reading_slots",
+        "semantic_tags",
+        "interpretive_hint"
+      ],
+      "properties": {
+        "phase_code": {
+          "type": "string"
+        },
+        "phase_label": {
+          "type": "string"
+        },
+        "cycle_family": {
+          "type": "string"
+        },
+        "sun_object_code": {
+          "type": "string"
+        },
+        "moon_object_code": {
+          "type": "string"
+        },
+        "sun_longitude_deg": {
+          "type": "number"
+        },
+        "moon_longitude_deg": {
+          "type": "number"
+        },
+        "sun_moon_angle_deg": {
+          "type": "number"
+        },
+        "phase_angle_range_deg": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "exact_phase_anchor_deg": {
+          "type": "number"
+        },
+        "distance_to_exact_phase_deg": {
+          "type": "number"
+        },
+        "phase_progress_ratio": {
+          "type": "number"
+        },
+        "is_major_lunar_phase": {
+          "type": "boolean"
+        },
+        "related_signal_keys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "related_reading_slots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "semantic_tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "interpretive_hint": {
+          "type": "string"
+        }
+      }
+    },
+    "BasicSectContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "chart_sect",
+        "sun_horizon_position",
+        "source"
+      ],
+      "properties": {
+        "chart_sect": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sun_horizon_position": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "CalculationProfileProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile_id",
+        "reference_version_id",
+        "profile_code",
+        "version"
+      ],
+      "properties": {
+        "profile_id": {
+          "type": "integer"
+        },
+        "reference_version_id": {
+          "type": "integer"
+        },
+        "profile_code": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "CandidateFactProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "astrology_profile",
+        "civil_precision",
+        "time_model",
+        "tzdb_version",
+        "jd_tt",
+        "jd_ut1",
+        "sources"
+      ],
+      "properties": {
+        "astrology_profile": {
+          "$ref": "#/$defs/AstrologyProfile"
+        },
+        "civil_precision": {
+          "$ref": "#/$defs/CivilPrecision"
+        },
+        "time_model": {
+          "type": "string"
+        },
+        "tzdb_version": {
+          "type": "string"
+        },
+        "jd_tt": {
+          "type": "number"
+        },
+        "jd_ut1": {
+          "type": "number"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CandidateSourceIdentity"
+          }
+        }
+      }
+    },
+    "CandidateSourceIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "body",
+        "file_name",
+        "content_sha256",
+        "coverage_tt",
+        "denum"
+      ],
+      "properties": {
+        "body": {
+          "type": "integer"
+        },
+        "file_name": {
+          "type": "string"
+        },
+        "content_sha256": {
+          "type": "string"
+        },
+        "coverage_tt": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "denum": {
+          "type": "integer"
+        }
+      }
+    },
+    "CivilInterval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end"
+      ],
+      "properties": {
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        }
+      }
+    },
+    "CivilPrecision": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "precision",
+            "time",
+            "timezone"
+          ],
+          "properties": {
+            "precision": {
+              "const": "exact"
+            },
+            "time": {
+              "type": "string"
+            },
+            "timezone": {
+              "type": "string"
+            },
+            "utc_offset_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "precision",
+            "time"
+          ],
+          "properties": {
+            "precision": {
+              "const": "approximate"
+            },
+            "time": {
+              "type": "string"
+            },
+            "timezone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "utc_offset_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "interval": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CivilInterval"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "precision"
+          ],
+          "properties": {
+            "precision": {
+              "const": "unknown"
+            },
+            "timezone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "FactDictionary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "objects",
+        "signs",
+        "houses",
+        "angles",
+        "motion_states",
+        "horizon_positions",
+        "aspects",
+        "orb_rules",
+        "essential_rules",
+        "accidental_conditions",
+        "sect_affinities",
+        "score_factors",
+        "domiciles",
+        "systems",
+        "units",
+        "lunar_phase",
+        "profile"
+      ],
+      "properties": {
+        "objects": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "code",
+              "name",
+              "body_class",
+              "swe_id",
+              "role_code",
+              "role_label",
+              "is_luminary",
+              "is_planet_symbolic",
+              "is_visible_to_naked_eye",
+              "position_priority_base",
+              "angle_priority_base",
+              "source_weight"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "code": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "body_class": {
+                "type": "string"
+              },
+              "swe_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "role_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "role_label": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "is_luminary": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "is_planet_symbolic": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "is_visible_to_naked_eye": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "position_priority_base": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "angle_priority_base": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source_weight": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "minProperties": 14,
+          "maxProperties": 14
+        },
+        "signs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "code",
+              "name",
+              "element_code",
+              "modality_code",
+              "polarity_code"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "code": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "element_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "modality_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "polarity_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "minProperties": 12,
+          "maxProperties": 12
+        },
+        "houses": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "number",
+              "name",
+              "theme_code",
+              "modality_code",
+              "modality_label",
+              "accidental_strength",
+              "modality_priority_delta",
+              "interpretation_weight"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "number": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "theme_code": {
+                "type": "string"
+              },
+              "modality_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "modality_label": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "accidental_strength": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "modality_priority_delta": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "interpretation_weight": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "minProperties": 12,
+          "maxProperties": 12
+        },
+        "angles": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "code",
+              "short_label",
+              "full_name",
+              "axis",
+              "opposite_angle_code",
+              "associated_house",
+              "chart_object_id"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "code": {
+                "type": "string"
+              },
+              "short_label": {
+                "type": "string"
+              },
+              "full_name": {
+                "type": "string"
+              },
+              "axis": {
+                "type": "string"
+              },
+              "opposite_angle_code": {
+                "type": "string"
+              },
+              "associated_house": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "chart_object_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "minProperties": 4,
+          "maxProperties": 4
+        },
+        "motion_states": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "code",
+              "label",
+              "motion_family"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "code": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "motion_family": {
+                "type": "string"
+              }
+            }
+          },
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          }
+        },
+        "horizon_positions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "code",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "code": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          },
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          }
+        },
+        "aspects": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "definition_id",
+              "code",
+              "name",
+              "family",
+              "target_angle_deg",
+              "default_orb_deg",
+              "intensity_thresholds"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "definition_id": {
+                "type": "integer"
+              },
+              "code": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "family": {
+                "type": "string"
+              },
+              "target_angle_deg": {
+                "type": "number"
+              },
+              "default_orb_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "intensity_thresholds": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "exact_orb_deg",
+                  "strong_ratio",
+                  "moderate_ratio",
+                  "weak_ratio"
+                ],
+                "properties": {
+                  "exact_orb_deg": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "strong_ratio": {
+                    "type": "number"
+                  },
+                  "moderate_ratio": {
+                    "type": "number"
+                  },
+                  "weak_ratio": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          },
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          }
+        },
+        "orb_rules": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "aspect_id",
+              "context",
+              "source",
+              "target",
+              "limit_deg",
+              "priority"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "aspect_id": {
+                "type": "integer"
+              },
+              "context": {
+                "type": "string"
+              },
+              "source": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "body_type",
+                  "chart_object_id",
+                  "astral_point_id",
+                  "angle_point_id"
+                ],
+                "properties": {
+                  "body_type": {
+                    "type": "string"
+                  },
+                  "chart_object_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "astral_point_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "angle_point_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "body_type",
+                  "chart_object_id",
+                  "astral_point_id",
+                  "angle_point_id"
+                ],
+                "properties": {
+                  "body_type": {
+                    "type": "string"
+                  },
+                  "chart_object_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "astral_point_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "angle_point_id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "limit_deg": {
+                "type": "number"
+              },
+              "priority": {
+                "type": "integer"
+              }
+            }
+          },
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          }
+        },
+        "essential_rules": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "object_id",
+              "sign_id",
+              "code",
+              "label",
+              "polarity",
+              "strength_score",
+              "priority_delta",
+              "signal_weight_delta",
+              "signal_worthy_min_strength",
+              "emphasis_weight",
+              "weight"
+            ],
+            "properties": {
+              "object_id": {
+                "type": "integer"
+              },
+              "sign_id": {
+                "type": "integer"
+              },
+              "code": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "polarity": {
+                "type": "string"
+              },
+              "strength_score": {
+                "type": "number"
+              },
+              "priority_delta": {
+                "type": "number"
+              },
+              "signal_weight_delta": {
+                "type": "number"
+              },
+              "signal_worthy_min_strength": {
+                "type": "number"
+              },
+              "emphasis_weight": {
+                "type": "number"
+              },
+              "weight": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ProfileDignityWeight"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "accidental_conditions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "family",
+              "label",
+              "polarity",
+              "strength_score",
+              "score_delta",
+              "description"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "family": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "polarity": {
+                "type": "string"
+              },
+              "strength_score": {
+                "type": "number"
+              },
+              "score_delta": {
+                "type": "number"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "sect_affinities": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "object_id",
+              "code",
+              "is_variable",
+              "description"
+            ],
+            "properties": {
+              "object_id": {
+                "type": "integer"
+              },
+              "code": {
+                "type": "string"
+              },
+              "is_variable": {
+                "type": "boolean"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          }
+        },
+        "score_factors": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "score_profile_id",
+              "code",
+              "weight",
+              "min_value",
+              "max_value",
+              "normalization_method"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "score_profile_id": {
+                "type": "integer"
+              },
+              "code": {
+                "type": "string"
+              },
+              "weight": {
+                "type": "number"
+              },
+              "min_value": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "max_value": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "normalization_method": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "domiciles": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sign_id",
+              "object_id",
+              "weight",
+              "profile_id"
+            ],
+            "properties": {
+              "sign_id": {
+                "type": "integer"
+              },
+              "object_id": {
+                "type": "integer"
+              },
+              "weight": {
+                "type": "number"
+              },
+              "profile_id": {
+                "type": "integer"
+              }
+            }
+          },
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "minProperties": 12,
+          "maxProperties": 12
+        },
+        "systems": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "zodiacal_system",
+            "coordinate_system",
+            "house_system"
+          ],
+          "properties": {
+            "zodiacal_system": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            },
+            "coordinate_system": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            },
+            "house_system": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "code",
+                "name",
+                "engine_code"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "engine_code": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "units": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "longitude_deg",
+            "latitude_deg",
+            "altitude_deg",
+            "apparent_speed_deg_per_day",
+            "orb_deg",
+            "utc_offset_seconds",
+            "altitude_m",
+            "jd_tt",
+            "jd_ut1"
+          ],
+          "properties": {
+            "longitude_deg": {
+              "const": "degree"
+            },
+            "latitude_deg": {
+              "const": "degree"
+            },
+            "altitude_deg": {
+              "const": "degree"
+            },
+            "apparent_speed_deg_per_day": {
+              "const": "degree_per_day"
+            },
+            "orb_deg": {
+              "const": "degree"
+            },
+            "utc_offset_seconds": {
+              "const": "second"
+            },
+            "altitude_m": {
+              "const": "metre"
+            },
+            "jd_tt": {
+              "const": "julian_day_tt"
+            },
+            "jd_ut1": {
+              "const": "julian_day_ut1"
+            }
+          }
+        },
+        "lunar_phase": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "label",
+            "cycle_family",
+            "range_deg",
+            "exact_anchor_deg",
+            "is_major"
+          ],
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "cycle_family": {
+              "type": "string"
+            },
+            "range_deg": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "exact_anchor_deg": {
+              "type": "number"
+            },
+            "is_major": {
+              "type": "boolean"
+            }
+          }
+        },
+        "profile": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "code",
+            "reference_version_id",
+            "version",
+            "phase_exact_deg",
+            "station_deg_per_day",
+            "max_civil_window_seconds",
+            "intensity_thresholds",
+            "allow_natal_definition_fallback",
+            "essential_score_profile_id",
+            "accidental_score_profile_id",
+            "dominance_score_profile_id",
+            "accidental_parameters"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "code": {
+              "type": "string"
+            },
+            "reference_version_id": {
+              "type": "integer"
+            },
+            "version": {
+              "type": "string"
+            },
+            "phase_exact_deg": {
+              "type": "number"
+            },
+            "station_deg_per_day": {
+              "type": "number"
+            },
+            "max_civil_window_seconds": {
+              "type": "integer"
+            },
+            "intensity_thresholds": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "exact_orb_deg",
+                "strong_ratio",
+                "moderate_ratio",
+                "weak_ratio"
+              ],
+              "properties": {
+                "exact_orb_deg": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "strong_ratio": {
+                  "type": "number"
+                },
+                "moderate_ratio": {
+                  "type": "number"
+                },
+                "weak_ratio": {
+                  "type": "number"
+                }
+              }
+            },
+            "allow_natal_definition_fallback": {
+              "type": "boolean"
+            },
+            "essential_score_profile_id": {
+              "type": "integer"
+            },
+            "accidental_score_profile_id": {
+              "type": "integer"
+            },
+            "dominance_score_profile_id": {
+              "type": "integer"
+            },
+            "accidental_parameters": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "code",
+                "overall_score_baseline",
+                "overall_score_min",
+                "overall_score_max",
+                "angle_proximity_max_orb_deg"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "overall_score_baseline": {
+                  "type": "number"
+                },
+                "overall_score_min": {
+                  "type": "number"
+                },
+                "overall_score_max": {
+                  "type": "number"
+                },
+                "angle_proximity_max_orb_deg": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "FactsPrecision": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "const": "exact"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "reason"
+          ],
+          "properties": {
+            "state": {
+              "const": "uncertain"
+            },
+            "reason": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "GeometricDignity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object_id",
+        "applicable",
+        "rules",
+        "score"
+      ],
+      "properties": {
+        "object_id": {
+          "type": "integer"
+        },
+        "applicable": {
+          "type": "boolean"
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GeometricDignityRule"
+          }
+        },
+        "score": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GeometricScoreBreakdown"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "GeometricDignityRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "strength",
+        "source",
+        "score_delta",
+        "weight"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "strength": {
+          "type": "number"
+        },
+        "source": {
+          "$ref": "#/$defs/GeometricDignitySource"
+        },
+        "score_delta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProfileDignityWeight"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "GeometricDignitySource": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "Essential"
+          ],
+          "properties": {
+            "Essential": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "sign_id"
+              ],
+              "properties": {
+                "sign_id": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "HouseModality"
+          ],
+          "properties": {
+            "HouseModality": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "house_number",
+                "modality"
+              ],
+              "properties": {
+                "house_number": {
+                  "type": "integer"
+                },
+                "modality": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "AngleProximity"
+          ],
+          "properties": {
+            "AngleProximity": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "angle_code",
+                "angle_longitude_deg",
+                "object_longitude_deg",
+                "orb_deg"
+              ],
+              "properties": {
+                "angle_code": {
+                  "type": "string"
+                },
+                "angle_longitude_deg": {
+                  "type": "number"
+                },
+                "object_longitude_deg": {
+                  "type": "number"
+                },
+                "orb_deg": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "Motion"
+          ],
+          "properties": {
+            "Motion": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "state",
+                "state_id"
+              ],
+              "properties": {
+                "state": {
+                  "type": "string"
+                },
+                "state_id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "Horizon"
+          ],
+          "properties": {
+            "Horizon": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "position",
+                "altitude_deg"
+              ],
+              "properties": {
+                "position": {
+                  "type": "string"
+                },
+                "altitude_deg": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "Sect"
+          ],
+          "properties": {
+            "Sect": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "chart_sect",
+                "object_affinity"
+              ],
+              "properties": {
+                "chart_sect": {
+                  "type": "string"
+                },
+                "object_affinity": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "GeometricFactRef": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "Position"
+          ],
+          "properties": {
+            "Position": {
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "HouseCusp"
+          ],
+          "properties": {
+            "HouseCusp": {
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "Domicile"
+          ],
+          "properties": {
+            "Domicile": {
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "Aspect"
+          ],
+          "properties": {
+            "Aspect": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "EssentialDignity"
+          ],
+          "properties": {
+            "EssentialDignity": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "AccidentalDignity"
+          ],
+          "properties": {
+            "AccidentalDignity": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        }
+      ]
+    },
+    "GeometricHouseScore": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "house_number",
+        "terms",
+        "total"
+      ],
+      "properties": {
+        "house_number": {
+          "type": "integer"
+        },
+        "terms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GeometricScoreTerm"
+          }
+        },
+        "total": {
+          "type": "number"
+        }
+      }
+    },
+    "GeometricScoreBreakdown": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "baseline",
+        "minimum",
+        "maximum",
+        "delta_sum",
+        "total"
+      ],
+      "properties": {
+        "baseline": {
+          "type": "number"
+        },
+        "minimum": {
+          "type": "number"
+        },
+        "maximum": {
+          "type": "number"
+        },
+        "delta_sum": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        }
+      }
+    },
+    "GeometricScoreTerm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object_id",
+        "factor_code",
+        "weight",
+        "value",
+        "contribution",
+        "references"
+      ],
+      "properties": {
+        "object_id": {
+          "type": "integer"
+        },
+        "factor_code": {
+          "type": "string"
+        },
+        "weight": {
+          "type": "number"
+        },
+        "value": {
+          "type": "number"
+        },
+        "contribution": {
+          "type": "number"
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GeometricFactRef"
+          }
+        }
+      }
+    },
+    "HouseContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "theme_code"
+      ],
+      "properties": {
+        "theme_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "HouseModalityContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "label",
+        "accidental_strength",
+        "priority_delta",
+        "interpretation_weight"
+      ],
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "accidental_strength": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "priority_delta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "interpretation_weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MotionContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "motion_state",
+        "label",
+        "motion_family"
+      ],
+      "properties": {
+        "motion_state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "motion_family": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "NatalGeometryFacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "convention",
+        "house_scores",
+        "rulership_chains",
+        "essential_dignities",
+        "accidental_dignities",
+        "lunar_phase",
+        "sect"
+      ],
+      "properties": {
+        "convention": {
+          "type": "string"
+        },
+        "house_scores": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GeometricHouseScore"
+          },
+          "minItems": 12,
+          "maxItems": 12
+        },
+        "rulership_chains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RulershipChain"
+          }
+        },
+        "essential_dignities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GeometricDignity"
+          }
+        },
+        "accidental_dignities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GeometricDignity"
+          }
+        },
+        "lunar_phase": {
+          "$ref": "#/$defs/BasicLunarPhaseContext"
+        },
+        "sect": {
+          "$ref": "#/$defs/BasicSectContext"
+        }
+      }
+    },
+    "ObjectContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "role_label",
+        "nature",
+        "is_luminary",
+        "is_planet_symbolic",
+        "is_visible_to_naked_eye",
+        "signal_scoring"
+      ],
+      "properties": {
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "role_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nature": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_luminary": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_planet_symbolic": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_visible_to_naked_eye": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signal_scoring": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "position_priority_base",
+                "angle_priority_base",
+                "source_weight"
+              ],
+              "properties": {
+                "position_priority_base": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "angle_priority_base": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source_weight": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ObjectPositionFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "chart_object_id",
+        "object_code",
+        "object_name",
+        "zodiacal_reference_system_id",
+        "coordinate_reference_system_id",
+        "sign_id",
+        "sign_code",
+        "sign_name",
+        "house_id",
+        "house_number",
+        "house_name",
+        "motion_state_id",
+        "horizon_position_id",
+        "longitude_deg",
+        "latitude_deg",
+        "apparent_speed_deg_per_day",
+        "altitude_deg",
+        "is_visible",
+        "facts_json"
+      ],
+      "properties": {
+        "chart_object_id": {
+          "type": "integer"
+        },
+        "object_code": {
+          "type": "string"
+        },
+        "object_name": {
+          "type": "string"
+        },
+        "zodiacal_reference_system_id": {
+          "type": "integer"
+        },
+        "coordinate_reference_system_id": {
+          "type": "integer"
+        },
+        "sign_id": {
+          "type": "integer"
+        },
+        "sign_code": {
+          "type": "string"
+        },
+        "sign_name": {
+          "type": "string"
+        },
+        "house_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "house_number": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "house_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "motion_state_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "horizon_position_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "longitude_deg": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 360
+        },
+        "latitude_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "apparent_speed_deg_per_day": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "altitude_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_visible": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "facts_json": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "sign_context",
+                "house_context",
+                "house_modality",
+                "object_context",
+                "motion_context",
+                "visibility_context",
+                "calculation_profile"
+              ],
+              "properties": {
+                "sign_context": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/SignContext"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "house_context": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/HouseContext"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "house_modality": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/HouseModalityContext"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "object_context": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/ObjectContext"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "motion_context": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/MotionContext"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "angle_context": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/AngleContext"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "visibility_context": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/PositionVisibilityContext"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "calculation_profile": {
+                  "$ref": "#/$defs/CalculationProfileProvenance"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "PositionVisibilityContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "horizon_position_id",
+        "horizon_position",
+        "altitude_deg",
+        "is_visible",
+        "source"
+      ],
+      "properties": {
+        "horizon_position_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "horizon_position": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "altitude_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_visible": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ProfileDignityWeight": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "score_profile_id",
+        "essential_dignity_types_id",
+        "accidental_dignity_type_id",
+        "score_value",
+        "functional_weight",
+        "expression_weight",
+        "intensity_weight",
+        "essential_type_code"
+      ],
+      "properties": {
+        "score_profile_id": {
+          "type": "integer"
+        },
+        "essential_dignity_types_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "accidental_dignity_type_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "score_value": {
+          "type": "number"
+        },
+        "functional_weight": {
+          "type": "number"
+        },
+        "expression_weight": {
+          "type": "number"
+        },
+        "intensity_weight": {
+          "type": "number"
+        },
+        "essential_type_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ResolvedFactsInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "civil_date",
+        "civil_time",
+        "timezone",
+        "utc_offset_seconds",
+        "instant_utc",
+        "latitude_deg",
+        "longitude_deg",
+        "altitude_m",
+        "zodiacal_reference_system_id",
+        "coordinate_reference_system_id",
+        "house_system_id"
+      ],
+      "properties": {
+        "civil_date": {
+          "type": "string"
+        },
+        "civil_time": {
+          "type": "string"
+        },
+        "timezone": {
+          "type": "string"
+        },
+        "utc_offset_seconds": {
+          "type": "integer"
+        },
+        "instant_utc": {
+          "type": "string"
+        },
+        "latitude_deg": {
+          "type": "number"
+        },
+        "longitude_deg": {
+          "type": "number"
+        },
+        "altitude_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "zodiacal_reference_system_id": {
+          "type": "integer"
+        },
+        "coordinate_reference_system_id": {
+          "type": "integer"
+        },
+        "house_system_id": {
+          "type": "integer"
+        }
+      }
+    },
+    "ResolvedHouseCusp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "house_id",
+        "house_number",
+        "sign_id",
+        "longitude_deg",
+        "ruler_object_id",
+        "ruler_weight"
+      ],
+      "properties": {
+        "house_id": {
+          "type": "integer"
+        },
+        "house_number": {
+          "type": "integer"
+        },
+        "sign_id": {
+          "type": "integer"
+        },
+        "longitude_deg": {
+          "type": "number"
+        },
+        "ruler_object_id": {
+          "type": "integer"
+        },
+        "ruler_weight": {
+          "type": "number"
+        }
+      }
+    },
+    "RulershipChain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_object_id",
+        "steps",
+        "termination"
+      ],
+      "properties": {
+        "source_object_id": {
+          "type": "integer"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RulershipStep"
+          }
+        },
+        "termination": {
+          "$ref": "#/$defs/RulershipTermination"
+        }
+      }
+    },
+    "RulershipStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object_id",
+        "sign_id",
+        "ruler_object_id",
+        "weight"
+      ],
+      "properties": {
+        "object_id": {
+          "type": "integer"
+        },
+        "sign_id": {
+          "type": "integer"
+        },
+        "ruler_object_id": {
+          "type": "integer"
+        },
+        "weight": {
+          "type": "number"
+        }
+      }
+    },
+    "RulershipTermination": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "SelfRulership"
+          ],
+          "properties": {
+            "SelfRulership": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "index"
+              ],
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "MutualReception"
+          ],
+          "properties": {
+            "MutualReception": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "index"
+              ],
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "Cycle"
+          ],
+          "properties": {
+            "Cycle": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "index"
+              ],
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "SignContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "element",
+        "element_label",
+        "modality",
+        "modality_label",
+        "polarity",
+        "polarity_label",
+        "keywords"
+      ],
+      "properties": {
+        "element": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "element_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "modality": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "modality_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "polarity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "polarity_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "keywords": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

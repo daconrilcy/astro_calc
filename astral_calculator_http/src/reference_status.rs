@@ -2,6 +2,7 @@
 //! Ces verifications alimentent les routes de readiness et les diagnostics exposes
 //! aux consommateurs internes.
 
+#[cfg(feature = "swisseph-engine")]
 use astral_calculator::bootstrap::env::ephemeris_path_from_env;
 use astral_calculator::infra::db::{
     catalog_repository::CatalogRepository, projection_repository::ProjectionRepository,
@@ -37,21 +38,10 @@ pub struct ReferenceChecks {
 pub async fn check_reference_status(pool: &PgPool) -> ReferenceStatus {
     let references = ReferenceRepository::new(pool.clone());
     let catalogs = CatalogRepository::new(pool.clone());
-    let capabilities = ephemeris_capabilities();
-    let planetary_ready = capabilities
-        .iter()
-        .filter(|c| c.body < 10)
-        .fold(
-            std::collections::BTreeMap::<&str, usize>::new(),
-            |mut counts, c| {
-                if c.available {
-                    *counts.entry(&c.date).or_default() += 1;
-                }
-                counts
-            },
-        )
-        .values()
-        .any(|count| *count == 10);
+    let capabilities = tokio::task::spawn_blocking(ephemeris_capabilities)
+        .await
+        .unwrap_or_default();
+    let planetary_ready = planetary_sources_ready(&capabilities);
     let mut checks = ReferenceChecks {
         zodiac_signs: false,
         planets: false,
@@ -115,15 +105,20 @@ pub async fn check_reference_status(pool: &PgPool) -> ReferenceStatus {
 
 /// Verifie si les fichiers d'ephemerides attendus sont disponibles localement.
 pub fn ephemeris_files_present() -> bool {
-    let capabilities = ephemeris_capabilities();
+    planetary_sources_ready(&ephemeris_capabilities())
+}
+
+fn planetary_sources_ready(
+    capabilities: &[astral_calculator::astrology::ephemeris::SourceCapability],
+) -> bool {
     capabilities
         .iter()
-        .filter(|c| c.body < 10)
+        .filter(|probe| probe.body < 10)
         .fold(
             std::collections::BTreeMap::<&str, usize>::new(),
-            |mut counts, c| {
-                if c.available {
-                    *counts.entry(&c.date).or_default() += 1;
+            |mut counts, probe| {
+                if probe.available {
+                    *counts.entry(&probe.date).or_default() += 1;
                 }
                 counts
             },
@@ -134,8 +129,13 @@ pub fn ephemeris_files_present() -> bool {
 
 /// Décrit les capacités effectivement sondées, par date et corps.
 pub fn ephemeris_capabilities() -> Vec<astral_calculator::astrology::ephemeris::SourceCapability> {
-    astral_calculator::astrology::ephemeris::SwissEphemerisEngine::new(ephemeris_path_from_env())
-        .source_capabilities()
+    #[cfg(feature = "swisseph-engine")]
+    {
+        astral_calculator::astrology::ephemeris::SwissEphemerisEngine::new(ephemeris_path_from_env())
+            .source_capabilities()
+    }
+    #[cfg(not(feature = "swisseph-engine"))]
+    Vec::new()
 }
 
 /// Indique si le resume de references signale un etat totalement pret.
@@ -178,4 +178,92 @@ pub async fn ensure_ready(pool: &PgPool) -> Result<(), Value> {
         return Err(readiness_report(db_ok, &status));
     }
     Ok(())
+}
+
+/// Découverte du routeur candidat. Les sondes attestent uniquement leurs instants.
+pub async fn calculation_capabilities(pool: &PgPool) -> Value {
+    let references = ReferenceRepository::new(pool.clone());
+    let profiles = references.published_calculation_profiles().await.ok();
+    let zodiac = references.zodiacal_reference_systems().await.ok();
+    let coordinates = references.coordinate_reference_systems().await.ok();
+    let houses = references.house_systems().await.ok();
+    let zodiac: Vec<_> = zodiac
+        .into_iter()
+        .flatten()
+        .filter(|s| s.key == "tropical")
+        .map(|s| s.key)
+        .collect();
+    let coordinates: Vec<_> = coordinates
+        .into_iter()
+        .flatten()
+        .filter(|s| s.key == "geocentric")
+        .map(|s| s.key)
+        .collect();
+    let houses: Vec<_> = houses
+        .into_iter()
+        .flatten()
+        .filter(|s| {
+            astral_calculator::astrology::validation::validate_system_codes(
+                "tropical",
+                "geocentric",
+                &s.calculation_engine_code,
+            )
+            .is_ok()
+        })
+        .map(|s| s.code)
+        .collect();
+    let probes = tokio::task::spawn_blocking(ephemeris_capabilities)
+        .await
+        .unwrap_or_default();
+    let mut coverage = Vec::new();
+    if let Some(profiles) = &profiles {
+        for profile in profiles {
+            let Ok(objects) = references
+                .active_chart_objects(profile.reference_version_id)
+                .await
+            else {
+                continue;
+            };
+            let bodies: std::collections::BTreeSet<_> =
+                objects.iter().filter_map(|o| o.swe_id).collect();
+            if bodies.is_empty() {
+                continue;
+            }
+            let dates: std::collections::BTreeSet<_> = probes
+                .iter()
+                .filter(|probe| probe.available && bodies.contains(&probe.body))
+                .map(|probe| probe.date.clone())
+                .collect();
+            for date in dates {
+                if bodies.iter().all(|body| {
+                    probes
+                        .iter()
+                        .any(|probe| probe.date == date && probe.body == *body && probe.available)
+                }) {
+                    coverage.push(json!({"reference_version_id": profile.reference_version_id,
+                        "profile_code": profile.profile_code, "date": date}));
+                }
+            }
+        }
+    }
+    let available = cfg!(feature = "swisseph-engine")
+        && !coverage.is_empty()
+        && !zodiac.is_empty()
+        && !coordinates.is_empty()
+        && !houses.is_empty();
+    let modes = if available {
+        vec!["natal", "horoscope_daily_natal", "horoscope_period_natal"]
+    } else {
+        Vec::new()
+    };
+    json!({
+        "calculation_types": modes,
+        "astrology_profiles": profiles.as_deref().unwrap_or_default(),
+        "systems": {"zodiacal_reference_systems": zodiac, "coordinate_reference_systems": coordinates,
+            "house_systems": houses},
+        "time_precisions": ["exact", "approximate", "unknown"],
+        "ephemeris": {"engine": "swiss_ephemeris", "enabled": cfg!(feature = "swisseph-engine"),
+            "coverage_kind": "sampled_instants", "coverage": coverage, "probes": probes},
+        "references_available": profiles.is_some()
+    })
 }

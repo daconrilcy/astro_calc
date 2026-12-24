@@ -197,3 +197,219 @@ struct EngineReferenceLabels {
     motion_states: Vec<MotionStateReference>,
     accidental_condition_definitions: Vec<AccidentalDignityConditionReference>,
 }
+
+impl<N, S, H, L, R> EngineFacadeService<N, S, H, L, R>
+where
+    N: NatalCalculationCapability
+        + crate::features::natal::application::natal_calculation_service::CandidateNatalCapability,
+    S: SimplifiedNatalCapability,
+    H: HoroscopeCapability,
+    L: ProjectionCatalog,
+    R: ReferenceSystemResolver + NatalReferenceStore + Clone,
+{
+    /// Read exact facts without requiring the editorial renderer.
+    pub async fn calculate_natal_candidate_facts(
+        &self,
+        request: crate::domain::CandidateRequest<crate::domain::CandidateBirth>,
+        projection: crate::features::natal::application::natal_calculation_service::CandidateProjectionOptions,
+    ) -> Result<crate::engine::facts::NatalFacts, RuntimeError> {
+        build_candidate_facts(
+            &self
+                .natal
+                .candidate_natal_facts(request, projection)
+                .await?,
+        )
+    }
+
+    /// Build the selected projection from the same verified candidate.
+    pub async fn calculate_natal_candidate(
+        &self,
+        request: crate::domain::CandidateRequest<crate::domain::CandidateBirth>,
+        projection: crate::features::natal::application::natal_calculation_service::CandidateProjectionOptions,
+        projection_level: &str,
+        location_label: Option<&str>,
+    ) -> Result<crate::engine::CandidateNatalResponse, RuntimeError> {
+        if !matches!(projection_level, "compact" | "standard" | "rich" | "expert") {
+            return Err(RuntimeError::InvalidEngineRequest(
+                "invalid projection level".into(),
+            ));
+        }
+        let profile = self
+            .projections
+            .llm_projection_profile(LLM_PROJECTION_CONTRACT_VERSION, projection_level)
+            .await?;
+        let language = projection.language_code.clone();
+        let candidate = self.natal.candidate_natal(request, projection).await?;
+        let input = &candidate.input;
+        let labels = self
+            .load_engine_reference_labels(
+                input.zodiacal_reference_system_id,
+                input.coordinate_reference_system_id,
+                input.house_system_id,
+            )
+            .await?;
+        let llm_payload = crate::engine::projection::build_llm_projection_natal_v1(
+            &candidate.payload,
+            &profile,
+            &crate::engine::projection::LlmProjectionBuildContext {
+                birth_location_label: location_label.unwrap_or(""),
+                language_code: &language,
+                zodiac_label: &labels.zodiac_label,
+                coordinate_label: &labels.coordinate_label,
+                house_system_label: &labels.house_system_label,
+                house_axes: &labels.house_axes,
+                projection_reason_definitions: &candidate.catalog.projection_reason_definitions,
+                projection_label_definitions: &candidate.catalog.projection_label_definitions,
+                house_references: &labels.house_references,
+                angle_points: &labels.angle_points,
+                motion_states: &labels.motion_states,
+                accidental_condition_definitions: &labels.accidental_condition_definitions,
+                essential_dignity_rules: &candidate.catalog.essential_dignity_rules,
+            },
+        )?;
+        let contract_version = candidate
+            .payload
+            .chart_context
+            .payload_contract
+            .contract_version
+            .clone();
+        let calculation_result = crate::engine::EngineCalculationResult {
+            status: "completed".into(),
+            chart_calculation_id: candidate.chart_calculation_id,
+            engine_version: self.natal.options().engine_version.clone(),
+            ephemeris_version: self.natal.options().ephemeris_version.clone(),
+            raw_payload_contract_version: contract_version.clone(),
+            llm_projection_contract_version: LLM_PROJECTION_CONTRACT_VERSION.into(),
+        };
+        Ok(crate::engine::CandidateNatalResponse {
+            calculation_result,
+            facts: build_candidate_facts(&candidate.fact_data)?,
+            audit_payload: crate::engine::EngineAuditPayload {
+                contract_version,
+                payload: candidate.payload,
+            },
+            llm_payload,
+        })
+    }
+    /// Present only signs permitted by the selected interpretation profile.
+    pub async fn calculate_simplified_candidate(
+        &self,
+        request: crate::domain::CandidateRequest<crate::domain::CandidateBirth>,
+        projection: crate::features::natal::application::natal_calculation_service::CandidateProjectionOptions,
+    ) -> Result<crate::features::simplified::CandidateSimplifiedResponse<crate::engine::facts::NatalFacts>, RuntimeError>
+    where
+        S: crate::features::simplified::application::simplified_natal_service::CandidateSimplifiedCapability,
+    {
+        use crate::features::simplified::SimplifiedCalculatedFacts;
+        let interpretation_profile = request
+            .selection
+            .interpretation_profile_code
+            .clone()
+            .filter(|code| !code.trim().is_empty())
+            .ok_or_else(|| {
+                RuntimeError::InvalidEngineRequest("interpretation profile required".into())
+            })?;
+        let selection = if request.input.location.is_some() {
+            let (data, objects) = self.natal.candidate_sign_data(request, projection).await?;
+            let selection = self
+                .simplified
+                .present_candidate(
+                    Some(&data.chart.facts.positions),
+                    None,
+                    &objects,
+                    None,
+                    &interpretation_profile,
+                )
+                .await?;
+            let facts = build_candidate_facts(&data)?;
+            return Ok(
+                crate::features::simplified::CandidateSimplifiedResponse::from_selection(
+                    SimplifiedCalculatedFacts::Angular(facts),
+                    selection,
+                ),
+            );
+        } else {
+            let (summary, profile, objects) =
+                self.natal.candidate_sky_data(request, projection).await?;
+            let selection = self
+                .simplified
+                .present_candidate(
+                    None,
+                    Some(&summary),
+                    &objects,
+                    Some(&profile),
+                    &interpretation_profile,
+                )
+                .await?;
+            (summary, selection)
+        };
+        Ok(
+            crate::features::simplified::CandidateSimplifiedResponse::from_selection(
+                SimplifiedCalculatedFacts::Sky(selection.0),
+                selection.1,
+            ),
+        )
+    }
+}
+
+fn build_candidate_facts(
+    data: &crate::features::natal::application::natal_calculation_service::CandidateFactData,
+) -> Result<crate::engine::facts::NatalFacts, RuntimeError> {
+    crate::engine::facts::build_natal_facts(
+        &data.chart,
+        &data.profile,
+        &data.evidence,
+        &crate::engine::facts::NatalFactsContext {
+            objects: &data.objects,
+            references: &data.references,
+            house_system: &data.house_system,
+            essential_rules: &data.essential_rules,
+            zodiacal_system_label: &data.zodiacal_label,
+            coordinate_system_label: &data.coordinate_label,
+            sect: &data.sect,
+        },
+    )
+}
+
+impl<N, S, H, L, R> EngineFacadeService<N, S, H, L, R>
+where
+    N: NatalCalculationCapability,
+    S: SimplifiedNatalCapability,
+    H: HoroscopeCapability + crate::features::horoscope::application::CandidateHoroscopeCapability,
+    L: ProjectionCatalog,
+    R: ReferenceSystemResolver + NatalReferenceStore + Clone,
+{
+    /// Calculate the complete daily view using the authenticated chart identity.
+    pub async fn calculate_candidate_daily(
+        &self,
+        request: crate::domain::CandidateRequest<HoroscopeCalculationRequest>,
+        offsets: &std::collections::HashMap<String, i32>,
+        client_scope: &str,
+    ) -> Result<
+        crate::features::horoscope::application::CandidateHoroscopeResponse<
+            HoroscopeCalculationResponse,
+        >,
+        RuntimeError,
+    > {
+        self.horoscope
+            .candidate_daily(request, offsets, client_scope, self.natal.options())
+            .await
+    }
+
+    /// Calculate the complete period view using the authenticated chart identity.
+    pub async fn calculate_candidate_period(
+        &self,
+        request: crate::domain::CandidateRequest<HoroscopePeriodCalculationRequest>,
+        client_scope: &str,
+        house_system: Option<&str>,
+    ) -> Result<
+        crate::features::horoscope::application::CandidateHoroscopeResponse<
+            HoroscopePeriodCalculationResponse,
+        >,
+        RuntimeError,
+    > {
+        self.horoscope
+            .candidate_period(request, client_scope, self.natal.options(), house_system)
+            .await
+    }
+}

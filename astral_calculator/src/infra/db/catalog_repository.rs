@@ -20,6 +20,17 @@ pub struct CatalogRepository {
 
 #[async_trait]
 impl PayloadCatalogStore for CatalogRepository {
+    async fn geometric_payload_catalog(
+        &self,
+        product_code: &str,
+        payload_contract_version: &str,
+        reference_version_id: i32,
+    ) -> Result<BasicPayloadCatalog, RuntimeError> {
+        self.inner
+            .geometric_payload_catalog(product_code, payload_contract_version, reference_version_id)
+            .await
+    }
+
     async fn basic_payload_catalog(
         &self,
         product_code: &str,

@@ -3,6 +3,40 @@
 use super::*;
 
 impl RuntimeQueries {
+    /// Load only references used by geometric evidence.
+    pub async fn geometric_payload_catalog(
+        &self,
+        product_code: &str,
+        payload_contract_version: &str,
+        reference_version_id: i32,
+    ) -> Result<BasicPayloadCatalog, RuntimeError> {
+        let scoring = self
+            .basic_product_scoring_profile(product_code, payload_contract_version)
+            .await?;
+        let rules = self
+            .essential_dignity_rule_references(
+                reference_version_id,
+                scoring.essential_dignity_score_profile_id,
+            )
+            .await?;
+        let triggers = self.accidental_condition_triggers().await?;
+        let accidental = self
+            .accidental_scoring_params(scoring.accidental_scoring_params_id)
+            .await?;
+        let bands = self
+            .accidental_overall_polarity_bands(scoring.accidental_scoring_params_id)
+            .await?;
+        Ok(BasicPayloadCatalog::build(
+            scoring,
+            rules,
+            triggers,
+            accidental,
+            bands,
+            Vec::new(),
+            Vec::new(),
+        ))
+    }
+
     pub async fn basic_payload_catalog(
         &self,
         product_code: &str,

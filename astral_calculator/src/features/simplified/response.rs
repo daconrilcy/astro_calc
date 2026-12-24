@@ -111,3 +111,51 @@ pub struct ReadingHintResponse {
 
 pub const RECOMMENDED_SIMPLIFIED_PROFILE_CODE: &str = "natal_simplified";
 pub const READING_COMPLETENESS_V1: &str = "partial";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "scope", content = "data", rename_all = "snake_case")]
+pub enum SimplifiedCalculatedFacts<T> {
+    Angular(T),
+    Sky(crate::astrology::uncertainty::WindowSummary),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CandidateSimplifiedResponse<T> {
+    pub limitations: Vec<LimitationResponse>,
+    pub simplified_payload: SimplifiedPayloadEnvelope,
+    pub facts: SimplifiedCalculatedFacts<T>,
+    pub computed_scope: String,
+    pub sign_facts: Vec<SignFactResponse>,
+    pub ambiguous_facts: Vec<AmbiguousSignFactResponse>,
+    pub cusp_warnings: Vec<CuspWarningResponse>,
+    pub llm_payload: LlmPayloadControls,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CandidateSimplifiedSelection {
+    pub limitations: Vec<LimitationResponse>,
+    pub simplified_payload: SimplifiedPayloadEnvelope,
+    pub computed_scope: String,
+    pub sign_facts: Vec<SignFactResponse>,
+    pub ambiguous_facts: Vec<AmbiguousSignFactResponse>,
+    pub cusp_warnings: Vec<CuspWarningResponse>,
+    pub llm_payload: LlmPayloadControls,
+}
+
+impl<T> CandidateSimplifiedResponse<T> {
+    pub fn from_selection(
+        facts: SimplifiedCalculatedFacts<T>,
+        selection: CandidateSimplifiedSelection,
+    ) -> Self {
+        Self {
+            limitations: selection.limitations,
+            simplified_payload: selection.simplified_payload,
+            facts,
+            computed_scope: selection.computed_scope,
+            sign_facts: selection.sign_facts,
+            ambiguous_facts: selection.ambiguous_facts,
+            cusp_warnings: selection.cusp_warnings,
+            llm_payload: selection.llm_payload,
+        }
+    }
+}

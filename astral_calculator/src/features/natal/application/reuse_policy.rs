@@ -290,7 +290,8 @@ where
     let aspects = store.projection_aspects_in_tx(&mut tx, id).await?;
     let mut projection_facts = chart.facts.clone();
     projection_facts.aspects = aspects;
-    let (built, evidence) = build_candidate_projection(context, id, &projection_facts)?;
+    let (built, evidence) =
+        build_candidate_projection(context, id, &chart.facts, &projection_facts)?;
     if built.reference_version_id != context.input.reference_version_id
         || built.chart_calculation_id != id
         || built.product_code != context.projection.product_code
@@ -343,6 +344,7 @@ where
             built
         }
     };
+    let fact_data = super::workflow::CandidateFactData::from_context(&chart, &evidence, context);
     store.commit(tx).await?;
     Ok(super::natal_calculation_service::CandidateNatalResult {
         chart_calculation_id: id,
@@ -350,6 +352,9 @@ where
         evidence,
         payload,
         identity: chart.identity,
+        catalog: context.snapshot.catalog.clone(),
+        input: chart.input,
+        fact_data: std::sync::Arc::new(fact_data),
     })
 }
 
@@ -394,13 +399,14 @@ fn build_candidate_projection(
     context: &super::workflow::CandidateWorkflowContext<'_>,
     id: i32,
     facts: &crate::domain::CalculatedChartFacts,
+    labeled_facts: &crate::domain::CalculatedChartFacts,
 ) -> Result<(BasicPayload, crate::domain::GeometricEvidence), RuntimeError> {
     use crate::domain::InterpretationSignalRow;
     use crate::features::natal::payload::build::{
         build_candidate_payload, BasicPayloadBuilderInput,
     };
     let signals: Vec<_> = aggregate_basic_signals(
-        facts,
+        labeled_facts,
         &context.snapshot.catalog,
         &context.projection.language_code,
     )
@@ -435,4 +441,59 @@ fn build_candidate_projection(
         facts,
         context.profile,
     )
+}
+
+/// Revalide et sérialise les faits sans construire de projection éditoriale.
+pub(super) async fn read_candidate_facts<C, E>(
+    store: &C,
+    engine: std::sync::Arc<E>,
+    options: &crate::domain::RuntimeOptions,
+    context: &super::workflow::CandidateWorkflowContext<'_>,
+    id: i32,
+    hash: &str,
+    key: &str,
+) -> Result<super::workflow::CandidateFactData, RuntimeError>
+where
+    C: crate::application::ports::CandidateChartStore,
+    E: crate::astrology::ephemeris::EphemerisEngine + Send + Sync + 'static,
+{
+    use crate::application::chart_context::verify_candidate_async;
+    use crate::features::natal::payload::build::build_geometric_evidence;
+    use crate::shared::idempotency::advisory_lock_key;
+
+    let mut tx = store.begin().await?;
+    store
+        .lock_idempotency(&mut tx, advisory_lock_key(key))
+        .await?;
+    let chart = store
+        .read_candidate_in_tx(&mut tx, id)
+        .await?
+        .ok_or_else(|| RuntimeError::InvalidEngineRequest("candidate chart missing".into()))?;
+    if chart.input_hash != hash
+        || chart.identity.projection_reference_version_id != context.projection_version
+    {
+        return Err(RuntimeError::InvalidEngineRequest(
+            "candidate changed during fact reading".into(),
+        ));
+    }
+    verify_candidate_async(
+        &chart,
+        context.profile,
+        context.objects,
+        engine,
+        options,
+        &context.projection.client_scope,
+    )
+    .await?;
+    let evidence = build_geometric_evidence(
+        &chart.facts,
+        context.profile,
+        &context.snapshot.catalog,
+        &context.snapshot.accidental_conditions,
+        &context.snapshot.sect_affinities,
+        &context.snapshot.lunar_phases,
+    )?;
+    let facts = super::workflow::CandidateFactData::from_context(&chart, &evidence, context);
+    store.commit(tx).await?;
+    Ok(facts)
 }
