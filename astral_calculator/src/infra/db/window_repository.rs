@@ -248,20 +248,23 @@ fn bytes(identity: &WindowIdentity, aggregate: Option<&Value>) -> Result<i64> {
 
 async fn quota(
     tx: &mut Tx<'_>,
-    scope: &str,
+    access: &WindowAccess,
     exclude: Option<i64>,
     size: i64,
     limits: &WindowLimits,
 ) -> Result<()> {
     let (global_count, scope_count, global_bytes, scope_bytes): (i64, i64, i64, i64) =
         sqlx::query_as(
-            "SELECT count(*), count(*) FILTER (WHERE scope_hash=$1),
+            "SELECT count(*), count(*) FILTER (WHERE scope_hash=$1 AND (NOT $3::boolean OR secret_hash IS NOT DISTINCT FROM $4)),
              coalesce(sum(stored_bytes),0)::bigint,
-             coalesce(sum(stored_bytes) FILTER (WHERE scope_hash=$1),0)::bigint
-             FROM astral_calculation_windows WHERE ($2::bigint IS NULL OR id<>$2)",
+             coalesce(sum(stored_bytes) FILTER (WHERE scope_hash=$1 AND (NOT $3::boolean OR secret_hash IS NOT DISTINCT FROM $4)),0)::bigint
+             FROM astral_calculation_windows WHERE ($2::bigint IS NULL OR id<>$2)
+             ",
         )
-        .bind(scope)
+        .bind(&access.scope_hash)
         .bind(exclude)
+        .bind(access.quota_by_secret)
+        .bind(&access.secret_hash)
         .fetch_one(&mut **tx)
         .await?;
     let exceeds = |count: i64, volume: i64, max_count: u64, max_bytes: u64| {
@@ -368,7 +371,7 @@ impl WindowStore for WindowRepository {
             return Err(WindowStoreError::Missing);
         }
         let size = bytes(identity, None)?;
-        quota(&mut tx, &access.scope_hash, None, size, limits).await?;
+        quota(&mut tx, access, None, size, limits).await?;
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO astral_calculation_windows
              (scope_hash,key_hash,secret_hash,identity_hash,versions_json,provenance_json,state,
@@ -439,7 +442,7 @@ impl WindowStore for WindowRepository {
             return Err(WindowStoreError::Invalid);
         }
         let size = bytes(identity, Some(&advance.aggregate))?;
-        quota(&mut tx, &access.scope_hash, Some(row.id), size, limits).await?;
+        quota(&mut tx, access, Some(row.id), size, limits).await?;
         let state = if advance.completed {
             "completed"
         } else {

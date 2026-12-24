@@ -96,14 +96,17 @@ fn http_source_replay() {
 }
 
 async fn response(app: &axum::Router, request: Value) -> (u16, Value) {
+    let mut builder = Request::post("/v1/internal/calculations/natal")
+        .header("content-type", "application/json")
+        .header("x-api-key", std::env::var("P3_HTTP_KEY").unwrap());
+    if request["request"]["input"]["date"] == "2000-01-01"
+        && request["request"]["input"]["location"]["latitude_deg"] == 48.8566
+    {
+        builder = builder.header("idempotency-key", std::env::var("P3_HTTP_KEY").unwrap());
+    }
     let response = app
         .clone()
-        .oneshot(
-            Request::post("/v1/internal/calculations/natal")
-                .header("content-type", "application/json")
-                .body(Body::from(request.to_string()))
-                .unwrap(),
-        )
+        .oneshot(builder.body(Body::from(request.to_string())).unwrap())
         .await
         .unwrap();
     let status = response.status().as_u16();
@@ -113,16 +116,12 @@ async fn response(app: &axum::Router, request: Value) -> (u16, Value) {
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
-async fn http_child() {
-    let mode = std::env::var("P3_HTTP_MODE").unwrap();
-    let key = std::env::var("P3_HTTP_KEY").unwrap();
-    let mut state = build_test_state().await;
-    state.config.api_key = None;
-    let app = astral_calculator_http::build_app(state);
+async fn verify_capabilities(app: &axum::Router, key: &str, mode: &str) {
     let status = app
         .clone()
         .oneshot(
             Request::get("/v1/reference/status")
+                .header("x-api-key", key)
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -151,14 +150,52 @@ async fn http_child() {
             "{capabilities:?}"
         );
     }
-    let mut request = json!({
-        "request_contract_version":"astro_engine_request_v1", "idempotency_key":key,
-        "calculation":{"type":"natal","zodiacal_reference_system":"tropical",
-            "coordinate_reference_system":"geocentric","house_system":"placidus"},
-        "birth":{"date":"2000-01-01","time":"12:00:00","timezone":"UTC","time_precision":"exact",
-            "location":{"latitude":48.8566,"longitude":2.3522}},
-        "projection":{"contract_version":"llm_projection_natal_v1","level":"expert","language_code":"fr"}
-    });
+}
+
+async fn natal_request(pool: &sqlx::PgPool) -> Value {
+    let version: i32 = sqlx::query_scalar(
+        "SELECT id FROM astral_reference_versions WHERE version='calculation_2026_v1'",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    json!({
+        "request_contract_version":"astro_engine_request_v2", "calculation_type":"natal",
+        "request":{"subject_label":null,
+            "selection":{"astrology_profile":"traditional","reference_version_id":version,"interpretation_profile_code":"natal_basic"},
+            "input":{"date":"2000-01-01","precision":{"precision":"exact","time":"12:00:00","timezone":"UTC"},
+                "location":{"latitude_deg":48.8566,"longitude_deg":2.3522},
+                "systems":{"zodiacal_reference_system":"tropical","coordinate_reference_system":"geocentric","house_system":"placidus"}}},
+        "projection_level":"expert","language_code":"fr"
+    })
+}
+
+async fn verify_geometry_errors(app: &axum::Router, mut request: Value) {
+    // The same server also exercises date coverage and polar geometry.
+    request["request"]["input"]["date"] = json!("1750-01-01");
+    request.as_object_mut().unwrap().remove("idempotency_key");
+    let (code, body) = response(app, request.clone()).await;
+    assert_eq!(code, 422, "{body}");
+    assert_eq!(body["error"]["code"], "EPHEMERIS_OUT_OF_RANGE", "{body}");
+    request["request"]["input"]["date"] = json!("2000-01-01");
+    request["request"]["input"]["location"] = json!({"latitude_deg":69.65,"longitude_deg":18.96});
+    let (code, body) = response(app, request.clone()).await;
+    assert_eq!(code, 422, "{body}");
+    assert_eq!(body["error"]["code"], "INVALID_HOUSE_GEOMETRY", "{body}");
+    request["request"]["input"]["systems"]["house_system"] = json!("whole_sign");
+    let (code, body) = response(app, request).await;
+    assert_eq!(code, 200, "{body}");
+}
+
+async fn http_child() {
+    let mode = std::env::var("P3_HTTP_MODE").unwrap();
+    let key = std::env::var("P3_HTTP_KEY").unwrap();
+    let mut state = build_test_state().await;
+    state.config.api_key = Some(key.clone());
+    let pool = state.pool.clone();
+    let app = astral_calculator_http::build_app(state);
+    verify_capabilities(&app, &key, &mode).await;
+    let request = natal_request(&pool).await;
     let (code, body) = response(&app, request.clone()).await;
     if mode == "semo" || mode == "sepl" {
         assert_eq!(code, 503, "{body}");
@@ -168,13 +205,7 @@ async fn http_child() {
         } else {
             "sepl_18.se1"
         };
-        assert!(
-            body["error"]["message"]
-                .as_str()
-                .unwrap()
-                .contains(expected),
-            "{body}"
-        );
+        assert_eq!(body["error"]["details"]["source_file"], expected, "{body}");
         println!("P3_HTTP_RESULT=refused");
         return;
     }
@@ -183,20 +214,7 @@ async fn http_child() {
         .as_i64()
         .unwrap();
     if mode == "warm" {
-        // The same server also exercises date coverage and polar geometry.
-        request["birth"]["date"] = json!("1750-01-01");
-        request.as_object_mut().unwrap().remove("idempotency_key");
-        let (code, body) = response(&app, request.clone()).await;
-        assert_eq!(code, 422, "{body}");
-        assert_eq!(body["error"]["code"], "EPHEMERIS_OUT_OF_RANGE", "{body}");
-        request["birth"]["date"] = json!("2000-01-01");
-        request["birth"]["location"] = json!({"latitude":69.65,"longitude":18.96});
-        let (code, body) = response(&app, request.clone()).await;
-        assert_eq!(code, 422, "{body}");
-        assert_eq!(body["error"]["code"], "INVALID_HOUSE_GEOMETRY", "{body}");
-        request["calculation"]["house_system"] = json!("whole_sign");
-        let (code, body) = response(&app, request).await;
-        assert_eq!(code, 200, "{body}");
+        verify_geometry_errors(&app, request).await;
     }
     println!("P3_HTTP_RESULT={id}");
 }

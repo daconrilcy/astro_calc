@@ -6,8 +6,12 @@ pub fn unified_result_envelope(
     reading: &GenerateReadingResponse,
     reading_completeness: Option<String>,
     explanations: Option<serde_json::Value>,
+    protected: bool,
 ) -> serde_json::Value {
     let mut out = json!({ "reading": reading });
+    if protected {
+        out["reading_status"] = json!("available");
+    }
     if let Some(token_usage) = reading.token_usage() {
         out["token_usage"] = serde_json::to_value(token_usage).unwrap_or(serde_json::Value::Null);
     }

@@ -17,8 +17,8 @@ pub mod persistence;
 pub mod provider_catalog;
 pub mod run_audit_view;
 pub mod secrets;
-mod sql_script;
 pub mod telemetry;
+mod transaction;
 pub mod url_validator;
 
 pub use benchmark_catalog::{

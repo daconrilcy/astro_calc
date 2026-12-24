@@ -1,77 +1,247 @@
 openapi: 3.1.0
 info:
   title: astral_calculator_http
-  version: 1.0.0
-  description: API HTTP technique du moteur de calcul astral. Les appels inter-services utilisent les routes canoniques `/v1/internal/calculations/*`; les routes `/v1/calculations/*` restent exposees comme aliases legacy compatibles.
+  version: 2.0.0
+  description: Calcul astrologique avec sélection explicite du profil et de sa révision.
 servers:
   - url: http://astral_calculator_http:8080
-    description: Reseau Docker astral_net
   - url: http://localhost:8080
-    description: Hote local
 paths:
   /health/live:
     get:
-      summary: Liveness probe
+      summary: État du processus
       responses:
-        "200":
-          description: Process HTTP vivant
+        "200": { description: Processus vivant }
   /health/ready:
     get:
-      summary: Readiness probe
+      summary: Disponibilité du référentiel
       responses:
-        "200":
-          description: DB, referentiel et ephemerides OK
-        "503":
-          description: Service non pret (error_response_v1)
+        "200": { description: Service prêt }
+        "503": { description: Référentiel indisponible }
   /v1/contracts:
     get:
-      summary: Decouverte des contrats
+      summary: Contrats et capacités disponibles
       responses:
-        "200":
-          description: Liste des schemas et lien OpenAPI
+        "200": { description: Contrats et capacités }
+  /v1/reference/status:
+    get:
+      summary: État des références
+      responses:
+        "200": { description: État du référentiel }
   /v1/schemas/{version}:
     get:
-      summary: JSON Schema publie
+      summary: Schéma publié
       parameters:
         - name: version
           in: path
           required: true
-          schema:
-            type: string
+          schema: { type: string }
+      responses:
+        "200": { description: Schéma JSON }
+        "404": { description: Version inconnue }
+  /v1/internal/calculations/natal:
+    post:
+      summary: Calcul natal
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WindowKey'
+        - $ref: '#/components/parameters/WindowSecret'
+        - $ref: '#/components/parameters/WindowResume'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: './astro_engine_request_v2.schema.json' }
       responses:
         "200":
-          description: Schema JSON
-  /v1/reference/status:
-    get:
-      summary: Etat du referentiel astrologique
+          description: Résultat complet
+          content:
+            application/json:
+              schema: { $ref: './astro_engine_response_v2.schema.json' }
+        "202":
+          description: Progression de la fenêtre
+          content:
+            application/json:
+              schema: { $ref: './calculation_progress_v1.schema.json' }
+        "400": { description: Structure invalide }
+        "401": { description: Authentification requise }
+        "403": { description: Accès refusé }
+        "409": { description: Conflit de profil ou de reprise }
+        "422": { description: Contrat ou entrée incompatible }
+        "503": { description: Dépendance indisponible }
+        "504": { description: Délai dépassé }
+  /v1/internal/calculations/natal/simplified:
+    post:
+      summary: Calcul natal/simplified
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WindowKey'
+        - $ref: '#/components/parameters/WindowSecret'
+        - $ref: '#/components/parameters/WindowResume'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: './astro_simplified_natal_request_v2.schema.json' }
       responses:
         "200":
-          description: Checks referentiel
+          description: Résultat complet
+          content:
+            application/json:
+              schema: { $ref: './astro_simplified_natal_response_v2.schema.json' }
+        "202":
+          description: Progression de la fenêtre
+          content:
+            application/json:
+              schema: { $ref: './calculation_progress_v1.schema.json' }
+        "400": { description: Structure invalide }
+        "401": { description: Authentification requise }
+        "403": { description: Accès refusé }
+        "409": { description: Conflit de profil ou de reprise }
+        "422": { description: Contrat ou entrée incompatible }
+        "503": { description: Dépendance indisponible }
+        "504": { description: Délai dépassé }
+  /v1/internal/calculations/horoscope/daily-natal:
+    post:
+      summary: Calcul horoscope/daily-natal
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: './horoscope_calculation_request_v2.schema.json' }
+      responses:
+        "200":
+          description: Résultat complet
+          content:
+            application/json:
+              schema: { $ref: './horoscope_calculation_response_v2.schema.json' }
+        "400": { description: Structure invalide }
+        "401": { description: Authentification requise }
+        "403": { description: Accès refusé }
+        "409": { description: Conflit de profil ou de reprise }
+        "422": { description: Contrat ou entrée incompatible }
+        "503": { description: Dépendance indisponible }
+        "504": { description: Délai dépassé }
+  /v1/internal/calculations/horoscope/period/natal:
+    post:
+      summary: Calcul horoscope/period/natal
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: './horoscope_period_calculation_request_v2.schema.json' }
+      responses:
+        "200":
+          description: Résultat complet
+          content:
+            application/json:
+              schema: { $ref: './horoscope_period_calculation_response_v2.schema.json' }
+        "400": { description: Structure invalide }
+        "401": { description: Authentification requise }
+        "403": { description: Accès refusé }
+        "409": { description: Conflit de profil ou de reprise }
+        "422": { description: Contrat ou entrée incompatible }
+        "503": { description: Dépendance indisponible }
+        "504": { description: Délai dépassé }
   /v1/internal/calculations/validate:
     post:
-      summary: Valider un payload contre un schema (route interne canonique)
+      summary: Valider une demande et ses capacités
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
+              required: [schema_version, payload]
+              properties:
+                schema_version: { type: string }
+                payload: { type: object }
+      responses:
+        "200": { description: Demande valide }
+        "400": { description: Structure invalide }
+        "422": { description: Migration ou entrée requise }
+  /v1/calculations/natal:
+    post:
+      summary: Calcul natal
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WindowKey'
+        - $ref: '#/components/parameters/WindowSecret'
+        - $ref: '#/components/parameters/WindowResume'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: './astro_engine_request_v2.schema.json' }
       responses:
         "200":
-          description: Payload valide
-        "422":
-          description: error_response_v1 — `VALIDATION_FAILED` (payload ou schema invalide)
-  /v1/internal/calculations/natal:
-    x-candidate-operation:
-      request: { $ref: "./astro_engine_request_v2.schema.json" }
-      response: { $ref: "./astro_engine_response_v2.schema.json" }
-      windowHeaders:
-        - { $ref: '#/components/parameters/WindowKey' }
-        - { $ref: '#/components/parameters/WindowSecret' }
-        - { $ref: '#/components/parameters/WindowResume' }
-      progress: { $ref: './calculation_progress_v1.schema.json' }
+          description: Résultat complet
+          content:
+            application/json:
+              schema: { $ref: './astro_engine_response_v2.schema.json' }
+        "202":
+          description: Progression de la fenêtre
+          content:
+            application/json:
+              schema: { $ref: './calculation_progress_v1.schema.json' }
+        "400": { description: Structure invalide }
+        "401": { description: Authentification requise }
+        "403": { description: Accès refusé }
+        "409": { description: Conflit de profil ou de reprise }
+        "422": { description: Contrat ou entrée incompatible }
+        "503": { description: Dépendance indisponible }
+        "504": { description: Délai dépassé }
+  /v1/calculations/natal/simplified:
     post:
-      summary: Calcul natal (route interne canonique)
+      summary: Calcul natal/simplified
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WindowKey'
+        - $ref: '#/components/parameters/WindowSecret'
+        - $ref: '#/components/parameters/WindowResume'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: './astro_simplified_natal_request_v2.schema.json' }
+      responses:
+        "200":
+          description: Résultat complet
+          content:
+            application/json:
+              schema: { $ref: './astro_simplified_natal_response_v2.schema.json' }
+        "202":
+          description: Progression de la fenêtre
+          content:
+            application/json:
+              schema: { $ref: './calculation_progress_v1.schema.json' }
+        "400": { description: Structure invalide }
+        "401": { description: Authentification requise }
+        "403": { description: Accès refusé }
+        "409": { description: Conflit de profil ou de reprise }
+        "422": { description: Contrat ou entrée incompatible }
+        "503": { description: Dépendance indisponible }
+        "504": { description: Délai dépassé }
+  /v1/calculations/horoscope/daily-natal:
+    post:
+      summary: Calcul horoscope/daily-natal
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -79,28 +249,23 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              $ref: "./astro_engine_request_v1.schema.json"
+            schema: { $ref: './horoscope_calculation_request_v2.schema.json' }
       responses:
         "200":
-          description: astro_engine_response_v1
+          description: Résultat complet
           content:
             application/json:
-              schema:
-                $ref: "./astro_engine_response_v1.schema.json"
-        "422":
-          description: error_response_v1 — `VALIDATION_FAILED` ou `CALCULATION_FAILED`
-  /v1/internal/calculations/natal/simplified:
-    x-candidate-operation:
-      request: { $ref: "./astro_simplified_natal_request_v2.schema.json" }
-      response: { $ref: "./astro_simplified_natal_response_v2.schema.json" }
-      windowHeaders:
-        - { $ref: '#/components/parameters/WindowKey' }
-        - { $ref: '#/components/parameters/WindowSecret' }
-        - { $ref: '#/components/parameters/WindowResume' }
-      progress: { $ref: './calculation_progress_v1.schema.json' }
+              schema: { $ref: './horoscope_calculation_response_v2.schema.json' }
+        "400": { description: Structure invalide }
+        "401": { description: Authentification requise }
+        "403": { description: Accès refusé }
+        "409": { description: Conflit de profil ou de reprise }
+        "422": { description: Contrat ou entrée incompatible }
+        "503": { description: Dépendance indisponible }
+        "504": { description: Délai dépassé }
+  /v1/calculations/horoscope/period/natal:
     post:
-      summary: Calcul natal simplifie (route interne canonique)
+      summary: Calcul horoscope/period/natal
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -108,283 +273,85 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              $ref: "./astro_simplified_natal_request_v1.schema.json"
+            schema: { $ref: './horoscope_period_calculation_request_v2.schema.json' }
       responses:
         "200":
-          description: astro_simplified_natal_response_v1
+          description: Résultat complet
           content:
             application/json:
-              schema:
-                $ref: "./astro_simplified_natal_response_v1.schema.json"
-        "422":
-          description: error_response_v1 — entree invalide (`VALIDATION_FAILED`)
-  /v1/internal/calculations/horoscope/daily-natal:
-    x-candidate-operation:
-      request: { $ref: "./horoscope_calculation_request_v2.schema.json" }
-      response: { $ref: "./horoscope_calculation_response_v2.schema.json" }
-    post:
-      summary: Calcul horoscope quotidien depuis theme natal (route interne canonique)
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "./horoscope_calculation_request.schema.json"
-      responses:
-        "200":
-          description: horoscope_calculation_response
-          content:
-            application/json:
-              schema:
-                $ref: "./horoscope_calculation_response.schema.json"
-        "422":
-          description: error_response_v1 — `VALIDATION_FAILED` ou theme natal introuvable
-  /v1/internal/calculations/horoscope/period/natal:
-    x-candidate-operation:
-      request: { $ref: "./horoscope_period_calculation_request_v2.schema.json" }
-      response: { $ref: "./horoscope_period_calculation_response_v2.schema.json" }
-    post:
-      summary: Calcul horoscope periode depuis theme natal (route interne canonique)
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "./horoscope_period_calculation_request.schema.json"
-      responses:
-        "200":
-          description: horoscope_period_calculation_response
-          content:
-            application/json:
-              schema:
-                $ref: "./horoscope_period_calculation_response.schema.json"
-        "422":
-          description: error_response_v1 — `VALIDATION_FAILED` ou theme natal introuvable
+              schema: { $ref: './horoscope_period_calculation_response_v2.schema.json' }
+        "400": { description: Structure invalide }
+        "401": { description: Authentification requise }
+        "403": { description: Accès refusé }
+        "409": { description: Conflit de profil ou de reprise }
+        "422": { description: Contrat ou entrée incompatible }
+        "503": { description: Dépendance indisponible }
+        "504": { description: Délai dépassé }
   /v1/calculations/validate:
     post:
-      summary: Valider un payload contre un schema (alias legacy compatible)
+      summary: Valider une demande et ses capacités
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
+              required: [schema_version, payload]
+              properties:
+                schema_version: { type: string }
+                payload: { type: object }
       responses:
-        "200":
-          description: Payload valide
-        "422":
-          description: error_response_v1 — `VALIDATION_FAILED` (payload ou schema invalide)
-  /v1/calculations/natal:
-    x-candidate-operation:
-      request: { $ref: "./astro_engine_request_v2.schema.json" }
-      response: { $ref: "./astro_engine_response_v2.schema.json" }
-      windowHeaders:
-        - { $ref: '#/components/parameters/WindowKey' }
-        - { $ref: '#/components/parameters/WindowSecret' }
-        - { $ref: '#/components/parameters/WindowResume' }
-      progress: { $ref: './calculation_progress_v1.schema.json' }
-    post:
-      summary: Calcul natal (alias legacy compatible)
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "./astro_engine_request_v1.schema.json"
-      responses:
-        "200":
-          description: astro_engine_response_v1
-          content:
-            application/json:
-              schema:
-                $ref: "./astro_engine_response_v1.schema.json"
-        "422":
-          description: error_response_v1 — `VALIDATION_FAILED` ou `CALCULATION_FAILED`
-  /v1/calculations/natal/simplified:
-    x-candidate-operation:
-      request: { $ref: "./astro_simplified_natal_request_v2.schema.json" }
-      response: { $ref: "./astro_simplified_natal_response_v2.schema.json" }
-      windowHeaders:
-        - { $ref: '#/components/parameters/WindowKey' }
-        - { $ref: '#/components/parameters/WindowSecret' }
-        - { $ref: '#/components/parameters/WindowResume' }
-      progress: { $ref: './calculation_progress_v1.schema.json' }
-    post:
-      summary: Calcul natal simplifie (alias legacy compatible)
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "./astro_simplified_natal_request_v1.schema.json"
-      responses:
-        "200":
-          description: astro_simplified_natal_response_v1
-          content:
-            application/json:
-              schema:
-                $ref: "./astro_simplified_natal_response_v1.schema.json"
-        "422":
-          description: |
-            error_response_v1 — entree invalide (`VALIDATION_FAILED`) : contrat obsolete, format date,
-            date calendaire impossible, coordonnees hors bornes, heure sans timezone, JSON invalide.
-            Le calculateur n'utilise pas HTTP 400 pour ces erreurs metier.
-  /v1/calculations/horoscope/daily-natal:
-    x-candidate-operation:
-      request: { $ref: "./horoscope_calculation_request_v2.schema.json" }
-      response: { $ref: "./horoscope_calculation_response_v2.schema.json" }
-    post:
-      summary: Calcul horoscope quotidien depuis theme natal (alias legacy compatible)
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "./horoscope_calculation_request.schema.json"
-      responses:
-        "200":
-          description: horoscope_calculation_response
-          content:
-            application/json:
-              schema:
-                $ref: "./horoscope_calculation_response.schema.json"
-        "422":
-          description: error_response_v1 — `VALIDATION_FAILED` ou theme natal introuvable
-  /v1/calculations/horoscope/period/natal:
-    x-candidate-operation:
-      request: { $ref: "./horoscope_period_calculation_request_v2.schema.json" }
-      response: { $ref: "./horoscope_period_calculation_response_v2.schema.json" }
-    post:
-      summary: Calcul horoscope periode depuis theme natal (alias legacy compatible)
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "./horoscope_period_calculation_request.schema.json"
-      responses:
-        "200":
-          description: horoscope_period_calculation_response
-          content:
-            application/json:
-              schema:
-                $ref: "./horoscope_period_calculation_response.schema.json"
-        "422":
-          description: error_response_v1 — `VALIDATION_FAILED` ou theme natal introuvable
+        "200": { description: Demande valide }
+        "400": { description: Structure invalide }
+        "422": { description: Migration ou entrée requise }
   /v1/internal/calculations/natal/facts:
-    x-candidate-operation:
-      windowHeaders:
-        - { $ref: '#/components/parameters/WindowKey' }
-        - { $ref: '#/components/parameters/WindowSecret' }
-        - { $ref: '#/components/parameters/WindowResume' }
     post:
-      x-candidate-only: true
       summary: Faits natals sans projection éditoriale
       security:
         - bearerAuth: []
         - apiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WindowKey'
+        - $ref: '#/components/parameters/WindowSecret'
+        - $ref: '#/components/parameters/WindowResume'
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: "./astro_engine_request_v2.schema.json"
+            schema: { $ref: './astro_engine_request_v2.schema.json' }
       responses:
         "200":
-          description: natal_facts_v1
+          description: Faits complets
           content:
             application/json:
-              schema:
-                oneOf:
-                  - { $ref: "./natal_facts_v1.schema.json" }
-                  - allOf:
-                      - { $ref: "./astro_engine_response_v2.schema.json" }
-                      - { type: object, required: [status], properties: { status: { const: complete } } }
+              schema: { $ref: './natal_facts_v1.schema.json' }
         "202":
-          description: Progression sans résultat partiel
+          description: Progression de la fenêtre
           content:
             application/json:
-              schema:
-                $ref: "./calculation_progress_v1.schema.json"
-  /openapi.yaml:
-    get:
-      summary: Cette specification OpenAPI
-      responses:
-        "200":
-          description: OpenAPI YAML
+              schema: { $ref: './calculation_progress_v1.schema.json' }
+        "401": { description: Authentification requise }
+        "403": { description: Accès refusé }
+        "409": { description: Conflit }
+        "422": { description: Entrée incompatible }
+        "503": { description: Dépendance indisponible }
 components:
-  schemas:
-    astro_engine_request_v2:
-      $ref: "./astro_engine_request_v2.schema.json"
-    astro_engine_response_v2:
-      $ref: "./astro_engine_response_v2.schema.json"
-    astro_simplified_natal_request_v2:
-      $ref: "./astro_simplified_natal_request_v2.schema.json"
-    astro_simplified_natal_response_v2:
-      $ref: "./astro_simplified_natal_response_v2.schema.json"
-    horoscope_calculation_request_v2:
-      $ref: "./horoscope_calculation_request_v2.schema.json"
-    horoscope_calculation_response_v2:
-      $ref: "./horoscope_calculation_response_v2.schema.json"
-    horoscope_period_calculation_request_v2:
-      $ref: "./horoscope_period_calculation_request_v2.schema.json"
-    horoscope_period_calculation_response_v2:
-      $ref: "./horoscope_period_calculation_response_v2.schema.json"
-    natal_facts_v1:
-      $ref: "./natal_facts_v1.schema.json"
-    calculation_progress_v1:
-      $ref: "./calculation_progress_v1.schema.json"
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+    apiKeyAuth: { type: apiKey, in: header, name: x-api-key }
   parameters:
     WindowKey:
       name: idempotency-key
       in: header
-      required: false
-      description: Clé stable de la soumission, obligatoire pour une fenêtre.
-      schema: { type: string, minLength: 1, maxLength: 128 }
+      schema: { type: string, maxLength: 128 }
     WindowSecret:
       name: x-window-resume-secret
       in: header
-      required: false
-      description: Secret hexadécimal propre à la fenêtre, obligatoire dès sa création et pour sa reprise.
-      schema: { type: string, minLength: 32, maxLength: 128, pattern: '^[0-9a-fA-F]+$' }
+      schema: { type: string }
     WindowResume:
       name: x-window-resume
       in: header
-      required: false
-      description: Envoyer true pour reprendre la fenêtre avec la clé et le secret d'origine.
-      schema: { type: string, const: 'true' }
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-    apiKeyAuth:
-      type: apiKey
-      in: header
-      name: X-API-Key
-
-x-candidate-contracts:
-  activation: coordinated-with-client-migration
-  internalFactsPath: /v1/internal/calculations/natal/facts
-  progressResponse:
-    description: HTTP 202 without a partial result
-    schema:
-      $ref: "./calculation_progress_v1.schema.json"
+      schema: { type: boolean }

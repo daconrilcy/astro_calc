@@ -14,17 +14,20 @@ async fn gateway_llm_client_does_not_retry_horoscope_period_on_http_408() {
     let attempts = Arc::new(AtomicUsize::new(0));
     let base_url = spawn_stub(
         attempts.clone(),
-        vec![StubResponse::new(408, "Request Timeout")],
+        vec![StubResponse::new(408, "private-recipe-secret")],
     )
     .await;
     let client = HttpLlmClient::new(base_url, None, 5_000).expect("client");
 
     let error = client
-        .render_horoscope_period(&json!({ "request": "period-basic" }))
+        .render_horoscope_period_gateway(&json!({ "request": "period-basic" }))
         .await
         .expect_err("period timeout must not be retried");
 
-    assert!(error.to_string().contains("timed out"));
+    assert!(matches!(
+        error,
+        astral_gateway::error::GatewayError::Timeout
+    ));
     assert_eq!(attempts.load(Ordering::SeqCst), 1);
 }
 
@@ -42,7 +45,7 @@ async fn gateway_llm_client_does_not_retry_horoscope_period_on_validation_422() 
     let client = HttpLlmClient::new(base_url, None, 5_000).expect("client");
 
     let error = client
-        .render_horoscope_period(&json!({ "request": "period-basic" }))
+        .render_horoscope_period_gateway(&json!({ "request": "period-basic" }))
         .await
         .expect_err("validation errors must not be retried");
 
@@ -64,7 +67,7 @@ async fn gateway_llm_client_retries_daily_on_http_408() {
     let client = HttpLlmClient::new(base_url, None, 5_000).expect("client");
 
     let response = client
-        .render_horoscope_daily(&json!({ "request": "daily-basic" }))
+        .render_horoscope_daily_gateway(&json!({ "request": "daily-basic" }))
         .await
         .expect("daily timeout should retry once");
 

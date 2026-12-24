@@ -97,7 +97,6 @@ $scripts = @(
         Path = Join-Path $PSScriptRoot "03_integration_catalog_services.e2e.ps1"
         Name = "Integration catalogue services"
         Args = @{
-            CalculatorUrl = $CalculatorUrl
             LlmUrl = $LlmUrl
             ReadyTimeoutSec = $ReadyTimeoutSec
             PollTimeoutSec = $PollTimeoutSec
@@ -107,7 +106,6 @@ $scripts = @(
         Path = Join-Path $PSScriptRoot "04_horoscope_premium_daily.e2e.ps1"
         Name = "Horoscope premium daily"
         Args = @{
-            CalculatorUrl = $CalculatorUrl
             LlmUrl = $LlmUrl
             ReadyTimeoutSec = $ReadyTimeoutSec
             PollTimeoutSec = $PollTimeoutSec
@@ -231,17 +229,14 @@ Add-ReportLine "### Calculator endpoints"
 Add-ReportLine ""
 Add-ReportLine "- GET /v1/contracts"
 Add-ReportLine "- GET /v1/schemas/{version}"
-Add-ReportLine "- POST /v1/internal/calculations/validate"
 Add-ReportLine "- POST /v1/internal/calculations/natal"
 Add-ReportLine "- POST /v1/internal/calculations/natal/simplified"
-Add-ReportLine "- POST /v1/internal/calculations/horoscope/daily-natal"
 Add-ReportLine ""
 Add-ReportLine "### LLM endpoints"
 Add-ReportLine ""
 Add-ReportLine "- GET /v1/contracts"
 Add-ReportLine "- GET /v1/providers"
 Add-ReportLine "- GET /v1/schemas/{schema_version}"
-Add-ReportLine "- POST /v1/readings/validate"
 Add-ReportLine "- GET /v1/services"
 Add-ReportLine "- GET /v1/services/{service_code}/contract"
 Add-ReportLine "- POST /v1/jobs"

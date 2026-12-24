@@ -1,0 +1,29 @@
+{
+  "request_contract_version": "astro_engine_request_v2",
+  "calculation_type": "natal",
+  "request": {
+    "selection": {
+      "astrology_profile": "traditional",
+      "reference_version_id": 2
+    },
+    "input": {
+      "date": "1990-01-02",
+      "precision": {
+        "precision": "exact",
+        "time": "03:04:05",
+        "timezone": "Europe/Paris"
+      },
+      "location": {
+        "latitude_deg": 48.8566,
+        "longitude_deg": 2.3522
+      },
+      "systems": {
+        "zodiacal_reference_system": "tropical",
+        "coordinate_reference_system": "geocentric",
+        "house_system": "placidus"
+      }
+    }
+  },
+  "projection_level": "rich",
+  "language_code": "fr"
+}

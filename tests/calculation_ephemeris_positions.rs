@@ -7,9 +7,8 @@ use astral_calculator::astrology::house_geometry::house_number_from_cusps;
 use astral_calculator::astrology::motion::motion_state_for_speed;
 use astral_calculator::astrology::zodiac::zodiac_slot_for_longitude;
 use astral_calculator::domain::NatalChartInput;
-use astral_calculator::features::simplified::{
-    calculate_simplified_natal, AstroSimplifiedNatalRequest,
-};
+use astral_calculator::features::simplified::application::simplified_natal_service::CandidateSimplifiedCapability;
+use astral_calculator::features::simplified::application::SimplifiedNatalService;
 use astral_calculator::infra::db::reference_repository::ReferenceRepository;
 use astral_calculator::infra::db::simplified_catalog_repository::SimplifiedCatalogRepository;
 use chrono::{DateTime, TimeZone, Utc};
@@ -33,7 +32,6 @@ async fn shared_positions_preserve_boundaries_and_local_geometry() {
         .await
         .unwrap();
     let repo = ReferenceRepository::new(pool.clone());
-    let catalog = SimplifiedCatalogRepository::new(pool);
     let version = repo.default_reference_version_id().await.unwrap();
     let house = repo.house_system_id_by_code("placidus").await.unwrap();
     let zodiac = repo
@@ -96,30 +94,20 @@ async fn shared_positions_preserve_boundaries_and_local_geometry() {
             sun.house_number,
             house_number_from_cusps(sun.longitude_deg, &chart.house_cusps)
         );
-        let request: AstroSimplifiedNatalRequest = serde_json::from_value(serde_json::json!({
-            "request_contract_version":"astro_simplified_natal_request_v1",
-            "birth":{"date":"2024-03-20","time":format!("03:06:{second:02}"),"timezone":"UTC",
-                "location":{"latitude":48.8566,"longitude":2.3522}}
-        }))
-        .unwrap();
-        let mut planetary_request = request.clone();
-        planetary_request.birth.location = None;
-        let planetary =
-            calculate_simplified_natal(&repo, &catalog, &engine, &path(), planetary_request)
-                .await
-                .unwrap();
-        let planetary_sun = planetary
-            .facts
-            .iter()
-            .find(|p| p.object_code == "sun")
-            .unwrap();
-        assert_eq!(planetary_sun.sign_code, sun.sign_code);
-        assert_eq!(planetary_sun.longitude_deg, Some(sun.longitude_deg));
-        let simple = calculate_simplified_natal(&repo, &catalog, &engine, &path(), request)
+        let service =
+            SimplifiedNatalService::new(SimplifiedCatalogRepository::new(repo.pool().clone()));
+        let selection = service
+            .present_candidate(
+                Some(&chart.positions),
+                None,
+                &context.chart_objects,
+                None,
+                "natal_simplified",
+            )
             .await
             .unwrap();
-        let simple_sun = simple
-            .facts
+        let simple_sun = selection
+            .sign_facts
             .iter()
             .find(|p| p.object_code == "sun")
             .unwrap();

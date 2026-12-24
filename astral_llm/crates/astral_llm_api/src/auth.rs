@@ -60,3 +60,43 @@ fn is_public_path(path: &str) -> bool {
     ) || path.starts_with("/v1/schemas/")
         || path.starts_with("/v1/services")
 }
+
+/// Identité technique vérifiée, y compris lorsque le middleware est désactivé.
+pub(crate) fn authenticated_key_id(
+    headers: &axum::http::HeaderMap,
+    state: &AppState,
+) -> Option<String> {
+    let auth = unique_header(headers, "authorization")?;
+    let key = unique_header(headers, "x-api-key")?;
+    let token = match (auth, key) {
+        (Some(value), None) => bearer_token(Some(value))?,
+        (None, Some(value)) => value.to_str().ok()?,
+        _ => return None,
+    };
+    let expected = state
+        .config
+        .api_key
+        .as_deref()
+        .filter(|key| !key.is_empty())?;
+    if !constant_time_eq(token, expected) {
+        return None;
+    }
+    Some(format!(
+        "key:{}",
+        astral_llm_infra::hash_json(&serde_json::json!(token))
+    ))
+}
+
+/// Distingue un en-tête absent d'un en-tête répété.
+pub(crate) fn unique_header<'a>(
+    headers: &'a axum::http::HeaderMap,
+    name: &'static str,
+) -> Option<Option<&'a axum::http::HeaderValue>> {
+    let mut values = headers.get_all(name).iter();
+    let first = values.next();
+    if values.next().is_some() {
+        None
+    } else {
+        Some(first)
+    }
+}

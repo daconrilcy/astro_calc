@@ -1,18 +1,18 @@
+mod integration_job_audit;
+
 use astral_llm_application::{
     build_provider_map, IntegrationJobExecutor, ModelCapabilityRegistry, PromptCompiler,
     ProviderCircuitBreaker, ProviderRouter, ResponseValidator, SchemaRegistry,
 };
-use astral_llm_application::{core::calculator::CalculatorPort, IntegrationJobValidator};
+use astral_llm_application::{
+    core::calculator::{CalculatorPort, CalculatorReply},
+    IntegrationJobValidator,
+};
 use astral_llm_application::{supports_integration_service, unified_result_envelope};
 use astral_llm_domain::integration::{CalculationMode, IntegrationService, ServiceAvailability};
 use astral_llm_domain::{
-    astrologer_profile::{JargonLevel, ToneProfile, WordingStyle},
-    engine_params::EngineParams,
-    generation_request::{AudienceLevel, GenerateReadingRequest, ProductContext},
-    output_contract::{GenerationMode, OutputFormat, ResponseContract},
     provider::{ProviderCapabilities, ProviderKind},
-    AstroCalculationPayload, AstrologerProfile, EngineDefaults, FallbackPolicy, GenerationError,
-    PrivacyPolicy, ServiceLimits,
+    EngineDefaults, FallbackPolicy, GenerationError, PrivacyPolicy, ServiceLimits,
 };
 use astral_llm_infra::{
     bootstrap_astro_basis_roles, bootstrap_domains, bootstrap_interpretation_profiles,
@@ -23,6 +23,9 @@ use astral_llm_providers::{
     ProviderGenerationResponse,
 };
 use async_trait::async_trait;
+#[path = "integration_job_rejections.rs"]
+mod rejections;
+
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -34,14 +37,24 @@ fn service(
 ) -> IntegrationService {
     IntegrationService {
         service_code: service_code.into(),
-        profile_code: "natal_basic".into(),
+        profile_code: if service_code == "natal_simplified" {
+            "natal_simplified"
+        } else {
+            "natal_basic"
+        }
+        .into(),
         product_code: "natal_prompter".into(),
         label_fr: "Service".into(),
         description_fr: "Service".into(),
         orchestration_mode: orchestration_mode.into(),
         orchestration_mode_typed: None,
         calculation_mode,
-        service_request_contract: "integration_job_request_v1".into(),
+        service_request_contract: if service_code.ends_with("_from_payload") {
+            "integration_job_request_v1"
+        } else {
+            "integration_job_request_v2"
+        }
+        .into(),
         payload_contract: payload_contract.into(),
         service_response_contract: "integration_job_response_v1".into(),
         public_request_contract: None,
@@ -72,7 +85,74 @@ fn test_catalog() -> Arc<CanonicalCatalog> {
 }
 
 struct FixtureCalculator {
-    natal_response: Option<serde_json::Value>,
+    natal_response: Option<CalculatorReply>,
+}
+
+#[tokio::test]
+async fn windows_and_progress_never_call_the_reading_provider() {
+    let catalog: serde_json::Value =
+        serde_json::from_str(include_str!("../json_db/llm_integration_services.json")).unwrap();
+    for (code, mode, contract) in [
+        (
+            "natal_basic",
+            CalculationMode::FullNatal,
+            "astro_engine_request_v2",
+        ),
+        (
+            "natal_simplified",
+            CalculationMode::SimplifiedNatal,
+            "astro_simplified_natal_request_v2",
+        ),
+    ] {
+        let payload = catalog["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["service_code"] == code)
+            .unwrap()["example_request_json"]["payload"]
+            .clone();
+        for reply in [
+            CalculatorReply::Progress {
+                cursor: 2,
+                total: 8,
+            },
+            CalculatorReply::Complete(
+                serde_json::json!({"status": "complete", "result": {"facts": {}}}),
+            ),
+        ] {
+            let provider = Arc::new(CaptureProvider::new(ProviderKind::OpenAi));
+            let use_case = use_case_with_capture(provider.clone());
+            let calculator = FixtureCalculator {
+                natal_response: Some(reply.clone()),
+            };
+            let executor = IntegrationJobExecutor::new(&calculator, &use_case);
+            let service = service(code, "unified_from_birth", mode, contract);
+            let job = astral_llm_application::ValidatedIntegrationJob {
+                service_code: code.into(),
+                profile_code: service.profile_code.clone(),
+                envelope: serde_json::Value::Null,
+                payload: payload.clone(),
+                user_language: "fr".into(),
+                audience_level: "beginner".into(),
+            };
+            let result = executor
+                .execute(&service, &job, Some("reserved-id"))
+                .await
+                .unwrap();
+            assert_eq!(result.run_id, "reserved-id");
+            match result.outcome {
+                astral_llm_application::UnifiedReadingOutcome::Progress(progress) => {
+                    assert_eq!(progress, serde_json::json!({"cursor": 2, "total": 8}));
+                }
+                astral_llm_application::UnifiedReadingOutcome::Json(value) => {
+                    assert_eq!(value["reading_status"], "unavailable");
+                    assert!(value["reading"].is_null());
+                }
+                _ => panic!("window must not generate a reading"),
+            }
+            assert!(provider.requests.lock().await.is_empty());
+        }
+    }
 }
 
 impl FixtureCalculator {
@@ -83,17 +163,13 @@ impl FixtureCalculator {
     }
 
     fn full_natal() -> Self {
-        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("..")
-            .join("..");
-        let raw =
-            std::fs::read_to_string(root.join(
-                "contracts/integration/examples/natal_calculation_response_v1.paris_1990.json",
-            ))
-            .expect("natal calculation response fixture");
+        let raw = include_str!(
+            "../contracts/integration/examples/natal_calculation_response_v2.paris_1990.json"
+        );
+        let response: serde_json::Value =
+            serde_json::from_str(raw).expect("valid natal fixture json");
         Self {
-            natal_response: Some(serde_json::from_str(&raw).expect("valid natal fixture json")),
+            natal_response: Some(CalculatorReply::Complete(response)),
         }
     }
 }
@@ -102,14 +178,17 @@ impl CalculatorPort for FixtureCalculator {
     async fn calculate_simplified_natal(
         &self,
         _request: &serde_json::Value,
-    ) -> Result<serde_json::Value, GenerationError> {
-        unreachable!("from-payload jobs do not call the calculator")
+    ) -> Result<CalculatorReply, GenerationError> {
+        Ok(self
+            .natal_response
+            .clone()
+            .expect("fixture calculator missing simplified response"))
     }
 
     async fn calculate_natal(
         &self,
         _request: &serde_json::Value,
-    ) -> Result<serde_json::Value, GenerationError> {
+    ) -> Result<CalculatorReply, GenerationError> {
         Ok(self
             .natal_response
             .clone()
@@ -120,14 +199,20 @@ impl CalculatorPort for FixtureCalculator {
         &self,
         _request: &serde_json::Value,
     ) -> Result<serde_json::Value, GenerationError> {
-        unreachable!("from-payload jobs do not call the calculator")
+        Err(GenerationError::new(
+            astral_llm_domain::GenerationErrorCode::InvalidInput,
+            "calculator request rejected",
+        ))
     }
 
     async fn calculate_horoscope_period_natal(
         &self,
         _request: &serde_json::Value,
     ) -> Result<serde_json::Value, GenerationError> {
-        unreachable!("from-payload jobs do not call the calculator")
+        Err(GenerationError::new(
+            astral_llm_domain::GenerationErrorCode::InvalidInput,
+            "calculator request rejected",
+        ))
     }
 }
 
@@ -167,13 +252,20 @@ impl LlmProvider for CaptureProvider {
 fn use_case_with_capture(
     provider: Arc<CaptureProvider>,
 ) -> astral_llm_application::GenerateReadingUseCase {
+    use_case_with_persistence(provider, None)
+}
+
+fn use_case_with_persistence(
+    provider: Arc<CaptureProvider>,
+    persistence: Option<astral_llm_application::reading_persistence::SharedReadingPersistence>,
+) -> astral_llm_application::GenerateReadingUseCase {
     let router = ProviderRouter::new(
         build_provider_map(vec![provider]),
         FallbackPolicy::disabled(),
         Arc::new(ModelCapabilityRegistry::bootstrap_dev_fallback()),
         PrivacyPolicy::default(),
         Arc::new(ProviderCircuitBreaker::new(5, 60)),
-        None,
+        persistence.clone(),
     );
     let prompts = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../prompts");
     astral_llm_application::GenerateReadingUseCase::new(
@@ -188,60 +280,8 @@ fn use_case_with_capture(
         test_catalog(),
         PrivacyPolicy::default(),
         true,
-        None,
+        persistence,
     )
-}
-
-fn from_payload_request() -> GenerateReadingRequest {
-    GenerateReadingRequest {
-        request_id: Some("job-test".into()),
-        idempotency_key: None,
-        product_context: ProductContext {
-            product_code: "natal_prompter".into(),
-            interpretation_profile_code: Some("natal_basic".into()),
-            user_language: "fr".into(),
-            audience_level: AudienceLevel::Beginner,
-        },
-        astro_result: AstroCalculationPayload {
-            contract_version: "natal_structured_v14".into(),
-            chart_type: "natal".into(),
-            data: serde_json::json!({
-                "planets": {
-                    "sun": { "house": 10, "sign": "taurus" },
-                    "moon": { "house": 6, "sign": "capricorn" }
-                },
-                "angles": {
-                    "mc": { "sign": "aries" }
-                }
-            }),
-        },
-        astrologer_profile: AstrologerProfile {
-            profile_id: None,
-            name: None,
-            tone: ToneProfile::Warm,
-            jargon_level: JargonLevel::Beginner,
-            wording_style: WordingStyle::Clear,
-            preferred_domains: vec!["identity".into(), "career".into()],
-            forbidden_wording: vec![],
-            custom_instructions: None,
-        },
-        engine: EngineParams {
-            provider: None,
-            model: None,
-            allow_fallback: true,
-            ..Default::default()
-        },
-        response_contract: ResponseContract {
-            output_schema_version: "natal_reading_v1".into(),
-            generation_mode: GenerationMode::SinglePass,
-            format: OutputFormat::StructuredJson,
-            chapters: vec![],
-            global_max_tokens: None,
-            include_astro_sources: true,
-            include_legal_disclaimer: true,
-        },
-        safety_policy: None,
-    }
 }
 
 #[test]
@@ -250,7 +290,7 @@ fn supports_horoscope_services_from_shared_registry() {
         astral_contracts::HOROSCOPE_FREE_DAILY_SERVICE_CODE,
         "calculator_then_llm",
         CalculationMode::None,
-        "horoscope_daily_natal_request",
+        "horoscope_daily_natal_request_v3",
     );
 
     assert!(supports_integration_service(&service));
@@ -262,13 +302,13 @@ fn supports_simplified_and_full_natal_for_current_orchestrations() {
         "natal_simplified",
         "calculator_then_llm",
         CalculationMode::SimplifiedNatal,
-        "astro_simplified_natal_request_v1",
+        "astro_simplified_natal_request_v2",
     );
     let full = service(
         "natal_basic",
         "legacy_unified",
         CalculationMode::FullNatal,
-        "astro_engine_request_v1",
+        "astro_engine_request_v2",
     );
 
     assert!(supports_integration_service(&simplified));
@@ -320,80 +360,40 @@ fn supports_interpretation_only_from_payload_and_rejects_others() {
     assert!(!supports_integration_service(&none_mode));
 }
 
-#[tokio::test]
-async fn from_payload_job_exposes_explanations_and_injects_neutral_prompt_block() {
-    let provider = Arc::new(CaptureProvider::new(ProviderKind::OpenAi));
-    let use_case = use_case_with_capture(provider.clone());
-    let calculator = FixtureCalculator::unused();
-    let executor = IntegrationJobExecutor::new(&calculator, &use_case);
-    let mut service = service(
+#[test]
+fn retired_from_payload_job_is_rejected_at_submission() {
+    let mut retired = service(
         "natal_basic_from_payload",
         "interpretation_only",
         CalculationMode::None,
         "generate_reading_request_v1",
     );
-    service.availability = ServiceAvailability::Active;
-
+    retired.availability = ServiceAvailability::Deprecated;
     let body = serde_json::json!({
-        "service_code": "natal_basic_from_payload",
-        "payload": serde_json::to_value(from_payload_request()).unwrap(),
+        "service_code": retired.service_code,
+        "payload": {},
         "user_language": "fr",
         "audience_level": "beginner"
     });
-    let job = IntegrationJobValidator::new()
-        .validate_job(&body, &service)
-        .expect("valid from-payload job");
+    let validator = IntegrationJobValidator::new();
+    assert!(validator.validate_job(&body, &retired).is_err());
+}
 
-    let result = executor
-        .execute(&service, &job, Some("00000000-0000-0000-0000-000000000123"))
-        .await
-        .expect("job execution");
-
-    let explanations = match result.outcome {
-        astral_llm_application::UnifiedReadingOutcome::Reading {
-            calculation,
-            reading,
-            reading_completeness,
-            explanations,
-        } => {
-            let explanations = explanations.expect("job exposes explanations");
-            let envelope = unified_result_envelope(
-                calculation,
-                &reading,
-                reading_completeness,
-                Some(explanations.clone()),
-            );
-            assert_eq!(envelope["explanations"], explanations);
-            explanations
-        }
-        other => panic!("expected reading outcome, got {other:?}"),
-    };
-    assert_eq!(explanations["status"], "complete");
-    assert!(
-        explanations["items"]
-            .as_array()
-            .is_some_and(|items| !items.is_empty()),
-        "explanations should contain public items: {explanations:?}"
+#[test]
+fn unversioned_envelope_is_rejected_for_current_natal_service() {
+    let current = service(
+        "natal_basic",
+        "legacy_unified",
+        CalculationMode::FullNatal,
+        "astro_engine_request_v2",
     );
-
-    let captured = provider.requests.lock().await;
-    let reading_prompts = captured
-        .iter()
-        .filter(|request| request.metadata.product_code == "natal_prompter")
-        .collect::<Vec<_>>();
-    assert!(
-        !reading_prompts.is_empty(),
-        "expected at least one natal reading provider call"
-    );
-    assert!(
-        reading_prompts.iter().any(|request| {
-            request
-                .messages
-                .iter()
-                .any(|message| message.content.contains("\"neutral_explanations\""))
-        }),
-        "reading prompt should include neutral_explanations"
-    );
+    let body = serde_json::json!({"service_code": "natal_basic", "payload": {}});
+    let error = IntegrationJobValidator::new()
+        .validate_job(&body, &current)
+        .unwrap_err();
+    assert!(error
+        .to_string()
+        .contains("job envelope migration required"));
 }
 
 #[tokio::test]
@@ -406,7 +406,7 @@ async fn full_natal_job_exposes_explanations_and_injects_neutral_prompt_block() 
         "natal_basic",
         "legacy_unified",
         CalculationMode::FullNatal,
-        "astro_engine_request_v1",
+        "astro_engine_request_v2",
     );
     let job = astral_llm_application::ValidatedIntegrationJob {
         service_code: "natal_basic".into(),
@@ -440,6 +440,7 @@ async fn full_natal_job_exposes_explanations_and_injects_neutral_prompt_block() 
                 &reading,
                 reading_completeness,
                 Some(explanations.clone()),
+                true,
             );
             assert_eq!(envelope["explanations"], explanations);
             explanations

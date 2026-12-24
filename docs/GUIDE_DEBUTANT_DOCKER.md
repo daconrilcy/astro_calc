@@ -332,6 +332,12 @@ python scripts/import_json_db_to_postgres.py --print-revision
 python scripts/import_json_db_to_postgres.py --container <conteneur> --database <base> --user <utilisateur> --expected-revision <revision> --verify-only
 ```
 
+La révision 009 comprend les prérequis LLM et la protection des numéros
+de thèmes retirés. Les services contrôlent leur révision au démarrage.
+Le catalogue des services de calcul est installé par la migration.
+Pour le retour sur une copie isolée, suivre la procédure de
+[réservation et de contrôle des identifiants](cadrage/plan-corrections-calcul-astrologique.md#7-verification-matrix).
+
 Le bootstrap requiert `DATABASE_URL`, `POSTGRES_USER` et `POSTGRES_DB` dans la configuration locale. Les profils et modèles LLM sont synchronisés après l'initialisation du référentiel.
 
 ---
@@ -385,22 +391,14 @@ Paramètres optionnels :
 
 ### Smoke test E2E — `scripts/docker_compose_smoke.ps1`
 
-Enchaîne un calcul natal réel puis une génération LLM avec le provider **fake** (sans coût API) :
+Réserver cette commande à une recette isolée avec le seul fournisseur
+factice autorisé. Le Compose par défaut peut utiliser un fournisseur
+réel. Vérifier la configuration du serveur et les politiques des produits
+avant de lancer les scénarios.
 
 ```powershell
 .\scripts\docker_compose_smoke.ps1
 ```
-
-Sortie attendue : `Smoke E2E OK.` avec un `chart_calculation_id`, un `run_id` et **6 chapitres**.
-
-Détails alignés sur [`scripts/docker_compose_smoke.ps1`](../scripts/docker_compose_smoke.ps1) :
-
-| Élément | Valeur |
-|---------|--------|
-| Fixture calculateur | `contracts/integration/examples/natal_calculation_request_v1.paris_1990.json` |
-| Profil LLM | `natal_basic` |
-| `generation_mode` | `chapter_orchestrated` (optionnel à l'envoi — l'API l'aligne sur le profil) |
-| Provider | `fake` (sans coût OpenAI) |
 
 ### E2E Premium / Premium Plus (OpenAI réel)
 
@@ -425,70 +423,19 @@ Sorties par défaut : `output/premium_reading_e2e_docker.json`, `output/premium_
 
 Validation client : [`scripts/test_natal_premium_profile.ps1`](../scripts/test_natal_premium_profile.ps1) et [`scripts/test_natal_premium_plus_profile.ps1`](../scripts/test_natal_premium_plus_profile.ps1).
 
-### Tutoriel débutant — natal simplifié (v2.4)
+### Natal simplifié
 
-**À quoi ça sert ?** Produire une **lecture astrologique honnête** quand l'utilisateur ne fournit qu'une **date de naissance** (ou des données incomplètes). Le moteur :
+L'utilisateur peut fournir une date seule. Le champ `precision` doit
+indiquer `unknown` dans ce cas. Le calcul couvre les secondes admissibles
+et distingue les signes stables des variations. Une fenêtre terminée
+peut rendre `reading_status = unavailable` sans génération. Les exclusions
+du profil sont lues en base dans `astral_simplified_profile_feature_exclusions`.
+Les [exemples](../contracts/integration/examples/natal_simplified_examples.json)
+couvrent une heure exacte, une heure approximative et une heure inconnue.
 
-- calcule ce qui est **fiable** (signes planétaires stables sur une fenêtre d'incertitude) ;
-- marque les faits **ambiguës** (ex. Lune à cheval sur deux signes) ;
-- **n'invente pas** Ascendant, maisons ni secte si l'entrée ne le permet pas ;
-- renvoie `reading_completeness: partial` (V1).
-
-**Deux façons d'intégrer** (voir aussi [`contracts/README.md`](../contracts/README.md)) :
-
-| Mode | Appels | Quand l'utiliser |
-|------|--------|------------------|
-| **Gateway V2 publique** | `POST /v2/natal/simplified/free` | Parcours public recommandé |
-
-#### Étape 0 — Prérequis (une seule fois)
-
-```powershell
-docker compose build
-.\scripts\docker_bootstrap.ps1               # profils LLM dont natal_simplified
-```
-
-Version "legacy coupe" :
-
-> **Table exclusions profil** : `astral_simplified_profile_feature_exclusions` (seed `json_db/astral_simplified_profile_feature_exclusions.json`) alimente `llm_payload.profile_excluded_feature_codes` et `forbidden_interpretation_topics`. Si la table est vide pour `natal_simplified`, le calculateur renvoie une erreur runtime (`InvalidRuntimeTable`) — pas de fallback en constante Rust.
-
-Vérifier que les services répondent :
-
-```powershell
-Invoke-RestMethod http://localhost:8080/health/ready
-Invoke-RestMethod http://localhost:8081/health/ready
-```
-
-> **Docker vs `.env` hôte** : `docker-compose.yml` configure `ASTRAL_CALCULATOR_HOST=astral_calculator_http` **dans le conteneur** LLM. Les scripts E2E détectent l'orchestration Docker (`http://127.0.0.1:8081`) et n'exigent pas ces variables dans votre `.env` local. En développement **hors Docker** (`cargo run`), définissez `ASTRAL_CALCULATOR_HOST=127.0.0.1` et `ASTRAL_CALCULATOR_PORT=8080` dans `.env`.
-
-> **Provider** : Compose force `ASTRAL_LLM_DEFAULT_PROVIDER=fake` dans le conteneur. La valeur `openai` dans le `.env` hôte n'affecte pas Docker ; les scripts vérifient le runtime via `GET /v1/providers`.
-
-#### Étape 1 — Validation calculateur
-
-```powershell
-.\scripts\test_natal_simplified_calculator.ps1
-```
-
-Résultat attendu : **12/12** calculateur (7 positifs + 5 négatifs **422**).
-
-Scripts complémentaires :
-
-```powershell
-.\scripts\test_natal_simplified_calculator.ps1          # calculateur seul (422 négatifs)
-.\scripts\test_integration_jobs_e2e.ps1                 # integration async v1
-.\scripts\test_natal_from_birth_e2e.ps1                # natal full async
-```
-
-#### Étape 2 — Appel public
-
-Cette orchestration one-shot sync a ete retiree du runtime courant. Utiliser la gateway V2 ou les jobs async V1.
-
-Documentation métier : [`docs/natal_simplified_reading_contract.md`](natal_simplified_reading_contract.md), [`docs/natal_simplified_forbidden_topics.md`](natal_simplified_forbidden_topics.md).
-
-### Smoke test E2E — natal simplifié historique
-
-Le smoke sync historique a ete supprime du parcours courant.
-
----
+Utiliser `scripts/test_natal_simplified_calculator.ps1` pour contrôler
+le calculateur sur la recette. Pour une lecture publique, suivre le
+[guide d'intégration](integration_api_guide.md).
 
 ## 10. Utiliser les APIs HTTP
 
@@ -511,7 +458,7 @@ curl http://localhost:8081/openapi.yaml
 JSON Schema d'une version :
 
 ```powershell
-curl http://localhost:8080/v1/schemas/astro_engine_request_v1
+curl http://localhost:8080/v1/schemas/astro_engine_request_v2
 curl http://localhost:8081/v1/schemas/generate_reading_request_v1
 ```
 
@@ -531,48 +478,26 @@ curl http://localhost:8081/health/ready
 
 Si le service n'est pas prêt : **HTTP 503** avec un corps `error_response_v1` (`code: SERVICE_NOT_READY`).
 
-### Calculateur — calcul natal
+### Calculateur — calcul natal et faits
 
-Exemple avec la fixture Paris 1990 :
-
-```powershell
-$headers = @{
-  "Content-Type" = "application/json"
-  "Authorization" = "Bearer ma-cle-calculateur-secrete"
-}
-$body = Get-Content contracts/integration/examples/natal_calculation_request_v1.paris_1990.json -Raw
-Invoke-RestMethod -Method Post -Uri "http://localhost:8080/v1/internal/calculations/natal" -Headers $headers -Body $body
-```
-
-Réponse attendue : `response_contract_version: astro_engine_response_v1`, `calculation_result.status: completed`.
-
-### Calculateur — natal simplifié (données partielles)
-
-Contrat : `astro_simplified_natal_request_v1` → `astro_simplified_natal_response_v1`.
+Définir la clé du calculateur dans la session puis utiliser l'exemple
+de Paris. La demande contient l'école et la version de référence.
 
 ```powershell
-$headers = @{
-  "Content-Type" = "application/json"
-  "Authorization" = "Bearer $env:ASTRAL_CALCULATOR_API_KEY"
-}
-$body = @{
-  request_contract_version = "astro_simplified_natal_request_v1"
-  birth = @{ date = "1990-06-15" }
-} | ConvertTo-Json -Depth 5
-
-Invoke-RestMethod -Method Post -Uri "http://localhost:8080/v1/internal/calculations/natal/simplified" `
-  -Headers $headers -Body $body
+$headers = @{ 'X-API-Key' = $env:ASTRAL_CALCULATOR_API_KEY }
+$body = Get-Content contracts/integration/examples/natal_calculation_request_v2.paris_1990.json -Raw
+$base = 'http://localhost:8080/v1/internal/calculations'
+$result = Invoke-RestMethod -Method Post -Uri "$base/natal" -Headers $headers -Body $body -ContentType 'application/json'
+$result.response_contract_version
+$result.calculation_result.chart_calculation_id
 ```
 
-Champs utiles dans la réponse : `input_precision.level`, `computed_scope`, `facts` / `ambiguous_facts`, `llm_payload.allowed_fact_codes` / `blocked_interpretation_fact_codes`, `simplified_payload.payload`.
-
-### LLM — lecture natal simplifiée sync historique
-
-Route retiree du runtime courant.
-
-### LLM — génération de lecture sync legacy (thème complet)
-
-Route retiree du runtime courant.
+La sortie exacte `astro_engine_response_v2` contient les faits, le
+contenu d'audit et la sélection de lecture. Utiliser `$base/natal/facts`
+pour les faits seuls. Pour une fenêtre, transmettre une clé d'idempotence
+et un secret dès le premier appel. Après 202, reprendre avec la même
+demande et `X-Window-Resume: true`. Voir les
+[contrats techniques](../contracts/README.md).
 
 ### Autres endpoints utiles
 
@@ -615,21 +540,11 @@ Index des versions actives : [`contracts/versions.json`](../contracts/versions.j
 
 ### Calculateur (`contracts/calculator/`)
 
-| Version | Fichier | Rôle |
-|---------|---------|------|
-| `astro_engine_request_v1` | `astro_engine_request_v1.schema.json` | Entrée : naissance, systèmes de référence, projection |
-| `astro_engine_response_v1` | `astro_engine_response_v1.schema.json` | Sortie : résultat calcul + audit |
-| `natal_structured_v13` | `natal_structured_v13.schema.json` | Payload structuré interne (dans `audit_payload`) |
-| `llm_projection_natal_v1` | `llm_projection_natal_v1.schema.json` | Niveau de projection vers le LLM |
-| `astro_simplified_natal_request_v1` | `astro_simplified_natal_request_v1.schema.json` | Entrée natal simplifié (date partielle…) |
-| `astro_simplified_natal_response_v1` | `astro_simplified_natal_response_v1.schema.json` | Sortie calculateur simplified |
-| `natal_simplified_structured_v1` | `natal_simplified_structured_v1.schema.json` | Payload structuré pour le LLM |
-
-**Champs clés de la requête calculateur** (`astro_engine_request_v1`) :
-
-- `calculation` : type (`natal`), zodiac (`tropical`), coordonnées (`geocentric`), maisons (`placidus`…)
-- `birth` : date, heure, fuseau IANA (`Europe/Paris`), latitude/longitude
-- `projection.level` : `minimal`, `standard`, `rich` (richesse du payload pour le LLM)
+Les quatre couples de requête et réponse sont publiés en version 2.
+La sélection de référence et le profil astrologique sont obligatoires.
+Les faits natals et la progression portent leur propre version. Consulter
+[l'index des versions](../contracts/versions.json) et
+[les schémas du calculateur](../contracts/calculator/).
 
 ### LLM (`contracts/llm/`)
 
@@ -764,15 +679,11 @@ En Docker Compose, définissez **les deux clés** dans `.env` avant le premier `
 
 Les erreurs **métier de génération** (échec LLM après acceptation de la requête) utilisent plutôt `generate_reading_response_v1` avec `status: failed`.
 
-### Idempotency (LLM)
+### Idempotence des jobs
 
-Header optionnel : `Idempotency-Key: <uuid>`
-
-- Rejeu avec même clé + même payload → réponse en cache (200)
-- Même clé + payload différent → `IDEMPOTENCY_PAYLOAD_MISMATCH` (400)
-- Génération en cours → 409 `{ "status": "pending", "run_id": "..." }`
-
----
+Fournir une clé par opération. Le même corps et les mêmes droits
+retrouvent le même travail. Une réutilisation pour un autre contenu
+dans la même portée rend 409. Consulter le [contrat des jobs](integration_api_contract.md).
 
 ## 16. Commandes utiles
 
@@ -941,30 +852,18 @@ Pour certifier une lecture Premium Plus de bout en bout (hors Docker ou avec sta
 
 ## 19. API d'intégration async (jobs)
 
-Mode recommandé pour applications externes : catalogue + jobs async.
+Le bootstrap installe le catalogue. Le script de gestion permet ensuite
+de le vérifier et de consulter les services.
 
 ```powershell
-# Après docker compose up et import référentiel
-.\scripts\manage_integration_services.ps1 -Submit
-docker compose up -d astral_llm_worker
-
-# Smoke E2E (natal_simplified, provider fake)
-.\scripts\test_integration_jobs_e2e.ps1
+.\scripts\manage_integration_services.ps1 -Verify
+.\scripts\manage_integration_services.ps1 -List
+.\scripts\manage_integration_services.ps1 -Get -ServiceCode natal_basic
 ```
 
-Endpoints :
-
-| Méthode | URL | Rôle |
-|---------|-----|------|
-| GET | `/v1/services` | Catalogue services actifs |
-| GET | `/v1/services/{code}/contract` | Contrat payload métier |
-| POST | `/v1/jobs` | Soumettre un job (`Idempotency-Key` requis) |
-| GET | `/v1/jobs/{run_id}` | Poll statut (`queued` → `running` → `completed`) |
-
-Documentation : [`integration_api_guide.md`](integration_api_guide.md), contrat normatif [`integration_api_contract.md`](integration_api_contract.md).
-
-Mercure (optionnel) : hub sur `http://localhost:3000`, topic `tenants/{tenant_id}/jobs/{run_id}`.
-
----
-
-*Dernière mise à jour : juin 2026 — stack Docker Compose V1 + API intégration jobs + natal simplifié v2.4.*
+Utiliser le [guide des jobs](integration_api_guide.md) pour soumettre
+un thème puis son horoscope. Les services de calcul utilisent
+`integration_job_request_v2`, avec une clé d'API, un locataire, un
+secret du demandeur et une clé d'idempotence. Le suivi se fait par
+`GET /v1/jobs/{run_id}` avec les mêmes droits. Mercure est désactivé
+pour ces travaux.

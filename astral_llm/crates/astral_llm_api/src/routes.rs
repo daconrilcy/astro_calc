@@ -1,9 +1,13 @@
+use astral_llm_application::horoscope::{
+    validate_horoscope_calculation, validate_period_public_request_for_service,
+    validate_public_request_for_service,
+};
 use astral_llm_application::{
     build_calculation_request_for_service, build_interpretation_request,
     build_period_calculation_request_for_service, build_period_writer_request,
     daily_writer_response, period_editorial_audit, period_writer_response_with_quality_loop,
-    score_calculation, validate_horoscope_response_schema, validate_period_public_request,
-    validate_period_response_contract, validate_public_request, validate_response_evidence,
+    score_calculation, validate_horoscope_response_schema, validate_period_response_contract,
+    validate_response_evidence,
 };
 use astral_llm_domain::GenerateReadingRequest;
 use astral_llm_domain::GenerationRunContractVersions;
@@ -42,7 +46,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/v1/internal/horoscope/daily/render",
-            post(render_horoscope_daily_internal),
+            post(retired_horoscope_render),
         )
         .route(
             "/v1/internal/horoscope/daily/calculation-request",
@@ -54,7 +58,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/v1/internal/horoscope/period/render",
-            post(render_horoscope_period_internal),
+            post(retired_horoscope_render),
         )
         .route(
             "/v1/internal/horoscope/period/calculation-request",
@@ -114,14 +118,13 @@ async fn openapi_spec() -> Response {
     }
 }
 
-async fn render_horoscope_daily_internal(
-    State(state): State<AppState>,
-    Json(request): Json<serde_json::Value>,
-) -> Response {
-    match daily_writer_response(&state.use_case, &request, None).await {
-        Ok(response) => Json(response).into_response(),
-        Err(err) => from_generation_error(err),
-    }
+async fn retired_horoscope_render() -> Response {
+    error_response(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "CONTRACT_MIGRATION_REQUIRED",
+        "Submit an explicit astrology profile and reference version through the gateway render contract.",
+        None,
+    )
 }
 
 async fn build_horoscope_daily_calculation_request_internal(
@@ -138,7 +141,8 @@ async fn build_horoscope_daily_calculation_request_internal(
             None,
         );
     };
-    let public = match validate_public_request(
+    let public = match validate_public_request_for_service(
+        service_code,
         request
             .get("public_request")
             .unwrap_or(&serde_json::Value::Null),
@@ -156,11 +160,21 @@ async fn render_horoscope_daily_gateway_internal(
     State(state): State<AppState>,
     Json(request): Json<serde_json::Value>,
 ) -> Response {
-    let public = match validate_public_request(
-        request
-            .get("public_request")
-            .unwrap_or(&serde_json::Value::Null),
-    ) {
+    let service_code = match request.get("service_code").and_then(|v| v.as_str()) {
+        Some(code) => code,
+        None => {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "INVALID_INPUT",
+                "service_code is required",
+                None,
+            )
+        }
+    };
+    let public_value = request
+        .get("public_request")
+        .unwrap_or(&serde_json::Value::Null);
+    let public = match validate_public_request_for_service(service_code, public_value) {
         Ok(public) => public,
         Err(err) => return from_generation_error(err),
     };
@@ -172,11 +186,16 @@ async fn render_horoscope_daily_gateway_internal(
             None,
         );
     };
-    let signals = match score_calculation(calculation) {
+    let projection =
+        match validate_horoscope_calculation(service_code, public_value, calculation, false) {
+            Ok(projection) => projection,
+            Err(err) => return from_generation_error(err),
+        };
+    let signals = match score_calculation(&projection) {
         Ok(signals) => signals,
         Err(err) => return from_generation_error(err),
     };
-    let mut interpretation = match build_interpretation_request(&public, calculation, &signals) {
+    let mut interpretation = match build_interpretation_request(&public, &projection, &signals) {
         Ok(interpretation) => interpretation,
         Err(err) => return from_generation_error(err),
     };
@@ -218,16 +237,6 @@ async fn prepare_natal_explanations_internal(
     Json(state.use_case.prepare_natal_explanations(request).await).into_response()
 }
 
-async fn render_horoscope_period_internal(
-    State(state): State<AppState>,
-    Json(request): Json<serde_json::Value>,
-) -> Response {
-    match period_writer_response_with_quality_loop(&state.use_case, &request, None).await {
-        Ok(response) => Json(response).into_response(),
-        Err(err) => from_generation_error(err),
-    }
-}
-
 async fn build_horoscope_period_calculation_request_internal(
     Json(request): Json<serde_json::Value>,
 ) -> Response {
@@ -242,7 +251,8 @@ async fn build_horoscope_period_calculation_request_internal(
             None,
         );
     };
-    let public = match validate_period_public_request(
+    let public = match validate_period_public_request_for_service(
+        service_code,
         request
             .get("public_request")
             .unwrap_or(&serde_json::Value::Null),
@@ -260,11 +270,21 @@ async fn render_horoscope_period_gateway_internal(
     State(state): State<AppState>,
     Json(request): Json<serde_json::Value>,
 ) -> Response {
-    let public = match validate_period_public_request(
-        request
-            .get("public_request")
-            .unwrap_or(&serde_json::Value::Null),
-    ) {
+    let service_code = match request.get("service_code").and_then(|v| v.as_str()) {
+        Some(code) => code,
+        None => {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "INVALID_INPUT",
+                "service_code is required",
+                None,
+            )
+        }
+    };
+    let public_value = request
+        .get("public_request")
+        .unwrap_or(&serde_json::Value::Null);
+    let public = match validate_period_public_request_for_service(service_code, public_value) {
         Ok(public) => public,
         Err(err) => return from_generation_error(err),
     };
@@ -276,7 +296,12 @@ async fn render_horoscope_period_gateway_internal(
             None,
         );
     };
-    let mut writer_request = match build_period_writer_request(&public, calculation) {
+    let projection =
+        match validate_horoscope_calculation(service_code, public_value, calculation, true) {
+            Ok(projection) => projection,
+            Err(err) => return from_generation_error(err),
+        };
+    let mut writer_request = match build_period_writer_request(&public, &projection) {
         Ok(writer_request) => writer_request,
         Err(err) => return from_generation_error(err),
     };

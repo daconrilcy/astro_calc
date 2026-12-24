@@ -2,23 +2,19 @@
 
 use crate::application::ports::{NatalReferenceStore, ProjectionCatalog, ReferenceSystemResolver};
 use crate::domain::{
-    AccidentalDignityConditionReference, AnglePointReference, BasicPayload, HouseAxisReference,
-    HouseReference, MotionStateReference, NatalChartInput,
+    AccidentalDignityConditionReference, AnglePointReference, HouseAxisReference, HouseReference,
+    MotionStateReference,
 };
-use crate::engine::{
-    build_engine_response, validate_and_resolve_request, validate_request_early,
-    AstroEngineRequest, AstroEngineResponse, LLM_PROJECTION_CONTRACT_VERSION,
-};
-use crate::features::horoscope::application::HoroscopeCapability;
+use crate::engine::LLM_PROJECTION_CONTRACT_VERSION;
+use crate::features::horoscope::application::CandidateHoroscopeCapability;
 use crate::features::horoscope::{
     HoroscopeCalculationRequest, HoroscopeCalculationResponse, HoroscopePeriodCalculationRequest,
     HoroscopePeriodCalculationResponse,
 };
+use crate::features::natal::application::natal_calculation_service::CandidateNatalCapability;
 use crate::features::natal::application::NatalCalculationCapability;
-use crate::features::simplified::application::SimplifiedNatalCapability;
+use crate::features::simplified::application::simplified_natal_service::CandidateSimplifiedCapability;
 use crate::shared::error::RuntimeError;
-
-use crate::features::simplified::{AstroSimplifiedNatalRequest, AstroSimplifiedNatalResponse};
 
 /// Structure EngineFacadeService.
 pub struct EngineFacadeService<N, S, H, L, R> {
@@ -31,9 +27,9 @@ pub struct EngineFacadeService<N, S, H, L, R> {
 
 impl<N, S, H, L, R> EngineFacadeService<N, S, H, L, R>
 where
-    N: NatalCalculationCapability,
-    S: SimplifiedNatalCapability,
-    H: HoroscopeCapability,
+    N: NatalCalculationCapability + CandidateNatalCapability,
+    S: CandidateSimplifiedCapability,
+    H: CandidateHoroscopeCapability,
     L: ProjectionCatalog,
     R: ReferenceSystemResolver + NatalReferenceStore + Clone,
 {
@@ -46,117 +42,6 @@ where
             projections,
             references,
         }
-    }
-
-    /// Fonction calculate_natal_engine.
-    pub async fn calculate_natal_engine(
-        &self,
-        request: AstroEngineRequest,
-    ) -> Result<AstroEngineResponse, RuntimeError> {
-        validate_request_early(&request)?;
-
-        let reference_version_id = self.references.default_reference_version_id().await?;
-        let zodiacal_id = self
-            .references
-            .zodiacal_reference_system_id_by_key(&request.calculation.zodiacal_reference_system)
-            .await?;
-        let coordinate_id = self
-            .references
-            .coordinate_reference_system_id_by_key(&request.calculation.coordinate_reference_system)
-            .await?;
-        let house_system_id = self
-            .references
-            .house_system_id_by_code(&request.calculation.house_system)
-            .await?;
-
-        let resolved = validate_and_resolve_request(
-            &request,
-            reference_version_id,
-            zodiacal_id,
-            coordinate_id,
-            house_system_id,
-        )?;
-
-        let profile = self
-            .projections
-            .llm_projection_profile(LLM_PROJECTION_CONTRACT_VERSION, &resolved.projection_level)
-            .await?;
-        let labels = self
-            .load_engine_reference_labels(zodiacal_id, coordinate_id, house_system_id)
-            .await?;
-        let (audit, payload_catalog) = self
-            .natal
-            .calculate_basic_with_catalog(resolved.natal_input.clone())
-            .await?;
-
-        build_engine_response(
-            &resolved,
-            audit,
-            self.natal.options(),
-            &labels.zodiac_label,
-            &labels.coordinate_label,
-            &labels.house_system_label,
-            &labels.house_references,
-            &labels.house_axes,
-            &labels.angle_points,
-            &labels.motion_states,
-            &labels.accidental_condition_definitions,
-            &payload_catalog.essential_dignity_rules,
-            &payload_catalog.projection_reason_definitions,
-            &payload_catalog.projection_label_definitions,
-            &profile,
-        )
-    }
-
-    /// Fonction calculate_simplified_natal_engine.
-    pub async fn calculate_simplified_natal_engine(
-        &self,
-        request: AstroSimplifiedNatalRequest,
-        ephemeris_path: &std::path::Path,
-    ) -> Result<AstroSimplifiedNatalResponse, RuntimeError> {
-        self.simplified
-            .calculate_simplified(request, ephemeris_path)
-            .await
-    }
-
-    /// Fonction calculate_horoscope_daily_natal.
-    pub async fn calculate_horoscope_daily_natal(
-        &self,
-        request: HoroscopeCalculationRequest,
-    ) -> Result<HoroscopeCalculationResponse, RuntimeError> {
-        self.calculate_horoscope_daily(request).await
-    }
-
-    /// Fonction calculate_horoscope_period_natal.
-    pub async fn calculate_horoscope_period_natal(
-        &self,
-        request: HoroscopePeriodCalculationRequest,
-    ) -> Result<HoroscopePeriodCalculationResponse, RuntimeError> {
-        self.calculate_horoscope_period(request).await
-    }
-
-    /// Fonction calculate_horoscope_daily.
-    pub async fn calculate_horoscope_daily(
-        &self,
-        request: HoroscopeCalculationRequest,
-    ) -> Result<HoroscopeCalculationResponse, RuntimeError> {
-        self.horoscope.calculate_daily(request).await
-    }
-
-    /// Fonction calculate_horoscope_period.
-    pub async fn calculate_horoscope_period(
-        &self,
-        request: HoroscopePeriodCalculationRequest,
-    ) -> Result<HoroscopePeriodCalculationResponse, RuntimeError> {
-        self.horoscope.calculate_period(request).await
-    }
-
-    /// Fonction calculate_natal_basic.
-    pub async fn calculate_natal_basic(
-        &self,
-        input: NatalChartInput,
-    ) -> Result<BasicPayload, RuntimeError> {
-        self.natal.calculate_basic(input).await
     }
 
     async fn load_engine_reference_labels(
@@ -200,10 +85,9 @@ struct EngineReferenceLabels {
 
 impl<N, S, H, L, R> EngineFacadeService<N, S, H, L, R>
 where
-    N: NatalCalculationCapability
-        + crate::features::natal::application::natal_calculation_service::CandidateNatalCapability,
-    S: SimplifiedNatalCapability,
-    H: HoroscopeCapability,
+    N: NatalCalculationCapability + CandidateNatalCapability,
+    S: CandidateSimplifiedCapability,
+    H: CandidateHoroscopeCapability,
     L: ProjectionCatalog,
     R: ReferenceSystemResolver + NatalReferenceStore + Clone,
 {
@@ -373,9 +257,9 @@ fn build_candidate_facts(
 
 impl<N, S, H, L, R> EngineFacadeService<N, S, H, L, R>
 where
-    N: NatalCalculationCapability,
-    S: SimplifiedNatalCapability,
-    H: HoroscopeCapability + crate::features::horoscope::application::CandidateHoroscopeCapability,
+    N: NatalCalculationCapability + CandidateNatalCapability,
+    S: CandidateSimplifiedCapability,
+    H: CandidateHoroscopeCapability,
     L: ProjectionCatalog,
     R: ReferenceSystemResolver + NatalReferenceStore + Clone,
 {

@@ -119,6 +119,14 @@ async fn validate(
     let Ok(body) = serde_json::from_slice::<Validate>(&body) else {
         return error::bad_window_request();
     };
+    if retired_schema(&body.schema_version) {
+        return error::error_response(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "CONTRACT_MIGRATION_REQUIRED",
+            "Submit the version 2 contract with an explicit astrology profile.",
+            None,
+        );
+    }
     if let Err(response) = check(&state, &body.payload, &body.schema_version) {
         return response;
     }
@@ -130,6 +138,20 @@ async fn validate(
         Ok(()) => Json(json!({"valid": true})).into_response(),
         Err(response) => response,
     }
+}
+
+fn retired_schema(schema: &str) -> bool {
+    matches!(
+        schema,
+        "astro_engine_request_v1"
+            | "astro_engine_response_v1"
+            | "astro_simplified_natal_request_v1"
+            | "astro_simplified_natal_response_v1"
+            | "horoscope_calculation_request"
+            | "horoscope_calculation_response"
+            | "horoscope_period_calculation_request"
+            | "horoscope_period_calculation_response"
+    )
 }
 
 async fn validate_capability(

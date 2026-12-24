@@ -10,7 +10,7 @@ use serde_json::Value;
 
 pub const SIMPLIFIED_PROFILE: &str = "natal_simplified";
 pub const SIMPLIFIED_PAYLOAD_CONTRACT: &str = "natal_simplified_structured_v1";
-pub const SIMPLIFIED_REQUEST_CONTRACT: &str = "astro_simplified_natal_request_v1";
+pub const SIMPLIFIED_REQUEST_CONTRACT: &str = "astro_simplified_natal_request_v2";
 pub const SIMPLIFIED_CHAPTER_IDENTITY: &str = "identity";
 pub const SIMPLIFIED_CHAPTER_AMBIGUOUS_CORE: &str = "ambiguous_core_identity";
 pub const SUN_SIGN_BLOCKED_CODE: &str = "sun.sign";
@@ -28,44 +28,67 @@ pub fn validate_simplified_calculation_request(value: &Value) -> Result<(), Gene
     if version != SIMPLIFIED_REQUEST_CONTRACT {
         return Err(GenerationError::with_details(
             GenerationErrorCode::InvalidInput,
-            format!("unsupported request_contract_version: {version}"),
+            "unsupported request contract version",
             serde_json::json!({ "expected": SIMPLIFIED_REQUEST_CONTRACT }),
         ));
     }
     let date = value
-        .pointer("/birth/date")
+        .pointer("/request/input/date")
         .and_then(|v| v.as_str())
         .ok_or_else(|| {
-            GenerationError::new(GenerationErrorCode::InvalidInput, "birth.date is required")
+            GenerationError::new(
+                GenerationErrorCode::InvalidInput,
+                "request.input.date is required",
+            )
         })?;
     if !date.chars().all(|c| c.is_ascii_digit() || c == '-') || date.len() != 10 {
         return Err(GenerationError::new(
             GenerationErrorCode::InvalidInput,
-            "birth.date must be YYYY-MM-DD",
+            "request.input.date must be YYYY-MM-DD",
         ));
     }
-    if let Some(location) = value.get("birth").and_then(|b| b.get("location")) {
-        if location.get("latitude").and_then(|v| v.as_f64()).is_none()
-            || location.get("longitude").and_then(|v| v.as_f64()).is_none()
+    if let Some(location) = value
+        .pointer("/request/input/location")
+        .filter(|v| !v.is_null())
+    {
+        if location
+            .get("latitude_deg")
+            .and_then(|v| v.as_f64())
+            .is_none()
+            || location
+                .get("longitude_deg")
+                .and_then(|v| v.as_f64())
+                .is_none()
         {
             return Err(GenerationError::new(
                 GenerationErrorCode::InvalidInput,
-                "birth.location requires latitude and longitude",
+                "request.input.location requires coordinates",
             ));
         }
     }
     if value
-        .pointer("/birth/time")
+        .pointer("/request/input/precision/time")
         .and_then(|v| v.as_str())
         .is_some()
         && value
-            .pointer("/birth/timezone")
+            .pointer("/request/input/precision/precision")
             .and_then(|v| v.as_str())
             .is_none()
     {
         return Err(GenerationError::new(
             GenerationErrorCode::InvalidInput,
-            "birth.time requires birth.timezone",
+            "precision time requires a precision type",
+        ));
+    }
+    if value.get("calculation_type").and_then(Value::as_str) != Some("natal")
+        || value
+            .pointer("/request/selection/interpretation_profile_code")
+            .and_then(Value::as_str)
+            != Some(SIMPLIFIED_PROFILE)
+    {
+        return Err(GenerationError::new(
+            GenerationErrorCode::InvalidInput,
+            "simplified natal selection is required",
         ));
     }
     Ok(())

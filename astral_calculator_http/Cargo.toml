@@ -40,7 +40,7 @@ swisseph-engine = ["astral_calculator/swisseph-engine"]
 astral_calculator = { path = "../astral_calculator" }
 axum.workspace = true
 chrono.workspace = true
-jsonschema.workspace = true
+jsonschema = { workspace = true, features = ["draft202012"] }
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

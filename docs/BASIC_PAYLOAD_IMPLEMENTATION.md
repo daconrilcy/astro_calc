@@ -1,3 +1,502 @@
+## Calcul astrologique · P9 · Transmission des faits et droits des demandeurs
+
+Avancée — Les dix-huit routes et neuf services actifs ou bêta utilisent les contrats versionnés.
+Blocage — Aucun sur P9 après quatre corrections et leur relecture indépendante.
+Décision — Qualifier les deux plateformes en P10 avant toute activation.
+
+V00 sur `main@30cd8c5` donne un arbre propre et les seules compositions
+de recette du plan. Aucune instance Astral de développement en service.
+Les copies de recette `p9_t1`, `p9_contracts`, `p9_gateway` et
+`p9_gateway_tests` reprennent la révision 006 de `p6_c0r_a` sur
+PostgreSQL 18.7 dans le conteneur de P5. Avant raccordement, les
+deux profils publiés avec leurs références, les 16 services d’intégration
+et les six services d’horoscope sont présents. Les copies ne contiennent
+aucun thème. Les fichiers de recette de la vague sont sous `tmp_target/p9-*`.
+
+### T1 · Soumettre un natal à la passerelle
+
+Les douze chemins publics `/v2/natal/` combinent deux formats, trois
+niveaux et deux modes, avec ou sans inspection. Le corps v3 précise
+l’école, la révision du référentiel, les systèmes et la précision de
+la naissance. Le niveau de lecture vient du chemin. La passerelle
+transmet `Idempotency-Key` et `X-Window-Resume-Secret` au calculateur.
+Le calculateur distingue les thèmes des utilisateurs de cette passerelle
+par leur client technique et l’empreinte du secret. Pour une fenêtre,
+le demandeur poursuit sur le même chemin avec les mêmes données et
+`X-Window-Resume: true`. Une progression 202 indique le chemin public.
+La réponse terminale conserve le résultat structuré. Les deux formats
+de fenêtre donnent `reading_status=unavailable` sans génération.
+
+Le calculateur de recette écoute sur un port éphémère de la boucle
+locale. La bibliothèque de test `tests/calculation_support/` vérifie
+la base et son schéma avant de le lancer. La passerelle utilise le même
+client HTTP qu’en service. Le générateur factice compte les préparations
+d’explications et les lectures. En inspection le demandeur voit la
+requête de lecture, sans préparation ni génération. Pour un instant
+précis, les maisons dominantes sont celles de `chart_emphasis.dominant_houses`.
+Le test relit ce champ du calculateur réel, y compris les numéros des
+maisons. Les explications indisponibles n’exposent aucun message brut
+du fournisseur.
+
+Le premier passage V11 a trouvé une réponse 400 à un secret trop
+court. Le contrôle d’accès rétabli répond 401 et les 27 cas V11
+passent. Après séparation du montage de recette et des contrats,
+la vérification de toutes les cibles et les 57 tests de gouvernance
+V01 passent sans modifier les gardes. Les trois tests de délai du
+client LLM vérifient notamment qu’une période n’est pas régénérée
+après un délai dépassé. La référence V13a avant T2 donne 13 succès.
+
+V12 sur le raccordement natal donne 19 succès. Les dix tests natals
+comprennent les 24 combinaisons chemin et école sur B. Les contrôles
+de progression suivent les deux occurrences de l’heure de New York
+le 3 novembre 2024. Une demande de trois secondes locales couvre six
+secondes UTC, en trois blocs de deux. Une tentative avec le mauvais
+secret, le mauvais produit ou l’autre école laisse le curseur inchangé.
+Une relecture terminale redonne le même calcul. Le faux succès d’une
+autre école et une progression accompagnée d’un résultat sont refusés.
+
+### T2 · Horoscopes liés au thème
+
+Les quatre copies `p9_t2`, `p9_t2_gateway`, `p9_t2_llm` et
+`p9_t2_tests` reprennent la même base 006 sans thème. Le référentiel
+contient les six services, trois corps de transit et trois tranches
+de pondération éditoriale. Le service Premium local référence Placidus.
+Le contrat candidat transporte le système demandé en plus des
+coordonnées. Le secret fourni lors de la création du thème est requis
+pour sa consultation par l’intermédiaire de la passerelle.
+
+La passerelle appelle le calculateur et le serveur LLM sur deux ports
+locaux éphémères. Les six versions quotidiennes et sur sept jours
+acceptent les deux écoles. Le générateur factice reçoit la sélection
+ordonnée, le demandeur reçoit aussi le calcul complet. Trois corps en
+transit et quatorze cibles natales restent identifiables. Au septième
+jour le carré de Mars à Uranus natal a un orbe de 0,312512° à 10 h UTC.
+Déplacer l’observateur de Paris à Sydney conserve le ciel géocentrique
+et change les maisons dans les douze créneaux Premium.
+
+Le premier passage a révélé deux refus de calculs valides. Le contrôle
+local attendait encore l’ancien format des quatre angles et des douze
+cuspides. Sur une période dense, les huit premiers éléments pouvaient
+tous appartenir au même jour. Le tri privilégie maintenant la couverture
+des dates puis l’orbe et une clé stable. Les faits restent complets.
+Un thème d’une autre école ou d’un autre demandeur rend 409 avant
+génération. La permutation des tableaux conserve les références et la
+sélection. Les doublons sont refusés.
+
+Sur Windows, V12 donne 20 succès, V13a 14, les constructeurs de
+l’application 7 et V11 27. V01 compile toutes les cibles et les 57
+tests de gouvernance passent. Sur 46 fichiers Rust modifiés ou créés
+à cette étape le maximum est de 593 lignes. La complexité des fonctions
+modifiées culmine à 15. La fonction de persistance d’horoscope mesurée
+à 39 est inchangée.
+
+### T3 · Isoler les travaux d’intégration
+
+Les deux suites de départ donnent 22 succès sur 006. Les copies
+`p9_t3_a`, `p9_t3_emptyjobs`, `p9_t3_jobs`, `p9_t3_sql` et
+`p9_t3_tests` n’ont ni table de jobs ni table de générations au départ.
+La copie `p9_t3_hist` contient ces tables et les 32 thèmes de la recette
+historique. Elle a reçu un travail terminé de chaque service, soit seize
+résultats synthétiques antérieurs. Seul le natal simplifié annonçait
+les notifications. Les six horoscopes appellent le calculateur malgré
+leur mode de calcul déclaré à `none`.
+
+Les bases `p9_007_a` et `p9_007_b` sont créées vides.
+`p9_007_upgrade` reçoit la copie de 006 sans les tables du LLM.
+`p9_007_hist` reprend la copie historique avec les seize jobs.
+L’exécuteur de migration applique les prérequis des générations et
+les index d’unicité avant d’enregistrer 007. Les anciennes lignes
+gardent leurs deux nouvelles colonnes nulles. Pour chaque nouveau
+calcul, la combinaison du locataire, de la clé technique, de
+l’empreinte du secret et de la clé d’idempotence est unique.
+
+Sur les quatre bases, installation ou mise à niveau, rejeu, puis
+`--verify-only` réussissent. Les trois bases sans historique ont
+169 tables, 1 884 lignes et 231 clés étrangères. L’inventaire compare
+les colonnes, contraintes et index de la première installation à ceux
+de la mise à niveau. Les 2 666 éléments correspondent. Les 49 tables
+de l’historique contrôlé sont inchangées. Les 24 colonnes d’origine
+des seize jobs gardent leur contenu. Les onze identifiants de calcul
+réservés correspondent aux onze services protégés. La table de
+réservation conserve les seuls UUID après purge afin que la route
+d’audit ne rende aucun contenu lié au job.
+
+Les onze exemples d’intégration passent chacun la validation JSON
+Schema 2020-12 du contrat de soumission et de leur contenu. Les cinq
+services de lecture sur contenu fourni conservent leurs données v1.
+Les deux services planifiés restent fermés.
+
+La recette de notification utilise le projet Compose
+`astral-calcul-p9-hub`, le conteneur `astral-calcul-p9-hub-mercure-1`,
+son réseau `astral-calcul-p9-hub_default` et le port local 56209.
+La configuration est dans `tests/fixtures/calculation/mercure.compose.yaml`.
+L’image préexistante `dunglas/mercure:v0.16` est conservée. Les
+répertoires de données et de configuration sont en mémoire.
+L’éditeur et l’abonné emploient des clés de recette distinctes.
+
+La suite V02 a d’abord tenté de recréer l’ancienne unicité sur deux
+travaux qui partageaient déjà la même clé. Elle contrôle maintenant
+le refus de cet index sur l’état initial, puis vérifie la coexistence
+des deux demandeurs. Elle passe en 125,40 s. Le montage d’audit ajoute
+les extensions SQL nécessaires à la lecture des générations ordinaires.
+Sur un ID sans lien avec les jobs cette lecture donne 200. Sur un ID
+réservé elle donne 404 avant le rattachement et après la purge.
+
+V13b donne 32 succès, dont sept avec PostgreSQL et le routeur réel.
+Le catalogue public en montre neuf, onze avec les deux services
+planifiés. Les soumissions concurrentes de deux clients d’un même
+locataire donnent deux identifiants. Le rejeu par le premier retrouve
+son travail. Le changement d’école sur la même clé rend 409. Un
+résultat historique ne peut être repris comme travail courant.
+L’abonné anonyme reçoit les témoins, dont un message inoffensif
+du véritable éditeur. Les deux issues de test, succès et erreur,
+sont consultables par leur propriétaire. Le garde refuse les envois
+même si le descripteur annonce à tort les notifications. Le test
+de T3 écrit les issues en base et exerce directement le garde.
+L’exécution concurrente des workers fait l’objet de T4.
+
+### T4 · Protéger la reprise et la fin du traitement
+
+Avant la migration, les quatre colonnes de possession et de progression
+sont absentes de la copie 007. Les essais utilisent `p9_t4_sql`,
+`p9_t4_tests`, `p9_t4_worker`, `p9_t4_app` et `p9_t4_both`. Les
+deux bases vides `p9_008_a` et `p9_008_b`, la mise à niveau
+`p9_008_upgrade` et la copie historique `p9_008_hist` isolent les
+vérifications d’installation des écritures de simulation.
+
+La première tentative a confondu les contraintes de non-nullité
+de PostgreSQL 18 et celles de vérification de la possession.
+La transaction annulée a laissé la copie 007 sans colonne nouvelle.
+Le contrôle examine désormais séparément les types et la non-nullité
+des colonnes, puis les trois contraintes de vérification.
+L’installation, la montée, le rejeu et le contrôle de version passent
+sur les quatre bases. Les deux inventaires de schéma comparés donnent
+2 674 éléments identiques. Les 26 colonnes antérieures des seize jobs
+sont conservées, avec les onze réservations des identifiants protégés.
+Les 32 thèmes conservent leurs 448 positions, 384 cuspides et
+852 aspects de la génération historique.
+
+V02 passe en 130,72 s avec la montée depuis 007, le rejeu, les refus
+de dérive et le retour transactionnel. Le contrôle complémentaire sur
+`p9_t4_diag` refuse l'absence de `lease_run_id`. Chaque prise réserve
+un identifiant de génération avant le premier appel. Les mutations
+comparent le jeton et l'échéance après la prise du verrou PostgreSQL.
+Le test bloque l'écriture derrière une transaction jusqu'à expiration.
+La progression, le renouvellement, le succès, l'échec et le rejet de
+sécurité sont alors tous refusés. Une prise vivante renouvelle son
+échéance de trois secondes sans changer de jeton. Une erreur transitoire
+conserve la progression et le total déjà confirmés.
+
+Au premier essai, le client comptait cinq champs au lieu de six sur
+le 202 et refusait le résultat final quand le décalage UTC facultatif
+était nul au lieu d'être omis. Les deux fenêtres de six secondes
+passent désormais par le calculateur réel, avec une seconde par bloc.
+Le premier worker est suspendu après l'écriture côté calculateur.
+Son remplaçant récupère le bloc, avance jusqu'à six et confirme
+le résultat. La réponse tardive ne change plus le travail. La lecture
+reste indisponible sur les deux fenêtres, complète et simplifiée.
+Le fournisseur compte zéro appel et aucun bloc ne consomme de tentative
+d'erreur. Le test utilise un abonnement ouvert avant la soumission.
+
+Pour rejouer V13c, démarrer le fichier Compose de T3 avec `-p
+astral-calcul-p9-hub`, choisir une copie 008 sans travail en attente
+et renseigner `ASTRAL_LLM_CONTRACTS_DIR` sur `contracts/llm`.
+Utiliser l'URL locale `http://127.0.0.1:56209/.well-known/mercure`
+dans `ASTRAL_LLM_MERCURE_URL`. Émettre pour la seule recette un JWT
+HS256 court avec la clé d'édition du fichier Compose et le droit
+`mercure.publish = ["*"]` dans `ASTRAL_LLM_MERCURE_PUBLISHER_JWT`.
+Les doubles configurent leurs modèles en mémoire. Aucun modèle distant
+n'est sollicité.
+
+La première lecture exacte a révélé que la traduction changeait
+`signal:aspect:sun:ic:opposition` en identifiant contenant un libellé
+français. Le normaliseur préserve maintenant `id` et `fact_id` dans les
+preuves. Le double recopie directement une référence à l'angle. Les
+14 tests de preuve et d'injection passent avec les libellés traduits.
+Le même thème donne une lecture d'horoscope pour le demandeur initial.
+Un autre secret déclenchait une nouvelle tentative. Les orchestrateurs
+propagent maintenant le refus terminal du calculateur, sans ses détails.
+
+V13c sur `p9_t4_race_g` donne 58 succès, dont 14 contrôles de jobs
+en 40,25 s. Seul l'outil d'export des schémas reste ignoré. Les deux
+naissances exactes se terminent chacune à la deuxième prise. La base
+contient deux générations natales réussies. Les deux fenêtres aboutissent
+chacune à la sixième prise avec zéro erreur. Les jobs d'horoscope liés
+donnent un succès et un refus définitif `INVALID_INPUT`. Les treize tests
+complémentaires du client et de l'exécuteur passent, ainsi que V01 et
+les 57 contrôles de gouvernance.
+
+Après découpage du scénario de course, la copie `p9_t4_race_h`
+redonne les 58 succès dont les 14 tests de jobs en 38,87 s.
+La complexité mesurée de `race` reste de 16. Cette fonction de test
+maintient l'ordre des deux prises, du déblocage, des vérifications
+et de la fermeture des serveurs sans condition ni boucle dans le corps.
+
+### T5 · Installation, catalogue et migrations des clients
+
+V14 relève 91 chemins avant retrait. Les chaînes de sous-contrat des
+projections, les refus d'entrées retirées et les calculs historiques de
+comparaison nécessitent un classement distinct des émissions actives.
+Les noms construits par les appelants et les contrats servis en base
+complètent cette recherche. La [revue des frontières](reviews/astral_calculator_refactor_feature_boundaries/REV-CALCUL-P9.md)
+répertorie les groupes concernés.
+
+Sur 008, la copie sans thème ne contient ni table de réservation des
+numéros de thèmes ni `llm_model_characteristics`. La copie historique
+contient déjà les caractéristiques de modèles et 32 thèmes. La colonne
+d'identité des thèmes est un entier `GENERATED BY DEFAULT`. Une valeur
+explicite peut donc contourner le simple redémarrage de la séquence.
+
+Les premières installations 009 sur `p9_009_a` et `p9_009_b`, la montée
+depuis 008 sur `p9_009_upgrade` et `p9_009_hist` et leur rejeu réussissent.
+Les trois états sans historique ont 203 tables, 2 244 lignes et 240 clés
+étrangères. Les 3 241 éléments de schéma comparés correspondent.
+Les seules différences entre les données des trois installations sont
+des dates techniques de création ou de mise à jour. La comparaison
+sur 44 tables historiques ne relève aucun changement. Les trente colonnes
+des seize jobs, les onze réservations d'audit et les 32 thèmes sont
+conservés. Les copies de travail séparées sont `p9_t5_migrate`,
+`p9_t5_http`, `p9_t5_llm` et `p9_t5_tools`.
+
+L'essai de réservation utilise deux autres copies de l'historique,
+`p9_t5_after` en 009 et `p9_t5_before` en 008. Après contrôle du
+drainage, trois lignes techniques obtiennent 33, 34 et 35 dans la
+génération à retirer. Le cache de séquence réserve aussi 36 et 37.
+L'exécuteur lit les plafonds 37 et 32. Sur la copie 008, deux
+réservations de 37 laissent la prochaine valeur à 38. Les cinq
+numéros sont absents et toute insertion explicite sur chacun d'eux
+échoue, avant et après six nouvelles lignes numérotées de 38 à 43.
+Les 32 lignes initiales restent présentes. Ce test SQL vérifie
+l'exclusion et le rejeu. La répétition avec les lecteurs et les
+naissances réelles de la recette intégrée relève de V16.
+
+### T5 · Vérifications de la bascule
+
+V02 a détecté un index historique de portée trop large lors du
+contrôle en lecture. La vérification inclut à présent cet index
+et teste la dérive lors du rejeu. Seul un worker interne autovacuum
+est exclu du décompte des connexions à drainer. Les deux installations
+`p9_009d_a` et `p9_009d_b`, la montée `p9_009d_upgrade` et l’historique
+`p9_009d_hist` confirment les inventaires et la conservation des données
+après deux passages. V02 passe en 134,28 s sur Windows et en 147,95 s
+sur Bookworm avec PostgreSQL 18 et le transport direct de recette.
+Ce dernier vérifie la destination et le nom de la base. Il ne nécessite
+aucun montage du socket Docker dans le conteneur de validation.
+
+Les quatre copies dégradées de la base 009 ont chacune une seule dérive.
+Elles perdent la colonne de possession, le déclencheur de réservation,
+l’interdiction de notification de `natal_basic` ou la révision 009.
+Sur chacune, le calculateur, l’API de lecture et le worker refusent de
+démarrer. Sur la base conforme, les neuf contrats actifs ou bêta
+servis correspondent au catalogue versionné et interdisent Mercure.
+Les deux profils de la révision 2 ont leurs douze domiciles respectifs.
+
+Le contrôle du thème G a révélé une chaîne de huit objets que le schéma
+limitait à sept. Sa borne de onze accepte les dix corps et le premier
+retour sur un objet déjà visité. Le diagnostic d’un fichier Swiss absent
+identifie le fichier autorisé sans publier le chemin de l’hôte.
+Les blocs V03 à V11 sur Windows donnent respectivement 17, 11, 12, 15,
+72, 18, 26, 34 et 27 succès pour les suites ciblées, dont les cas courts
+de V09. En complément de V04, la CLI et le serveur donnent huit égalités
+JSON strictes sur B avec les deux écoles, les deux modes et un rejeu
+pour la même identité. Une autre clé crée un autre thème même si ses
+faits sont identiques. Les exemples minimal et parisien et les sept
+demandes simplifiées passent la validation des schémas. La réponse
+parisienne a été recalculée par la CLI en niveau riche.
+
+Le premier worker de recette en mode debug a dépassé la taille de pile
+lors d'une génération. L'attente de cette opération passe par un futur
+alloué sur le tas. La reprise a eu lieu après expiration du jeton.
+Le rattachement des explications exigeait aussi de créer l’audit
+avant la première trace. Sur `p9_t5_e_live`, 99 traces renvoient à
+13 audits, sans trace orpheline. Les 14 jobs sont terminés. Le double
+est le seul fournisseur disponible. Les copies de recette remappent
+les deux produits et les cinq profils de lecture vers ce double.
+
+Pour rejouer, utiliser le bloc 13 et le hub de T4 sur une base 009.
+V13b donne 41 succès et V13c 62, dont les quinze contrôles de jobs.
+Le seul outil ignoré est l’export manuel de schémas. Les scripts
+`test_integration_jobs_e2e.ps1` et `docker_compose_smoke.ps1` vérifient
+la lecture simplifiée et la lecture complète. Les six scripts
+`test_horoscope_*_fake.ps1` créent chacun un thème pour leur propre
+demandeur puis soumettent un job. Dans `test_natal_simplified_calculator.ps1`,
+le cas `bounded_approximate_window` avec `-RequireWindowProgress` et des
+blocs de une seconde termine en deux réponses 202 puis une 200.
+
+Pour la naissance de Paris le 15 juin 1990 à 14 h 30, un chapitre
+de la lecture de base dispose d'une seule preuve admissible. La
+passerelle annonçait la lecture disponible malgré l’échec. La recette
+attend désormais une 502 sans motif interne. Le double ne complète
+jamais avec des preuves extérieures au chapitre. Le cas positif de base
+utilise le 2 janvier 1990 à 03 h 04 min 05 s. L’inspection conserve
+la naissance de juin pour le contrôle des horoscopes. En semaine du
+14 juin 2026, la sélection quotidienne compte 4, 3, 4, 0, 1, 1, 1
+relations. Le 17 reste visible sans preuve ni intensité en niveau
+de base. Le niveau gratuit ne publie aucune chronologie. Le premium
+retient quatre preuves sur ses quatre instants du 17.
+
+V14 relève 57 chemins après retrait, aucun dans les scripts.
+Les occurrences restantes distinguent les projections internes
+des enveloppes, les refus d’anciens contrats et les données de
+comparaison historiques. Les neuf alias du calculateur sont supprimés.
+Les clients utilisent les modules de calcul ou les contrats partagés.
+Les quatre parcours de la passerelle de recette, les consommateurs
+PowerShell et les tests de l’interface de service complètent le
+contrôle de compilation du workspace. Le contrôle JavaScript exécute
+84 assertions hors navigateur. La recette couvre les appels factices,
+sans génération distante ni activation d’un service externe.
+
+Le rejeu avec deux compilations différentes a montré un écart de code
+sur les deux dates invalides simplifiées. Le calculateur active directement
+le dialecte 2020-12 du validateur pour que le traitement des dates ne
+dépende plus de la présence des autres composants. Le test exige 400
+et `WINDOW_BAD_REQUEST` sur les deux dates et 422 sur un fuseau invalide.
+La passerelle récupère le schéma de lecture Draft 7 via les contrats
+natals partagés. V01 interdit de l’intégrer directement à la passerelle.
+
+### Première correction · Reprises des demandeurs
+
+Sur la copie `p9_t5_g_live`, utiliser le catalogue de l’API,
+l’exemple de `natal_simplified` et un intervalle de vingt secondes
+le 1er janvier 2000, à partir de midi UTC. Régler les blocs à une
+seconde. Trois travaux du même propriétaire ont été soumis avec
+des clés distinctes. Sous verrou du job et après le premier bloc,
+avancer dans la copie les échéances d’inactivité de 25 puis de 49
+heures pour les deux premiers travaux. Pour le troisième, changer
+la version du moteur dans l’état de la fenêtre. La consultation
+authentifiée du job donne HTTP 200 et le statut `failed` dans les
+trois cas. Les codes `WINDOW_EXPIRED`, `WINDOW_NOT_FOUND` et
+`WINDOW_VERSION_CHANGED` indiquent de soumettre une nouvelle demande.
+Le compteur des générations ne change pas. Les deux marqueurs conservés
+ont une seule portée propriétaire et deux paires clé et secret distinctes.
+
+Avec la même clé technique du calculateur et seize fenêtres reçues
+au nom d’un premier demandeur, une nouvelle fenêtre donne 429 pour
+ce demandeur et 202 pour un second. La reprise de la première clé
+avec le second secret donne 403. Avec le premier secret, elle termine
+en 200. La portée de calcul et les compteurs SQL utilisent la même
+distinction. Pour les jobs, l’empreinte stable du propriétaire est
+transmise uniquement au calculateur pour la fenêtre. Chaque job
+garde son propre secret de reprise.
+
+Les six notes d’horoscope servies imposent `chart_calculation_id`.
+Le contrôle suit le lien du schéma de chaque service, vérifie la
+clé obligatoire, le refus des propriétés supplémentaires et l’absence
+de `birth_data`. L’interface de recette vérifie chaque progression,
+avec conservation du corps, de la clé et du secret sur 300 réponses
+intermédiaires et la réponse terminale. Le test HTML exécuté par
+Node avec un transport simulé donne 86 assertions.
+
+Une inspection simplifiée exacte sans lieu échouait à cause d'un
+libellé de lieu nul. La passerelle omet le libellé absent. Pour le
+3 novembre 2024 à 01 h 15 à New York, les deux décalages −04 et −05
+rendent chacun un ciel d’une seconde, respectivement aux secondes
+Unix 1730610900 et 1730614500. Pour l’intervalle approximatif
+[01:15:00, 01:15:03[, les deux passages donnent six secondes au total.
+Le script de reprise accepte sur la passerelle le contrat de progression
+natal public, vérifie le chemin de reprise et termine en cinq réponses
+202 et une 200, sans lecture générée. Le contrôle direct du calculateur
+conserve le contrat interne et redonne trois secondes sur le témoin
+UTC. Dans la copie isolée, quatorze jobs ont terminé avec succès et
+seuls les trois refus provoqués ci-dessus sont en échec. Aucune des
+118 traces des 18 audits concernés n'est orpheline.
+
+Les deux consommateurs comparent l’intervalle civil, le fuseau et
+l’instant quand il est connu. Les données d'un autre jour sont refusées
+avant toute rédaction. Le test d’audit concurrent bloque la lecture de
+la génération pendant que la base enregistre la protection et l’audit
+dans une transaction. La consultation en cours et la suivante donnent
+toutes deux 404. La vérification des réservations et les lectures du
+parent et des lignes associées partagent un instantané en lecture seule.
+
+### Deuxième correction de P9 · Fenêtres
+
+La première progression peut être validée par le calculateur alors que
+le worker n'a pas encore enregistré son curseur. Dans cet intervalle,
+la prise suivante peut rencontrer un marqueur expiré ou invalidé.
+Le client vérifie le couple statut et code de la réponse du calculateur
+pour le travail de fenêtre. La restitution au propriétaire se limite
+aux diagnostics autorisés et à l'action de soumettre une nouvelle
+demande avec une nouvelle clé.
+
+Le calculateur et les deux consommateurs utilisent la même union
+d'intervalles UTC issue de la demande civile. L'utilitaire pur
+`astral_time_window::civil` trie et fusionne les secondes admissibles.
+Le calculateur reste responsable des plafonds de profil et des causes
+de frontière. Les consommateurs comparent tous les segments, les
+secondes extrêmes et le total. La somme fournie seule laissait passer
+une fenêtre de trois secondes amputée de sa seconde centrale.
+
+Sur Windows et Bookworm, les 24 contrôles de V12 et les 16 de V13a
+passent. Le bootstrap de V02 prend respectivement 144,33 et 136,46 s.
+Sur Windows, V09 donne 26 succès et la bibliothèque d’intervalles en
+donne 19. Les huit égalités strictes du témoin B entre CLI et HTTP
+couvrent les deux écoles, les deux formats et la relecture. Les douze
+démarrages sur quatre copies divergentes sont refusés. Les neuf services
+publiés et les six liens d’horoscope restent cohérents. Sur la copie
+`p9_t5_h_live`, 15 jobs terminent et cinq refus sont provoqués, dont les
+deux pertes du premier bail. Aucun job en attente. Les 98 traces liées
+à 13 audits ne comptent aucune trace orpheline. La relecture signale
+toutefois un verrou intermittent lors d'une annulation en cours de
+transaction dans le test sur le même pool.
+
+### Troisième correction de P9 · Connexion du worker
+
+La prise et les mutations du bail réservent une connexion pour leur
+transaction. Tant que le client n’a pas reçu la confirmation de fin,
+un abandon entraîne la fermeture de cette connexion. Les validations
+réussies rendent la connexion réutilisable, y compris en l’absence de
+job à prendre. L’annulation pendant le démarrage de la transaction est
+couverte sans attendre que le pilote renvoie un objet transaction.
+
+Les pauses du relais de test sont distinctes. Une autorisation de
+reprendre après une annulation ne peut plus débloquer la pause suivante.
+Le test contrôle la disponibilité du job depuis une connexion indépendante
+avec `FOR UPDATE NOWAIT`. Le worker suivant utilise le même pool et
+doit prendre le job en un seul essai. Un deuxième témoin interrompt une
+écriture en attente d'un verrou de ligne.
+
+### Quatrième correction de P9 · Ouverture des transactions
+
+Les six transactions explicites de l’infrastructure LLM utilisent
+`TransactionConnection`. Chaque retour normal confirme la fin de la
+transaction, y compris les refus d’audit qui terminent par une annulation
+SQL. Une interruption avant cette confirmation écarte la connexion.
+La configuration des pools applicatifs reste inchangée.
+
+Dans le test `cache_cancellation`, la réserve de connexions du worker
+est volontairement limitée à une connexion. Le test démarre l'écriture
+du cache, puis suspend le traitement avant qu'il lise la confirmation
+d'ouverture. Une seconde connexion observe dans `pg_stat_activity`
+la requête `BEGIN` et la transaction ouverte. Après abandon, le test
+contrôle le remplacement du processus PostgreSQL associé, l’absence
+de fait écrit et la disponibilité immédiate du job. Il vérifie aussi
+que les fins normales du traitement réutilisent la connexion saine.
+
+Sur l'arbre `8574b259`, la relecture indépendante conclut CLEAN.
+La recette Windows vérifie V01 (58), V12 (24), V13a (16), V13b (46),
+V13c (67), les bases des chapitres (12), le client (5) et la bibliothèque
+de temps (19). Sur Linux Bookworm, V12 (24), V13a (16) et V13c (67)
+donnent les mêmes résultats. L’exporteur manuel de schémas reste inactif.
+Les suites de jobs utilisent Mercure et une base par campagne. Le test
+de traduction du cache de la cible `natal_explanation_persistence_db_tests`
+est lancé explicitement avec `--ignored`. Il passe sur les deux plateformes
+sur des copies vierges de la révision 009. La copie Linux ayant déjà
+servi aux scénarios d’intégration refusait l’admission au démarrage
+de ce test complémentaire. Ne pas réutiliser cette copie pour un bootstrap.
+
+Sur C3 avec le nouveau test, le même processus PostgreSQL reste attaché
+après interruption. Sur C4, les dix répétitions du test du cache passent.
+Les cinq répétitions des scénarios de fenêtre rendent les 25 diagnostics
+attendus en 2,183 s au maximum par job, du dépôt à l’état terminal.
+La recette par processus sur `p9_t5_j_live` retrouve 14 jobs terminés,
+les cinq erreurs provoquées (deux expirations, deux changements de
+version et une absence) et aucune trace orpheline sur 98.
+Les douze refus de démarrage, les deux écoles, les huit comparaisons
+CLI et HTTP, le contrôle d'accès et les six horoscopes restent vérifiés.
+Les quatre processus locaux sont arrêtés et aucune demande ne reste
+en file. Aucune activation d’une cible de diffusion.
+
 ## Calcul astrologique · P8 · Faits et interfaces
 
 Avancée — La CLI et l’API livrent les mêmes vingt aspects et les mêmes faits pour B.

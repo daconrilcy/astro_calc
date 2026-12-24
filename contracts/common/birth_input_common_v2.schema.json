@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://astral-calculation.local/contracts/common/birth_input_common_v2.schema.json",
+  "title": "BirthInputCommon",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "date",
+    "precision",
+    "systems"
+  ],
+  "properties": {
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "precision": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "precision",
+            "time",
+            "timezone"
+          ],
+          "properties": {
+            "precision": {
+              "const": "exact"
+            },
+            "time": {
+              "type": "string"
+            },
+            "timezone": {
+              "type": "string"
+            },
+            "utc_offset_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "precision",
+            "time"
+          ],
+          "properties": {
+            "precision": {
+              "const": "approximate"
+            },
+            "time": {
+              "type": "string"
+            },
+            "timezone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "utc_offset_seconds": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "interval": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "start",
+                    "end"
+                  ],
+                  "properties": {
+                    "start": {
+                      "type": "string"
+                    },
+                    "end": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "precision"
+          ],
+          "properties": {
+            "precision": {
+              "const": "unknown"
+            },
+            "timezone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "location": {
+      "anyOf": [
+        {
+          "$ref": "./location_common_v1.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "systems": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "zodiacal_reference_system",
+        "coordinate_reference_system",
+        "house_system"
+      ],
+      "properties": {
+        "zodiacal_reference_system": {
+          "type": "string"
+        },
+        "coordinate_reference_system": {
+          "type": "string"
+        },
+        "house_system": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

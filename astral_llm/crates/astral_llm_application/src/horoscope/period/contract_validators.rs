@@ -15,7 +15,7 @@ pub fn validate_period_response_contract_gates(
         return validate_free_period_response_evidence(request, response);
     }
     let snapshot_keys = period_snapshot_keys_from_request(request)?;
-    validate_period_timeline_contract(response, &included, &evidence)?;
+    validate_period_timeline_contract(request, response, &included, &evidence)?;
     validate_period_day_markers_contract(response, "key_days", &included, &evidence)?;
     validate_period_day_markers_contract(response, "best_days", &included, &evidence)?;
     validate_period_day_markers_contract(response, "watch_days", &included, &evidence)?;
@@ -144,6 +144,7 @@ pub(crate) fn period_snapshot_keys_from_request(
     Ok(snapshot_keys)
 }
 pub(crate) fn validate_period_timeline_contract(
+    request: &Value,
     response: &Value,
     included: &HashSet<&str>,
     evidence: &HashSet<&str>,
@@ -168,7 +169,7 @@ pub(crate) fn validate_period_timeline_contract(
                 json!({ "date": date }),
             ));
         }
-        validate_period_evidence_keys(evidence, day["evidence_keys"].as_array())?;
+        validate_timeline_day_evidence(request, day, date, evidence)?;
     }
     for date in included {
         if !timeline_dates.contains(date) {
@@ -177,6 +178,44 @@ pub(crate) fn validate_period_timeline_contract(
                 json!({ "missing_date": date }),
             ));
         }
+    }
+    Ok(())
+}
+fn validate_timeline_day_evidence(
+    request: &Value,
+    day: &Value,
+    date: &str,
+    evidence: &HashSet<&str>,
+) -> Result<(), GenerationError> {
+    let invalid = || quality_error("HOROSCOPE_PERIOD_EVIDENCE_MISSING", json!({ "date": date }));
+    let keys = day["evidence_keys"].as_array().ok_or_else(invalid)?;
+    let brief = request["semantic_brief"]["daily_signal_summary"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|entry| entry["date"].as_str() == Some(date))
+        .ok_or_else(invalid)?;
+    let available = request["evidence"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|item| item["date"].as_str() == Some(date))
+        .collect::<Vec<_>>();
+    if keys.is_empty() {
+        return if available.is_empty()
+            && brief["evidence_keys"].as_array().is_some_and(Vec::is_empty)
+        {
+            Ok(())
+        } else {
+            Err(invalid())
+        };
+    }
+    validate_period_evidence_keys(evidence, Some(keys))?;
+    if keys
+        .iter()
+        .any(|key| !available.iter().any(|item| item["evidence_key"] == *key))
+    {
+        return Err(invalid());
     }
     Ok(())
 }

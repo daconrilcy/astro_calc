@@ -53,8 +53,8 @@ pub const HOROSCOPE_SERVICE_DESCRIPTORS: &[ServiceDescriptor] = &[
         service_code: HOROSCOPE_FREE_DAILY_SERVICE_CODE,
         orchestration_mode: OrchestrationMode::CalculatorThenLlm,
         contracts: ServiceContractSet {
-            public_request_contract: "horoscope_daily_request_v2",
-            calculator_request_contract: "horoscope_calculation_request",
+            public_request_contract: "horoscope_daily_natal_request_v3",
+            calculator_request_contract: "horoscope_calculation_request_v2",
             llm_request_contract: "horoscope_interpretation_request",
             public_response_contract: "horoscope_response",
         },
@@ -63,8 +63,8 @@ pub const HOROSCOPE_SERVICE_DESCRIPTORS: &[ServiceDescriptor] = &[
         service_code: HOROSCOPE_BASIC_DAILY_NATAL_SERVICE_CODE,
         orchestration_mode: OrchestrationMode::CalculatorThenLlm,
         contracts: ServiceContractSet {
-            public_request_contract: "horoscope_daily_request_v2",
-            calculator_request_contract: "horoscope_calculation_request",
+            public_request_contract: "horoscope_basic_daily_natal_request_v3",
+            calculator_request_contract: "horoscope_calculation_request_v2",
             llm_request_contract: "horoscope_interpretation_request",
             public_response_contract: "horoscope_response",
         },
@@ -73,8 +73,8 @@ pub const HOROSCOPE_SERVICE_DESCRIPTORS: &[ServiceDescriptor] = &[
         service_code: HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE,
         orchestration_mode: OrchestrationMode::CalculatorThenLlm,
         contracts: ServiceContractSet {
-            public_request_contract: "horoscope_daily_request_v2",
-            calculator_request_contract: "horoscope_calculation_request",
+            public_request_contract: "horoscope_premium_daily_local_request_v3",
+            calculator_request_contract: "horoscope_calculation_request_v2",
             llm_request_contract: "horoscope_interpretation_request",
             public_response_contract: "horoscope_response",
         },
@@ -83,8 +83,8 @@ pub const HOROSCOPE_SERVICE_DESCRIPTORS: &[ServiceDescriptor] = &[
         service_code: HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE,
         orchestration_mode: OrchestrationMode::CalculatorThenLlm,
         contracts: ServiceContractSet {
-            public_request_contract: "horoscope_period_request_v2",
-            calculator_request_contract: "horoscope_period_calculation_request",
+            public_request_contract: "horoscope_period_natal_request_v3",
+            calculator_request_contract: "horoscope_period_calculation_request_v2",
             llm_request_contract: "horoscope_period_writer_request",
             public_response_contract: "horoscope_period_response",
         },
@@ -93,8 +93,8 @@ pub const HOROSCOPE_SERVICE_DESCRIPTORS: &[ServiceDescriptor] = &[
         service_code: HOROSCOPE_BASIC_NEXT_7_DAYS_NATAL_SERVICE_CODE,
         orchestration_mode: OrchestrationMode::CalculatorThenLlm,
         contracts: ServiceContractSet {
-            public_request_contract: "horoscope_period_request_v2",
-            calculator_request_contract: "horoscope_period_calculation_request",
+            public_request_contract: "horoscope_period_natal_request_v3",
+            calculator_request_contract: "horoscope_period_calculation_request_v2",
             llm_request_contract: "horoscope_period_writer_request",
             public_response_contract: "horoscope_period_response",
         },
@@ -103,8 +103,8 @@ pub const HOROSCOPE_SERVICE_DESCRIPTORS: &[ServiceDescriptor] = &[
         service_code: HOROSCOPE_PREMIUM_NEXT_7_DAYS_NATAL_SERVICE_CODE,
         orchestration_mode: OrchestrationMode::CalculatorThenLlm,
         contracts: ServiceContractSet {
-            public_request_contract: "horoscope_period_request_v2",
-            calculator_request_contract: "horoscope_period_calculation_request",
+            public_request_contract: "horoscope_period_natal_request_v3",
+            calculator_request_contract: "horoscope_period_calculation_request_v2",
             llm_request_contract: "horoscope_period_writer_request",
             public_response_contract: "horoscope_period_response",
         },
@@ -115,4 +115,48 @@ pub fn horoscope_service_descriptor(service_code: &str) -> Option<&'static Servi
     HOROSCOPE_SERVICE_DESCRIPTORS
         .iter()
         .find(|descriptor| descriptor.service_code == service_code)
+}
+
+/// Public gateway request versions. Job descriptors retain their own lifecycle.
+pub fn horoscope_request_contract_version(service_code: &str) -> Option<&'static str> {
+    match service_code {
+        HOROSCOPE_FREE_DAILY_SERVICE_CODE => Some("horoscope_daily_natal_request_v3"),
+        HOROSCOPE_BASIC_DAILY_NATAL_SERVICE_CODE => Some("horoscope_basic_daily_natal_request_v3"),
+        HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE => {
+            Some("horoscope_premium_daily_local_request_v3")
+        }
+        HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE
+        | HOROSCOPE_BASIC_NEXT_7_DAYS_NATAL_SERVICE_CODE
+        | HOROSCOPE_PREMIUM_NEXT_7_DAYS_NATAL_SERVICE_CODE => {
+            Some("horoscope_period_natal_request_v3")
+        }
+        _ => None,
+    }
+}
+
+pub const HOROSCOPE_DAILY_NATAL_REQUEST_SCHEMA: &str =
+    include_str!("../../contracts/llm/horoscope_daily_natal_request_v3.schema.json");
+pub const HOROSCOPE_BASIC_DAILY_NATAL_REQUEST_SCHEMA: &str =
+    include_str!("../../contracts/llm/horoscope_basic_daily_natal_request_v3.schema.json");
+pub const HOROSCOPE_PREMIUM_DAILY_LOCAL_REQUEST_SCHEMA: &str =
+    include_str!("../../contracts/llm/horoscope_premium_daily_local_request_v3.schema.json");
+pub const HOROSCOPE_PERIOD_NATAL_REQUEST_SCHEMA: &str =
+    include_str!("../../contracts/llm/horoscope_period_natal_request_v3.schema.json");
+
+pub fn horoscope_request_schema(service_code: &str) -> Option<&'static str> {
+    match service_code {
+        HOROSCOPE_FREE_DAILY_SERVICE_CODE => Some(HOROSCOPE_DAILY_NATAL_REQUEST_SCHEMA),
+        HOROSCOPE_BASIC_DAILY_NATAL_SERVICE_CODE => {
+            Some(HOROSCOPE_BASIC_DAILY_NATAL_REQUEST_SCHEMA)
+        }
+        HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE => {
+            Some(HOROSCOPE_PREMIUM_DAILY_LOCAL_REQUEST_SCHEMA)
+        }
+        HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE
+        | HOROSCOPE_BASIC_NEXT_7_DAYS_NATAL_SERVICE_CODE
+        | HOROSCOPE_PREMIUM_NEXT_7_DAYS_NATAL_SERVICE_CODE => {
+            Some(HOROSCOPE_PERIOD_NATAL_REQUEST_SCHEMA)
+        }
+        _ => None,
+    }
 }

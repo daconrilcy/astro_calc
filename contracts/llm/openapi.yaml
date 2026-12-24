@@ -117,25 +117,31 @@ paths:
           schema:
             type: string
             default: default
+        - name: X-Window-Resume-Secret
+          in: header
+          description: Secret du demandeur pour les services de calcul protégés, 32 à 128 caractères hexadécimaux.
+          schema:
+            type: string
+            pattern: "^[0-9a-fA-F]{32,128}$"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "./integration_job_request_v1.schema.json"
+              $ref: "./integration_job_request_v2.schema.json"
       responses:
         "202":
           description: JOB_ACCEPTED — status queued
           content:
             application/json:
               schema:
-                $ref: "./integration_job_response_v1.schema.json"
+                $ref: "./integration_job_response_v2.schema.json"
         "200":
           description: Replay idempotent completed avec result
           content:
             application/json:
               schema:
-                $ref: "./integration_job_status_v1.schema.json"
+                $ref: "./integration_job_status_v2.schema.json"
         "409":
           description: IDEMPOTENCY_CONFLICT
         "422":
@@ -160,9 +166,14 @@ paths:
           in: header
           schema:
             type: string
+        - name: X-Window-Resume-Secret
+          in: header
+          description: Même secret que lors de la soumission protégée.
+          schema:
+            type: string
       responses:
         "200":
-          description: integration_job_status_v1
+          description: integration_job_status_v2
         "404":
           description: JOB_NOT_FOUND
   /openapi.yaml:

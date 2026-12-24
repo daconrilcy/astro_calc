@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://astral-calculation.local/contracts/public/natal_reading_response_v3.schema.json",
+  "title": "NatalReadingResponseV3",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "metadata",
+    "quality",
+    "calculation",
+    "reading_status"
+  ],
+  "properties": {
+    "metadata": {
+      "allOf": [
+        {
+          "$ref": "../common/response_metadata_common_v1.schema.json"
+        },
+        {
+          "properties": {
+            "contract_version": {
+              "const": "natal_reading_response_v3"
+            }
+          }
+        }
+      ]
+    },
+    "quality": {
+      "$ref": "../common/quality_metadata_common_v1.schema.json"
+    },
+    "calculation": {
+      "anyOf": [
+        {
+          "$ref": "https://astral-calculation.local/schemas/astro_engine_response_v2.schema.json"
+        },
+        {
+          "$ref": "https://astral-calculation.local/schemas/astro_simplified_natal_response_v2.schema.json"
+        }
+      ]
+    },
+    "reading_status": {
+      "enum": [
+        "available",
+        "inspection",
+        "unavailable"
+      ]
+    },
+    "reading": {
+      "type": "object"
+    },
+    "explanations": {
+      "type": "object"
+    },
+    "debug": {
+      "type": "object"
+    },
+    "llm_request": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "reading_status": {
+          "const": "available"
+        }
+      },
+      "required": [
+        "reading"
+      ],
+      "not": {
+        "required": [
+          "llm_request"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "reading_status": {
+          "const": "inspection"
+        }
+      },
+      "required": [
+        "llm_request"
+      ],
+      "not": {
+        "required": [
+          "reading"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "reading_status": {
+          "const": "unavailable"
+        }
+      },
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "reading"
+            ]
+          },
+          {
+            "required": [
+              "llm_request"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

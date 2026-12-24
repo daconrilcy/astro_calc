@@ -24,7 +24,9 @@
     "constraints": {
       "foreign_keys": [
         {
-          "columns": ["profile_code"],
+          "columns": [
+            "profile_code"
+          ],
           "references": "llm_interpretation_profiles(profile_code)"
         }
       ],
@@ -49,27 +51,48 @@
       "description_fr": "Naissance → calcul simplifié → lecture indicative en un job async.",
       "orchestration_mode": "unified_from_birth",
       "calculation_mode": "simplified_natal",
-      "service_request_contract": "integration_job_request_v1",
-      "payload_contract": "astro_simplified_natal_request_v1",
-      "service_response_contract": "integration_job_status_v1",
-      "calculation_output_contract": "astro_simplified_natal_response_v1",
+      "service_request_contract": "integration_job_request_v2",
+      "payload_contract": "astro_simplified_natal_request_v2",
+      "service_response_contract": "integration_job_status_v2",
+      "calculation_output_contract": "astro_simplified_natal_response_v2",
       "reading_output_contract": "generate_reading_response_v1",
-      "sync_endpoint": "POST /v1/readings/natal/simplified",
+      "sync_endpoint": null,
       "async_endpoint": "POST /v1/jobs",
       "supports_async": true,
-      "supports_sync_legacy": true,
-      "supports_mercure": true,
+      "supports_sync_legacy": false,
+      "supports_mercure": false,
       "availability": "active",
       "example_request_json": {
+        "contract_version": "integration_job_request_v2",
         "service_code": "natal_simplified",
         "payload": {
-          "request_contract_version": "astro_simplified_natal_request_v1",
-          "birth": {
-            "date": "1990-06-15",
-            "time": "14:30",
-            "timezone": "Europe/Paris",
-            "location": { "latitude": 48.8566, "longitude": 2.3522 }
-          }
+          "request_contract_version": "astro_simplified_natal_request_v2",
+          "calculation_type": "natal",
+          "request": {
+            "selection": {
+              "astrology_profile": "traditional",
+              "reference_version_id": 2,
+              "interpretation_profile_code": "natal_simplified"
+            },
+            "input": {
+              "date": "2000-01-01",
+              "precision": {
+                "precision": "exact",
+                "time": "12:00:00",
+                "timezone": "UTC"
+              },
+              "location": {
+                "latitude_deg": 48.8566,
+                "longitude_deg": 2.3522
+              },
+              "systems": {
+                "zodiacal_reference_system": "tropical",
+                "coordinate_reference_system": "geocentric",
+                "house_system": "placidus"
+              }
+            }
+          },
+          "projection_level": "compact"
         },
         "user_language": "fr",
         "audience_level": "beginner"
@@ -194,10 +217,10 @@
       "description_fr": "Naissance → calcul moteur complet → lecture light.",
       "orchestration_mode": "unified_from_birth",
       "calculation_mode": "full_natal",
-      "service_request_contract": "integration_job_request_v1",
-      "payload_contract": "astro_engine_request_v1",
-      "service_response_contract": "integration_job_status_v1",
-      "calculation_output_contract": "astro_engine_response_v1",
+      "service_request_contract": "integration_job_request_v2",
+      "payload_contract": "astro_engine_request_v2",
+      "service_response_contract": "integration_job_status_v2",
+      "calculation_output_contract": "astro_engine_response_v2",
       "reading_output_contract": "generate_reading_response_v1",
       "sync_endpoint": null,
       "async_endpoint": "POST /v1/jobs",
@@ -205,7 +228,40 @@
       "supports_sync_legacy": false,
       "supports_mercure": false,
       "availability": "planned",
-      "example_request_json": null,
+      "example_request_json": {
+        "contract_version": "integration_job_request_v2",
+        "service_code": "natal_light",
+        "payload": {
+          "request_contract_version": "astro_engine_request_v2",
+          "calculation_type": "natal",
+          "request": {
+            "selection": {
+              "astrology_profile": "traditional",
+              "reference_version_id": 2
+            },
+            "input": {
+              "date": "2000-01-01",
+              "precision": {
+                "precision": "exact",
+                "time": "12:00:00",
+                "timezone": "UTC"
+              },
+              "location": {
+                "latitude_deg": 48.8566,
+                "longitude_deg": 2.3522
+              },
+              "systems": {
+                "zodiacal_reference_system": "tropical",
+                "coordinate_reference_system": "geocentric",
+                "house_system": "placidus"
+              }
+            }
+          },
+          "projection_level": "compact"
+        },
+        "user_language": "fr",
+        "audience_level": "beginner"
+      },
       "sort_order": 100
     },
     {
@@ -216,10 +272,10 @@
       "description_fr": "Naissance → calcul moteur complet → lecture basic.",
       "orchestration_mode": "unified_from_birth",
       "calculation_mode": "full_natal",
-      "service_request_contract": "integration_job_request_v1",
-      "payload_contract": "astro_engine_request_v1",
-      "service_response_contract": "integration_job_status_v1",
-      "calculation_output_contract": "astro_engine_response_v1",
+      "service_request_contract": "integration_job_request_v2",
+      "payload_contract": "astro_engine_request_v2",
+      "service_response_contract": "integration_job_status_v2",
+      "calculation_output_contract": "astro_engine_response_v2",
       "reading_output_contract": "generate_reading_response_v1",
       "sync_endpoint": null,
       "async_endpoint": "POST /v1/jobs",
@@ -228,17 +284,35 @@
       "supports_mercure": false,
       "availability": "active",
       "example_request_json": {
+        "contract_version": "integration_job_request_v2",
         "service_code": "natal_basic",
         "payload": {
-          "request_contract_version": "astro_engine_request_v1",
-          "calculation": { "type": "natal" },
-          "birth": {
-            "date": "1990-06-15",
-            "time": "14:30:00",
-            "timezone": "Europe/Paris",
-            "location": { "latitude": 48.8566, "longitude": 2.3522 }
+          "request_contract_version": "astro_engine_request_v2",
+          "calculation_type": "natal",
+          "request": {
+            "selection": {
+              "astrology_profile": "traditional",
+              "reference_version_id": 2
+            },
+            "input": {
+              "date": "2000-01-01",
+              "precision": {
+                "precision": "exact",
+                "time": "12:00:00",
+                "timezone": "UTC"
+              },
+              "location": {
+                "latitude_deg": 48.8566,
+                "longitude_deg": 2.3522
+              },
+              "systems": {
+                "zodiacal_reference_system": "tropical",
+                "coordinate_reference_system": "geocentric",
+                "house_system": "placidus"
+              }
+            }
           },
-          "projection": { "level": "compact" }
+          "projection_level": "compact"
         },
         "user_language": "fr",
         "audience_level": "beginner"
@@ -253,10 +327,10 @@
       "description_fr": "Naissance → calcul moteur complet → lecture premium.",
       "orchestration_mode": "unified_from_birth",
       "calculation_mode": "full_natal",
-      "service_request_contract": "integration_job_request_v1",
-      "payload_contract": "astro_engine_request_v1",
-      "service_response_contract": "integration_job_status_v1",
-      "calculation_output_contract": "astro_engine_response_v1",
+      "service_request_contract": "integration_job_request_v2",
+      "payload_contract": "astro_engine_request_v2",
+      "service_response_contract": "integration_job_status_v2",
+      "calculation_output_contract": "astro_engine_response_v2",
       "reading_output_contract": "generate_reading_response_v1",
       "sync_endpoint": null,
       "async_endpoint": "POST /v1/jobs",
@@ -265,17 +339,35 @@
       "supports_mercure": false,
       "availability": "beta",
       "example_request_json": {
+        "contract_version": "integration_job_request_v2",
         "service_code": "natal_premium",
         "payload": {
-          "request_contract_version": "astro_engine_request_v1",
-          "calculation": { "type": "natal" },
-          "birth": {
-            "date": "1990-06-15",
-            "time": "14:30:00",
-            "timezone": "Europe/Paris",
-            "location": { "latitude": 48.8566, "longitude": 2.3522 }
+          "request_contract_version": "astro_engine_request_v2",
+          "calculation_type": "natal",
+          "request": {
+            "selection": {
+              "astrology_profile": "traditional",
+              "reference_version_id": 2
+            },
+            "input": {
+              "date": "2000-01-01",
+              "precision": {
+                "precision": "exact",
+                "time": "12:00:00",
+                "timezone": "UTC"
+              },
+              "location": {
+                "latitude_deg": 48.8566,
+                "longitude_deg": 2.3522
+              },
+              "systems": {
+                "zodiacal_reference_system": "tropical",
+                "coordinate_reference_system": "geocentric",
+                "house_system": "placidus"
+              }
+            }
           },
-          "projection": { "level": "rich" }
+          "projection_level": "compact"
         },
         "user_language": "fr",
         "audience_level": "beginner"
@@ -290,10 +382,10 @@
       "description_fr": "Naissance → calcul moteur complet → lecture premium plus.",
       "orchestration_mode": "unified_from_birth",
       "calculation_mode": "full_natal",
-      "service_request_contract": "integration_job_request_v1",
-      "payload_contract": "astro_engine_request_v1",
-      "service_response_contract": "integration_job_status_v1",
-      "calculation_output_contract": "astro_engine_response_v1",
+      "service_request_contract": "integration_job_request_v2",
+      "payload_contract": "astro_engine_request_v2",
+      "service_response_contract": "integration_job_status_v2",
+      "calculation_output_contract": "astro_engine_response_v2",
       "reading_output_contract": "generate_reading_response_v1",
       "sync_endpoint": null,
       "async_endpoint": "POST /v1/jobs",
@@ -301,7 +393,40 @@
       "supports_sync_legacy": false,
       "supports_mercure": false,
       "availability": "planned",
-      "example_request_json": null,
+      "example_request_json": {
+        "contract_version": "integration_job_request_v2",
+        "service_code": "natal_premium_plus",
+        "payload": {
+          "request_contract_version": "astro_engine_request_v2",
+          "calculation_type": "natal",
+          "request": {
+            "selection": {
+              "astrology_profile": "traditional",
+              "reference_version_id": 2
+            },
+            "input": {
+              "date": "2000-01-01",
+              "precision": {
+                "precision": "exact",
+                "time": "12:00:00",
+                "timezone": "UTC"
+              },
+              "location": {
+                "latitude_deg": 48.8566,
+                "longitude_deg": 2.3522
+              },
+              "systems": {
+                "zodiacal_reference_system": "tropical",
+                "coordinate_reference_system": "geocentric",
+                "house_system": "placidus"
+              }
+            }
+          },
+          "projection_level": "compact"
+        },
+        "user_language": "fr",
+        "audience_level": "beginner"
+      },
       "sort_order": 130
     },
     {
@@ -312,10 +437,10 @@
       "description_fr": "Horoscope quotidien personnalise sur theme natal, decoupe en matin, apres-midi et soir.",
       "orchestration_mode": "horoscope_basic_daily_natal",
       "calculation_mode": "none",
-      "service_request_contract": "integration_job_request_v1",
-      "payload_contract": "horoscope_basic_daily_natal_request",
-      "service_response_contract": "integration_job_status_v1",
-      "calculation_output_contract": "horoscope_calculation_response",
+      "service_request_contract": "integration_job_request_v2",
+      "payload_contract": "horoscope_basic_daily_natal_request_v3",
+      "service_response_contract": "integration_job_status_v2",
+      "calculation_output_contract": "horoscope_calculation_response_v2",
       "reading_output_contract": "horoscope_response",
       "sync_endpoint": null,
       "async_endpoint": "POST /v1/jobs",
@@ -324,13 +449,17 @@
       "supports_mercure": false,
       "availability": "beta",
       "example_request_json": {
+        "contract_version": "integration_job_request_v2",
         "service_code": "horoscope_basic_daily_natal_3_slots",
         "payload": {
-          "date": "2026-06-06",
+          "request_contract_version": "horoscope_basic_daily_natal_request_v3",
+          "astrology_profile": "traditional",
+          "reference_version_id": 2,
           "timezone": "Europe/Paris",
-          "target_language": "fr",
           "chart_calculation_id": "123",
-          "audience_level": "general"
+          "audience_level": "general",
+          "date": "2026-06-06",
+          "target_language": "fr"
         },
         "user_language": "fr",
         "audience_level": "beginner"
@@ -345,10 +474,10 @@
       "description_fr": "Horoscope quotidien synthetique personnalise sur theme natal, sans decoupage public en slots.",
       "orchestration_mode": "horoscope_daily_natal",
       "calculation_mode": "none",
-      "service_request_contract": "integration_job_request_v1",
-      "payload_contract": "horoscope_daily_natal_request",
-      "service_response_contract": "integration_job_status_v1",
-      "calculation_output_contract": "horoscope_calculation_response",
+      "service_request_contract": "integration_job_request_v2",
+      "payload_contract": "horoscope_daily_natal_request_v3",
+      "service_response_contract": "integration_job_status_v2",
+      "calculation_output_contract": "horoscope_calculation_response_v2",
       "reading_output_contract": "horoscope_response",
       "sync_endpoint": null,
       "async_endpoint": "POST /v1/jobs",
@@ -357,13 +486,17 @@
       "supports_mercure": false,
       "availability": "beta",
       "example_request_json": {
+        "contract_version": "integration_job_request_v2",
         "service_code": "horoscope_free_daily",
         "payload": {
-          "date": "2026-06-06",
+          "request_contract_version": "horoscope_daily_natal_request_v3",
+          "astrology_profile": "traditional",
+          "reference_version_id": 2,
           "timezone": "Europe/Paris",
-          "target_language": "fr",
           "chart_calculation_id": "123",
-          "audience_level": "general"
+          "audience_level": "general",
+          "date": "2026-06-06",
+          "target_language": "fr"
         },
         "user_language": "fr",
         "audience_level": "beginner"
@@ -378,10 +511,10 @@
       "description_fr": "Horoscope quotidien premium personnalise sur theme natal, localisation de reference et 12 creneaux locaux de 2 heures.",
       "orchestration_mode": "horoscope_premium_daily_local",
       "calculation_mode": "none",
-      "service_request_contract": "integration_job_request_v1",
-      "payload_contract": "horoscope_premium_daily_local_request",
-      "service_response_contract": "integration_job_status_v1",
-      "calculation_output_contract": "horoscope_calculation_response",
+      "service_request_contract": "integration_job_request_v2",
+      "payload_contract": "horoscope_premium_daily_local_request_v3",
+      "service_response_contract": "integration_job_status_v2",
+      "calculation_output_contract": "horoscope_calculation_response_v2",
       "reading_output_contract": "horoscope_response",
       "sync_endpoint": null,
       "async_endpoint": "POST /v1/jobs",
@@ -390,18 +523,23 @@
       "supports_mercure": false,
       "availability": "beta",
       "example_request_json": {
+        "contract_version": "integration_job_request_v2",
         "service_code": "horoscope_premium_daily_local_2h_slots",
         "payload": {
-          "date": "2026-06-06",
+          "request_contract_version": "horoscope_premium_daily_local_request_v3",
+          "astrology_profile": "traditional",
+          "reference_version_id": 2,
           "timezone": "Europe/Paris",
-          "target_language": "fr",
           "chart_calculation_id": "123",
+          "audience_level": "general",
+          "date": "2026-06-06",
+          "target_language": "fr",
           "location": {
             "latitude": 48.8566,
             "longitude": 2.3522,
             "label": "Paris"
           },
-          "audience_level": "general",
+          "house_system": "placidus",
           "detail_level": "premium_rich"
         },
         "user_language": "fr",
@@ -417,10 +555,10 @@
       "description_fr": "Projection Free compacte personnalisee sur theme natal pour comprendre la tendance des 7 prochains jours sans timeline ni fenetres.",
       "orchestration_mode": "horoscope_period_natal",
       "calculation_mode": "none",
-      "service_request_contract": "integration_job_request_v1",
-      "payload_contract": "horoscope_period_natal_request",
-      "service_response_contract": "integration_job_status_v1",
-      "calculation_output_contract": "horoscope_period_calculation_response",
+      "service_request_contract": "integration_job_request_v2",
+      "payload_contract": "horoscope_period_natal_request_v3",
+      "service_response_contract": "integration_job_status_v2",
+      "calculation_output_contract": "horoscope_period_calculation_response_v2",
       "reading_output_contract": "horoscope_period_response",
       "sync_endpoint": null,
       "async_endpoint": "POST /v1/jobs",
@@ -429,14 +567,20 @@
       "supports_mercure": false,
       "availability": "active",
       "example_request_json": {
+        "contract_version": "integration_job_request_v2",
         "service_code": "horoscope_free_next_7_days_natal",
         "payload": {
-          "anchor_date": "2026-06-07",
+          "request_contract_version": "horoscope_period_natal_request_v3",
+          "astrology_profile": "traditional",
+          "reference_version_id": 2,
           "timezone": "Europe/Paris",
-          "target_language": "fr",
           "chart_calculation_id": "123",
-          "audience_level": "general"
-        }
+          "audience_level": "general",
+          "anchor_date": "2026-06-07",
+          "target_language_code": "fr"
+        },
+        "user_language": "fr",
+        "audience_level": "beginner"
       },
       "sort_order": 225
     },
@@ -448,10 +592,10 @@
       "description_fr": "Horoscope de periode personnalise sur theme natal pour les 7 prochains jours, avec trajectoire globale et timeline quotidienne.",
       "orchestration_mode": "horoscope_period_natal",
       "calculation_mode": "none",
-      "service_request_contract": "integration_job_request_v1",
-      "payload_contract": "horoscope_period_natal_request",
-      "service_response_contract": "integration_job_status_v1",
-      "calculation_output_contract": "horoscope_period_calculation_response",
+      "service_request_contract": "integration_job_request_v2",
+      "payload_contract": "horoscope_period_natal_request_v3",
+      "service_response_contract": "integration_job_status_v2",
+      "calculation_output_contract": "horoscope_period_calculation_response_v2",
       "reading_output_contract": "horoscope_period_response",
       "sync_endpoint": null,
       "async_endpoint": "POST /v1/jobs",
@@ -460,14 +604,20 @@
       "supports_mercure": false,
       "availability": "beta",
       "example_request_json": {
+        "contract_version": "integration_job_request_v2",
         "service_code": "horoscope_basic_next_7_days_natal",
         "payload": {
-          "anchor_date": "2026-06-07",
+          "request_contract_version": "horoscope_period_natal_request_v3",
+          "astrology_profile": "traditional",
+          "reference_version_id": 2,
           "timezone": "Europe/Paris",
-          "target_language": "fr",
           "chart_calculation_id": "123",
-          "audience_level": "general"
-        }
+          "audience_level": "general",
+          "anchor_date": "2026-06-07",
+          "target_language_code": "fr"
+        },
+        "user_language": "fr",
+        "audience_level": "beginner"
       },
       "sort_order": 230
     },
@@ -479,10 +629,10 @@
       "description_fr": "Horoscope de periode Premium V2 personnalise sur theme natal pour piloter les 7 prochains jours avec scan 6h, fenetres favorables, vigilance et strategie.",
       "orchestration_mode": "horoscope_period_natal",
       "calculation_mode": "none",
-      "service_request_contract": "integration_job_request_v1",
-      "payload_contract": "horoscope_period_natal_request",
-      "service_response_contract": "integration_job_status_v1",
-      "calculation_output_contract": "horoscope_period_calculation_response",
+      "service_request_contract": "integration_job_request_v2",
+      "payload_contract": "horoscope_period_natal_request_v3",
+      "service_response_contract": "integration_job_status_v2",
+      "calculation_output_contract": "horoscope_period_calculation_response_v2",
       "reading_output_contract": "horoscope_period_response",
       "sync_endpoint": null,
       "async_endpoint": "POST /v1/jobs",
@@ -491,14 +641,20 @@
       "supports_mercure": false,
       "availability": "beta",
       "example_request_json": {
+        "contract_version": "integration_job_request_v2",
         "service_code": "horoscope_premium_next_7_days_natal",
         "payload": {
-          "anchor_date": "2026-06-07",
+          "request_contract_version": "horoscope_period_natal_request_v3",
+          "astrology_profile": "traditional",
+          "reference_version_id": 2,
           "timezone": "Europe/Paris",
-          "target_language_code": "fr",
           "chart_calculation_id": "123",
-          "audience_level": "general"
-        }
+          "audience_level": "general",
+          "anchor_date": "2026-06-07",
+          "target_language_code": "fr"
+        },
+        "user_language": "fr",
+        "audience_level": "beginner"
       },
       "sort_order": 240
     }

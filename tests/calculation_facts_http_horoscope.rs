@@ -43,7 +43,7 @@ async fn horoscope_validation_checks_link_scope_profile_and_native_coverage() {
     ] {
         let (status, body) = validate(&setup, &request).await;
         assert_ok(status, &body);
-        for field in ["id", "profile", "coverage"] {
+        for field in ["id", "missing", "profile", "coverage"] {
             let mut bad = if field == "coverage" {
                 outside.clone()
             } else {
@@ -51,6 +51,7 @@ async fn horoscope_validation_checks_link_scope_profile_and_native_coverage() {
             };
             match field {
                 "id" => bad["request"]["chart_calculation_id"] = json!("unreadable"),
+                "missing" => bad["request"]["chart_calculation_id"] = json!(i32::MAX.to_string()),
                 "profile" => bad["selection"]["astrology_profile"] = json!("modern"),
                 _ => {}
             }
@@ -62,6 +63,18 @@ async fn horoscope_validation_checks_link_scope_profile_and_native_coverage() {
                 body["error"]["code"], calculation["error"]["code"],
                 "{field}"
             );
+            if field == "id" {
+                assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+            }
+            if field == "missing" || field == "profile" {
+                assert_eq!(status, StatusCode::CONFLICT, "{field}: {body}");
+                assert_eq!(
+                    body["error"]["code"], "CHART_INCOMPATIBLE",
+                    "{field}: {body}"
+                );
+            }
+            assert!(body.get("facts").is_none());
+            assert!(calculation.get("facts").is_none());
             if field == "coverage" {
                 assert_eq!(body["error"]["code"], "EPHEMERIS_OUT_OF_RANGE", "{body}");
             }
@@ -77,6 +90,12 @@ async fn horoscope_validation_checks_link_scope_profile_and_native_coverage() {
         )
         .await;
         assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["error"]["code"], "CHART_INCOMPATIBLE", "{body}");
+        assert!(body.get("facts").is_none());
+        let (status, body) = post(&other, path, &request, Some("another-client"), None).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["error"]["code"], "CHART_INCOMPATIBLE", "{body}");
+        assert!(body.get("facts").is_none());
     }
     assert_eq!(before, count().await);
 }

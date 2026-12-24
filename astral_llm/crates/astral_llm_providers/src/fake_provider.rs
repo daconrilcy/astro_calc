@@ -151,36 +151,25 @@ fn build_chapter_response(request: &ProviderGenerationRequest) -> ChapterProvide
         .chapter_code
         .clone()
         .unwrap_or_else(|| "identity".into());
-    let available = extract_fact_ids_from_messages(&request.messages);
-    let interpretive = available
-        .iter()
-        .find(|id| !id.starts_with("domain_score:"))
-        .cloned()
-        .unwrap_or_else(|| {
-            available
-                .first()
-                .cloned()
-                .unwrap_or_else(|| "placement:sun:capricorn:house:2".into())
-        });
-    let supporting = available
-        .iter()
-        .find(|id| *id != interpretive.as_str() && !id.starts_with("domain_score:"))
-        .cloned();
-
-    let mut basis = vec![astral_llm_domain::AstroBasisItem {
-        fact_id: Some(interpretive),
-        label: None,
-        factor: "placement".into(),
-        interpretive_role: "core".into(),
-    }];
-    if let Some(sid) = supporting {
-        basis.push(astral_llm_domain::AstroBasisItem {
-            fact_id: Some(sid),
-            label: None,
-            factor: "supporting".into(),
-            interpretive_role: "supporting".into(),
-        });
-    }
+    let available = chapter_fact_ids(&request.messages, &code);
+    let basis = available
+        .into_iter()
+        .take(2)
+        .enumerate()
+        .map(|(index, id)| {
+            let role = if index == 0 { "core" } else { "supporting" };
+            astral_llm_domain::AstroBasisItem {
+                fact_id: Some(id),
+                label: None,
+                factor: if index == 0 {
+                    "placement".into()
+                } else {
+                    "supporting".into()
+                },
+                interpretive_role: role.into(),
+            }
+        })
+        .collect();
 
     ChapterProviderResponse {
         code: code.clone(),
@@ -299,67 +288,47 @@ fn chapter_body_for_code(code: &str) -> String {
     )
 }
 
-fn extract_fact_ids_from_messages(messages: &[crate::types::PromptMessage]) -> Vec<String> {
+fn chapter_fact_ids(messages: &[crate::types::PromptMessage], chapter: &str) -> Vec<String> {
+    let blocks: Vec<_> = messages
+        .iter()
+        .filter_map(|message| {
+            serde_json::from_str::<serde_json::Value>(&message.content)
+                .ok()
+                .or_else(|| extract_astro_data_json(&message.content))
+        })
+        .filter(|block| block["chapter_focus"] == chapter)
+        .collect();
+    let pack = blocks
+        .iter()
+        .find(|block| block["_type"] == "chapter_evidence_pack");
+    let facts = blocks
+        .iter()
+        .find(|block| block["_type"] == "normalized_astro_facts");
     let mut ids = Vec::new();
-    for message in messages {
-        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&message.content) {
-            collect_fact_ids_from_json(&value, &mut ids);
-            continue;
+    if let Some(pack) = pack {
+        for tier in ["core", "supporting", "nuance"] {
+            collect_chapter_ids(pack[tier].as_array(), "fact_id", &mut ids);
         }
-        collect_fact_ids_from_text(&message.content, &mut ids);
+    } else if let Some(facts) = facts {
+        collect_chapter_ids(facts["facts"].as_array(), "id", &mut ids);
     }
-    ids.sort();
-    ids.dedup();
     ids
 }
 
-fn collect_fact_ids_from_json(value: &serde_json::Value, ids: &mut Vec<String>) {
-    if value.get("_type").and_then(|v| v.as_str()) == Some("chapter_evidence_pack") {
-        for key in ["core", "supporting", "nuance"] {
-            if let Some(arr) = value.get(key).and_then(|v| v.as_array()) {
-                for item in arr {
-                    if let Some(id) = item.get("fact_id").and_then(|v| v.as_str()) {
-                        ids.push(id.to_string());
-                    }
-                }
-            }
+fn collect_chapter_ids(items: Option<&Vec<serde_json::Value>>, key: &str, ids: &mut Vec<String>) {
+    for item in items.into_iter().flatten() {
+        let Some(id) = item[key].as_str() else {
+            continue;
+        };
+        if id.is_empty()
+            || id.starts_with("domain_score:")
+            || item["kind_code"] == "domain_score"
+            || item["usage"] == "domain_selection"
+            || ids.iter().any(|existing| existing == id)
+        {
+            continue;
         }
-        return;
-    }
-    if let Some(arr) = value.get("facts").and_then(|v| v.as_array()) {
-        for item in arr {
-            if let Some(id) = item.get("id").and_then(|v| v.as_str()) {
-                ids.push(id.to_string());
-            }
-        }
-    }
-}
-
-fn collect_fact_ids_from_text(content: &str, ids: &mut Vec<String>) {
-    if let Some(json) = extract_astro_data_json(content) {
-        collect_fact_ids_from_json(&json, ids);
-        return;
-    }
-    if content.contains("chapter_evidence_pack") {
-        for part in content.split("\"fact_id\":") {
-            let trimmed = part.trim_start_matches([' ', ':']).trim_start_matches('"');
-            if let Some(end) = trimmed.find('"') {
-                let id = trimmed[..end].trim();
-                if !id.is_empty() {
-                    ids.push(id.to_string());
-                }
-            }
-        }
-        return;
-    }
-    if let Some(start) = content.find("\"facts\"") {
-        let slice = &content[start..];
-        for part in slice.split("\"id\":") {
-            let trimmed = part.trim_start_matches([' ', ':']).trim_start_matches('"');
-            if let Some(end) = trimmed.find('"') {
-                ids.push(trimmed[..end].to_string());
-            }
-        }
+        ids.push(id.to_owned());
     }
 }
 

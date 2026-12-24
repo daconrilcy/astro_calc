@@ -88,6 +88,11 @@ path = "../../../tests/integration_jobs_tests.rs"
 harness = true
 
 [[test]]
+name = "calculation_jobs_tests"
+path = "../../../tests/calculation_jobs_tests.rs"
+harness = true
+
+[[test]]
 name = "horoscope_tests"
 path = "../../../tests/horoscope_tests.rs"
 harness = true
@@ -125,6 +130,9 @@ tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+calculation_support = { path = "../../../tests/calculation_support" }
+astral_llm_worker = { path = "../astral_llm_worker" }
+reqwest.workspace = true
 async-trait.workspace = true
 schemars.workspace = true
 sha2.workspace = true

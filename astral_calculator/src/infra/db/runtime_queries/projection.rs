@@ -5,15 +5,15 @@ use super::*;
 impl RuntimeQueries {
     /// Vérifie les libellés nécessaires aux rôles des effets et à la projection.
     pub async fn projection_labels_ready(&self) -> Result<bool, RuntimeError> {
-        Ok(sqlx::query_scalar::<_, bool>(
-            r#"
-            SELECT (SELECT count(*) = 1 AND min(revision) = '006'
-                    FROM astral_calculation_schema_revisions)
-               AND to_regclass('public.astral_calculation_windows') IS NOT NULL
-               AND astral_projection_catalog_ready()
-               AND astral_calculation_catalog_ready()
-            "#,
-        )
+        let catalog: Value = serde_json::from_str(include_str!(
+            "../../../../../json_db/llm_integration_services.json"
+        ))
+        .map_err(|error| RuntimeError::InvalidRuntimeTable(error.to_string()))?;
+        let rows = catalog.get("data").ok_or_else(|| {
+            RuntimeError::InvalidRuntimeTable("Catalogue de services source absent".into())
+        })?;
+        Ok(sqlx::query_scalar::<_, bool>("SELECT public.astral_calculation_admission_ready($1)")
+        .bind(rows)
         .fetch_one(&self.pool)
         .await?)
     }

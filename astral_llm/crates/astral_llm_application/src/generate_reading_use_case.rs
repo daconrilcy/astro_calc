@@ -9,7 +9,6 @@ use astral_llm_domain::{
     ProviderKind, PublicTokenUsage, SafetyMode, ServiceLimits, TokenUsage,
 };
 use astral_llm_providers::{GenerationMetadata, ProviderGenerationRequest};
-use chrono::{DateTime, Utc};
 
 use crate::astro_basis_validator::AstroBasisValidator;
 use crate::astro_payload_normalizer::AstroPayloadNormalizer;
@@ -73,21 +72,8 @@ pub(super) struct SinglePassGenerationResult {
     pub latency_ms: u64,
 }
 
-#[derive(Debug, Clone)]
-struct RunAuditContext {
-    request_id: Option<String>,
-    idempotency_key: Option<String>,
-    product_code: String,
-    user_language: String,
-    astro_contract_version: String,
-    output_schema_version: String,
-    provider_requested: String,
-    model_requested: String,
-    generation_mode: String,
-    safety_policy_version: String,
-    input_hash: String,
-    created_at: DateTime<Utc>,
-}
+mod run_audit_context;
+use run_audit_context::RunAuditContext;
 
 impl GenerateReadingUseCase {
     pub fn new(
@@ -170,40 +156,69 @@ impl GenerateReadingUseCase {
         request: GenerateReadingRequest,
         run_id: String,
     ) -> UseCaseOutput {
+        self.execute_audited(request, run_id, false).await.0
+    }
+
+    pub async fn execute_with_natal_explanations(
+        &self,
+        request: GenerateReadingRequest,
+        run_id: String,
+    ) -> (UseCaseOutput, Option<serde_json::Value>) {
+        self.execute_audited(request, run_id, true).await
+    }
+
+    async fn execute_audited(
+        &self,
+        mut request: GenerateReadingRequest,
+        run_id: String,
+        enrich: bool,
+    ) -> (UseCaseOutput, Option<serde_json::Value>) {
         let mut audit = ExecutionAudit::new(&run_id);
         audit.idempotency_key = request.idempotency_key.clone();
         let started_at = std::time::Instant::now();
-        let run_context = RunAuditContext {
-            request_id: request.request_id.clone(),
-            idempotency_key: request.idempotency_key.clone(),
-            product_code: request.product_context.product_code.clone(),
-            user_language: request.product_context.user_language.clone(),
-            astro_contract_version: request.astro_result.contract_version.clone(),
-            output_schema_version: request.response_contract.output_schema_version.clone(),
-            provider_requested: request
-                .engine
-                .provider
-                .clone()
-                .unwrap_or_else(|| self.engine_defaults.provider.clone())
-                .as_str()
-                .to_string(),
-            model_requested: request
-                .engine
-                .model
-                .clone()
-                .unwrap_or_else(|| self.engine_defaults.model.clone()),
-            generation_mode: request
-                .response_contract
-                .generation_mode
-                .as_str()
-                .to_string(),
-            safety_policy_version: "product_default".into(),
-            input_hash: hash_json_value(&serde_json::to_value(&request).unwrap_or_default()),
-            created_at: Utc::now(),
-        };
+        let mut run_context = RunAuditContext::from_request(&request, &self.engine_defaults);
 
-        self.persist_run_started(&run_context, &run_id, &audit)
+        let opened = self
+            .persist_run_started(&run_context, &run_id, &audit)
             .await;
+        if enrich && !opened {
+            let error = GenerationError::new(
+                GenerationErrorCode::PersistenceFailed,
+                "cannot open generation run",
+            );
+            return (
+                UseCaseOutput {
+                    response: GenerateReadingResponse::Failed {
+                        run_id,
+                        error: error.detail().clone(),
+                        token_usage: None,
+                    },
+                    audit,
+                },
+                None,
+            );
+        }
+        let explanations = if enrich && request.astro_result.chart_type == "natal" {
+            let response = self
+                .prepare_natal_explanations(ExplanationPreparationRequest {
+                    run_id: Some(run_id.clone()),
+                    user_language: request.product_context.user_language.clone(),
+                    astro_result: request.astro_result.clone(),
+                    interpretation_profile_code: request
+                        .product_context
+                        .interpretation_profile_code
+                        .clone(),
+                })
+                .await;
+            if let Some(data) = request.astro_result.data.as_object_mut() {
+                data.insert("neutral_explanations".into(), response.neutral_explanations);
+            }
+            run_context.input_hash =
+                hash_json_value(&serde_json::to_value(&request).unwrap_or_default());
+            serde_json::to_value(response.explanations).ok()
+        } else {
+            None
+        };
 
         let response = match self.execute_inner(request, &run_id, &mut audit).await {
             Ok(reading) => {
@@ -253,7 +268,7 @@ impl GenerateReadingUseCase {
         self.persist_run_finished(&run_context, &response, started_at.elapsed(), &audit)
             .await;
 
-        UseCaseOutput { response, audit }
+        (UseCaseOutput { response, audit }, explanations)
     }
 
     async fn execute_inner(
@@ -707,12 +722,12 @@ impl GenerateReadingUseCase {
         context: &RunAuditContext,
         run_id: &str,
         audit: &ExecutionAudit,
-    ) {
+    ) -> bool {
         let Some(persistence) = self.persistence.as_ref() else {
-            return;
+            return true;
         };
         let Ok(run_uuid) = uuid::Uuid::parse_str(run_id) else {
-            return;
+            return false;
         };
         let record = PersistedGenerationRunRecord {
             id: run_uuid,
@@ -748,7 +763,9 @@ impl GenerateReadingUseCase {
         };
         if let Err(err) = persistence.upsert_run(&record).await {
             tracing::warn!(run_id, error = %err, "failed to persist pending generation run");
+            return false;
         }
+        true
     }
 
     async fn persist_run_finished(

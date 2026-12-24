@@ -52,6 +52,7 @@ pub(crate) fn validate_free_period_response_evidence(
         ));
     }
     validate_period_day_markers(request, response, "key_days", &included, &evidence)?;
+    validate_free_period_key_dates(request, response)?;
     let watch = &response["watch_summary"];
     let status = watch["status"]
         .as_str()
@@ -590,29 +591,4 @@ pub(crate) fn validate_period_evidence_summary(
         }
     }
     Ok(())
-}
-
-pub(crate) fn period_window_identity(window: &Value) -> Option<String> {
-    Some(format!(
-        "{}|{}",
-        window.get("date")?.as_str()?,
-        normalized_text(window.get("time_range_label")?.as_str()?)
-    ))
-}
-pub(crate) fn is_period_major_aspect(aspect: &str) -> bool {
-    matches!(
-        aspect,
-        "conjunction" | "sextile" | "square" | "trine" | "opposition"
-    )
-}
-pub(crate) fn period_max_major_aspect_orb_deg() -> f64 {
-    serde_json::from_str::<Value>(ORB_BANDS_JSON)
-        .ok()
-        .and_then(|value| value.get("data").and_then(Value::as_array).cloned())
-        .into_iter()
-        .flatten()
-        .filter_map(|row| row.get("max_orb_deg").and_then(Value::as_f64))
-        .filter(|orb| orb.is_finite() && *orb > 0.0)
-        .max_by(|left, right| left.total_cmp(right))
-        .expect("json_db/horoscope_orb_weight_bands.json must define positive max_orb_deg values")
 }

@@ -1,5 +1,6 @@
 //! Publication d'événements Mercure pour jobs d'intégration (Phase 4).
 
+use astral_llm_domain::integration::IntegrationService;
 use reqwest::Client;
 use serde_json::json;
 use tracing::warn;
@@ -27,14 +28,30 @@ impl MercurePublisher {
         }
     }
 
+    pub fn permits_service(service: &IntegrationService) -> bool {
+        service.is_from_payload()
+            && service.orchestration_mode == "interpretation_only"
+            && service.service_request_contract == "integration_job_request_v1"
+            && service.supports_mercure
+    }
+
     pub fn is_enabled(&self) -> bool {
         self.hub_url.is_some()
     }
 
     /// Topic : `tenants/{tenant_id}/jobs/{run_id}`
-    pub async fn publish_job_status(&self, tenant_id: &str, run_id: &str, status: &str) {
+    pub async fn publish_job_status(
+        &self,
+        service: &IntegrationService,
+        tenant_id: &str,
+        run_id: &str,
+        status: &str,
+    ) -> bool {
+        if !Self::permits_service(service) {
+            return false;
+        }
         let Some(hub_url) = self.hub_url.as_ref() else {
-            return;
+            return false;
         };
         let topic = format!("tenants/{tenant_id}/jobs/{run_id}");
         let poll_url = format!("/v1/jobs/{run_id}");
@@ -51,8 +68,16 @@ impl MercurePublisher {
         if let Some(token) = &self.jwt {
             req = req.bearer_auth(token);
         }
-        if let Err(err) = req.send().await {
-            warn!(error = %err, run_id, status, "mercure publish failed");
+        match req
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+        {
+            Ok(_) => true,
+            Err(err) => {
+                warn!(error = %err, run_id, status, "mercure publish failed");
+                false
+            }
         }
     }
 }

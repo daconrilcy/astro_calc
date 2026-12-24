@@ -14,16 +14,24 @@ pub fn contracts_index() -> Value {
             "natal_reading_v1": "/v1/schemas/natal_reading_v1",
             "chapter_provider_v1": "/v1/schemas/chapter_provider_v1",
             "summary_provider_v1": "/v1/schemas/summary_provider_v1",
+            "astro_simplified_natal_request_v2": "/v1/schemas/astro_simplified_natal_request_v2",
+            "astro_engine_request_v2": "/v1/schemas/astro_engine_request_v2",
+            "astro_simplified_natal_response_v2": "/v1/schemas/astro_simplified_natal_response_v2",
+            "astro_engine_response_v2": "/v1/schemas/astro_engine_response_v2",
+            "horoscope_daily_natal_request_v3": "/v1/schemas/horoscope_daily_natal_request_v3",
+            "horoscope_basic_daily_natal_request_v3": "/v1/schemas/horoscope_basic_daily_natal_request_v3",
+            "horoscope_premium_daily_local_request_v3": "/v1/schemas/horoscope_premium_daily_local_request_v3",
+            "horoscope_period_natal_request_v3": "/v1/schemas/horoscope_period_natal_request_v3",
+            "horoscope_calculation_response_v2": "/v1/schemas/horoscope_calculation_response_v2",
+            "horoscope_period_calculation_response_v2": "/v1/schemas/horoscope_period_calculation_response_v2",
+            "integration_job_request_v2": "/v1/schemas/integration_job_request_v2",
+            "integration_job_response_v2": "/v1/schemas/integration_job_response_v2",
+            "integration_job_status_v2": "/v1/schemas/integration_job_status_v2",
             "integration_job_request_v1": "/v1/schemas/integration_job_request_v1",
             "integration_job_response_v1": "/v1/schemas/integration_job_response_v1",
             "integration_job_status_v1": "/v1/schemas/integration_job_status_v1",
             "integration_service_v1": "/v1/schemas/integration_service_v1",
-            "integration_service_contract_v1": "/v1/schemas/integration_service_contract_v1"
-            ,
-            "horoscope_daily_natal_request": "/v1/schemas/horoscope_daily_natal_request",
-            "horoscope_basic_daily_natal_request": "/v1/schemas/horoscope_basic_daily_natal_request",
-            "horoscope_premium_daily_local_request": "/v1/schemas/horoscope_premium_daily_local_request",
-            "horoscope_period_natal_request": "/v1/schemas/horoscope_period_natal_request",
+            "integration_service_contract_v1": "/v1/schemas/integration_service_contract_v1",
             "horoscope_period_writer_request": "/v1/schemas/horoscope_period_writer_request",
             "horoscope_period_response": "/v1/schemas/horoscope_period_response",
             "horoscope_response": "/v1/schemas/horoscope_response"
@@ -34,22 +42,41 @@ pub fn contracts_index() -> Value {
 
 pub fn load_published_schema(version: &str) -> Option<Value> {
     let filename = match version {
+        "integration_job_request_v2" => "integration_job_request_v2.schema.json",
+        "integration_job_response_v2" => "integration_job_response_v2.schema.json",
+        "integration_job_status_v2" => "integration_job_status_v2.schema.json",
+        "integration_job_request_v1" => "integration_job_request_v1.schema.json",
+        "integration_job_response_v1" => "integration_job_response_v1.schema.json",
+        "integration_job_status_v1" => "integration_job_status_v1.schema.json",
+        "astro_simplified_natal_request_v2" => {
+            "../calculator/astro_simplified_natal_request_v2.schema.json"
+        }
+        "astro_engine_request_v2" => "../calculator/astro_engine_request_v2.schema.json",
+        "horoscope_daily_natal_request_v3" => "horoscope_daily_natal_request_v3.schema.json",
+        "horoscope_basic_daily_natal_request_v3" => {
+            "horoscope_basic_daily_natal_request_v3.schema.json"
+        }
+        "horoscope_premium_daily_local_request_v3" => {
+            "horoscope_premium_daily_local_request_v3.schema.json"
+        }
+        "horoscope_period_natal_request_v3" => "horoscope_period_natal_request_v3.schema.json",
+        "astro_simplified_natal_response_v2" => {
+            "../calculator/astro_simplified_natal_response_v2.schema.json"
+        }
+        "astro_engine_response_v2" => "../calculator/astro_engine_response_v2.schema.json",
+        "horoscope_calculation_response_v2" => {
+            "../calculator/horoscope_calculation_response_v2.schema.json"
+        }
+        "horoscope_period_calculation_response_v2" => {
+            "../calculator/horoscope_period_calculation_response_v2.schema.json"
+        }
         "generate_reading_request_v1" => "generate_reading_request_v1.schema.json",
         "generate_reading_response_v1" => "generate_reading_response_v1.schema.json",
         "summary_provider_v1" => "summary_provider_v1.schema.json",
         "chapter_provider_v1" => "chapter_provider_v1.schema.json",
         "natal_reading_v1" => "natal_reading_v1.schema.json",
-        "integration_job_request_v1" => "integration_job_request_v1.schema.json",
-        "integration_job_response_v1" => "integration_job_response_v1.schema.json",
-        "integration_job_status_v1" => "integration_job_status_v1.schema.json",
         "integration_service_v1" => "integration_service_v1.schema.json",
         "integration_service_contract_v1" => "integration_service_contract_v1.schema.json",
-        "horoscope_daily_natal_request" => "horoscope_daily_natal_request.schema.json",
-        "horoscope_basic_daily_natal_request" => "horoscope_basic_daily_natal_request.schema.json",
-        "horoscope_premium_daily_local_request" => {
-            "horoscope_premium_daily_local_request.schema.json"
-        }
-        "horoscope_period_natal_request" => "horoscope_period_natal_request.schema.json",
         "horoscope_period_interpretation_request" => {
             "horoscope_period_interpretation_request.schema.json"
         }
@@ -57,22 +84,6 @@ pub fn load_published_schema(version: &str) -> Option<Value> {
         "horoscope_period_response" => "horoscope_period_response.schema.json",
         "horoscope_response" => "horoscope_response.schema.json",
         "horoscope_interpretation_request" => "horoscope_interpretation_request.schema.json",
-        "horoscope_calculation_request" => {
-            "../calculator/horoscope_calculation_request.schema.json"
-        }
-        "horoscope_calculation_response" => {
-            "../calculator/horoscope_calculation_response.schema.json"
-        }
-        "horoscope_period_calculation_request" => {
-            "../calculator/horoscope_period_calculation_request.schema.json"
-        }
-        "horoscope_period_calculation_response" => {
-            "../calculator/horoscope_period_calculation_response.schema.json"
-        }
-        "astro_simplified_natal_request_v1" => {
-            "../calculator/astro_simplified_natal_request_v1.schema.json"
-        }
-        "astro_engine_request_v1" => "../calculator/astro_engine_request_v1.schema.json",
         _ => return None,
     };
 

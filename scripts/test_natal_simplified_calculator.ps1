@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Tests HTTP reels — POST /v1/internal/calculations/natal/simplified (tous les cas positifs + negatifs).
 
@@ -22,6 +22,7 @@ param(
     [switch]$NegativeOnly,
     [switch]$SaveOutputs,
     [switch]$Bootstrap,
+    [switch]$RequireWindowProgress,
     [string]$OutputDir = "",
     [int]$WaitReadySec = 120,
     [int]$TimeoutSec = 120
@@ -46,14 +47,14 @@ if ($SaveOutputs) {
 $kind = "all"
 if ($PositiveOnly) { $kind = "positive" }
 if ($NegativeOnly) { $kind = "negative" }
-$cases = Select-SimplifiedNatalCases -Labels $Case -Kind $kind
+$cases = @(Select-SimplifiedNatalCases -Labels $Case -Kind $kind)
+if ($RequireWindowProgress -and ($Case.Count -ne 1 -or $Case[0] -ne "bounded_approximate_window")) {
+    throw "La vérification de reprise exige -Case bounded_approximate_window."
+}
 
 Write-SimplifiedTestBanner -Title "Test calculateur natal simplifie" -CalculatorBase $CalculatorBase
 
-if ($Bootstrap) {
-    . (Join-Path $PSScriptRoot "lib/calculation_migrations.ps1")
-    Invoke-CalculationMigrations -RepoRoot $repoRoot -VerifyOnly
-}
+if ($Bootstrap) { throw "La recette ne modifie ni ne vérifie les migrations. Préparez la cible séparément." }
 
 $headers = New-AstralAuthHeaders -Service calculator
 Write-Host "Attente readiness calculateur..."
@@ -71,7 +72,10 @@ $failuresAll = [System.Collections.Generic.List[string]]::new()
 
 foreach ($testCase in $cases) {
     $uri = "$($CalculatorBase.TrimEnd('/'))/v1/internal/calculations/natal/simplified"
-    $result = Invoke-AstralHttpWithStatus -Method Post -Uri $uri -Headers $headers -Body $testCase.Request -TimeoutSec $TimeoutSec
+    $result = Invoke-AstralCalculationWindow -Uri $uri -Headers $headers -Body $testCase.Request -TimeoutSec $TimeoutSec
+    if ($RequireWindowProgress -and $testCase.WindowSeconds -and $result.ProgressBlocks -lt 1) {
+        throw "La recette de reprise exige une taille de bloc inférieure à la fenêtre de trois secondes."
+    }
 
     if ($testCase.ExpectedStatus) {
         if ($SaveOutputs) {
@@ -79,10 +83,11 @@ foreach ($testCase in $cases) {
             $payload = if ($null -ne $result.Body) { $result.Body } else { [ordered]@{ status_code = $result.StatusCode; raw = $result.Raw } }
             $payload | ConvertTo-Json -Depth 40 | Set-Content -LiteralPath $outPath -Encoding utf8
         }
-        $ok = ($result.StatusCode -eq $testCase.ExpectedStatus)
+        $actualCode = Get-AstralRecipeFailureCode $result.Body
+        $ok = ($result.StatusCode -eq $testCase.ExpectedStatus -and $actualCode -eq $testCase.ExpectedErrorCode)
         if (-not $ok) {
             $failed++
-            $msg = "status=$($result.StatusCode) attendu=$($testCase.ExpectedStatus)"
+            $msg = "HTTP=$($result.StatusCode) code=$actualCode attendus=$($testCase.ExpectedStatus)/$($testCase.ExpectedErrorCode)"
             $failuresAll.Add("$($testCase.Label): $msg")
             Write-SimplifiedCaseResult -Label "$($testCase.Label) ($($testCase.Description))" -Passed $false -Failures @($msg)
         } else {
@@ -95,7 +100,7 @@ foreach ($testCase in $cases) {
     if (-not $result.Ok) {
         $failed++
         $msg = "HTTP $($result.StatusCode)"
-        if ($result.Body.error.message) { $msg += " - $($result.Body.error.message)" }
+        $msg += " - code=$(Get-AstralRecipeFailureCode $result.Body)"
         $failuresAll.Add("$($testCase.Label): $msg")
         Write-SimplifiedCaseResult -Label "$($testCase.Label)" -Passed $false -Failures @($msg)
         continue
@@ -109,7 +114,12 @@ foreach ($testCase in $cases) {
     $caseFailures = Assert-SimplifiedCalculatorResponse -Response $result.Body -Case $testCase
     if ($caseFailures.Count -eq 0) {
         $passed++
-        Write-SimplifiedCaseResult -Label "$($testCase.Label) - scope=$($result.Body.computed_scope) facts=$($result.Body.facts.Count) ambiguous=$($result.Body.ambiguous_facts.Count)" -Passed $true
+        $detail = if ($result.Body.status -eq "complete") {
+            "window_seconds=$($result.Body.result.facts.observed_seconds) blocks=$($result.ProgressBlocks)"
+        } else {
+            "scope=$($result.Body.computed_scope) facts=$($result.Body.sign_facts.Count) ambiguous=$($result.Body.ambiguous_facts.Count)"
+        }
+        Write-SimplifiedCaseResult -Label "$($testCase.Label) - $detail" -Passed $true
     } else {
         $failed++
         foreach ($f in $caseFailures) { $failuresAll.Add("$($testCase.Label): $f") }

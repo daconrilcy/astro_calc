@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "horoscope_period_natal_request_v3",
+  "type": "object",
+  "required": [
+    "request_contract_version",
+    "astrology_profile",
+    "reference_version_id",
+    "anchor_date",
+    "timezone",
+    "chart_calculation_id"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "anchor_date": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "timezone": {
+      "type": "string",
+      "minLength": 1,
+      "examples": [
+        "Europe/Paris"
+      ]
+    },
+    "target_language": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 8,
+      "examples": [
+        "fr"
+      ]
+    },
+    "target_language_code": {
+      "type": "string",
+      "enum": [
+        "fr",
+        "en",
+        "es",
+        "de"
+      ],
+      "default": "fr"
+    },
+    "chart_calculation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "audience_level": {
+      "type": "string",
+      "enum": [
+        "general",
+        "beginner",
+        "intermediate",
+        "expert"
+      ],
+      "default": "general"
+    },
+    "astrologer_persona": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "persona_id": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "tone": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "lexical_field": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "priority_domains": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "avoid_style": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "interpretation_style": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "directiveness": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "metaphor_level": {
+          "type": "string",
+          "maxLength": 120
+        }
+      }
+    },
+    "request_contract_version": {
+      "const": "horoscope_period_natal_request_v3"
+    },
+    "astrology_profile": {
+      "enum": [
+        "traditional",
+        "modern"
+      ]
+    },
+    "reference_version_id": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "$id": "https://astral-calculation.local/contracts/llm/horoscope_period_natal_request_v3.schema.json"
+}

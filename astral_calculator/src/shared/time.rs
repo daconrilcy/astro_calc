@@ -1,6 +1,6 @@
 //! Module astral_calculator\src\shared\time.rs du moteur astral_calculator.
 
-use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc};
+use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 
 pub(crate) fn normalize_rfc3339_utc(raw: &str) -> Result<String, String> {
@@ -29,14 +29,6 @@ pub(crate) fn local_to_utc(
     resolve_local(tz, local, None)
         .ok_or_else(|| error_code.to_string())
         .map(|value| value.to_rfc3339())
-}
-
-pub(crate) fn reference_datetime_utc(date: &str, timezone: &str, time: &str) -> Option<String> {
-    let date = NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
-    let time = NaiveTime::parse_from_str(time, "%H:%M").ok()?;
-    let tz = timezone.parse::<Tz>().ok()?;
-    let local = date.and_time(time);
-    resolve_local(tz, local, None).map(|resolved| resolved.to_rfc3339())
 }
 
 /// Resolve a civil instant without silently choosing a side of a clock change.
@@ -208,30 +200,8 @@ pub fn resolve_civil_window(
     {
         return Err("invalid civil interval".into());
     }
-    let lower = start
-        .checked_sub_signed(Duration::days(1))
+    let merged = astral_time_window::civil::civil_ranges(start, end, timezone)
         .ok_or("civil interval out of range")?;
-    let upper = end
-        .checked_add_signed(Duration::days(1))
-        .ok_or("civil interval out of range")?;
-    let mut uncovered = vec![(lower.and_utc().timestamp(), upper.and_utc().timestamp())];
-    let mut covered = Vec::new();
-    let zones: Box<dyn Iterator<Item = Tz>> = match timezone {
-        Some(zone) => Box::new(std::iter::once(zone)),
-        None => Box::new(chrono_tz::TZ_VARIANTS.iter().copied()),
-    };
-    for zone in zones {
-        let mut remaining = Vec::new();
-        for (lo, hi) in uncovered {
-            split_civil_range(zone, lo, hi, start, end, &mut covered, &mut remaining);
-        }
-        uncovered = remaining;
-        if uncovered.is_empty() {
-            break;
-        }
-    }
-    covered.sort_unstable_by_key(|range| range.0);
-    let merged = merge_second_ranges(covered);
     let (start_reason, end_reason) = match reason {
         WindowBoundaryReason::CivilDayStart => (
             WindowBoundaryReason::CivilDayStart,
@@ -249,7 +219,9 @@ pub fn resolve_civil_window(
             let boundary = |second: i64, civil: NaiveDateTime, normal| {
                 let utc = DateTime::from_timestamp(second, 0)?;
                 let matches = match timezone {
-                    Some(zone) => local_from_utc(zone, utc) == Some(civil),
+                    Some(zone) => {
+                        astral_time_window::civil::local_from_utc(zone, utc) == Some(civil)
+                    }
                     None => return Some(WindowBoundaryReason::WorldUnion),
                 };
                 Some(if matches {
@@ -272,61 +244,6 @@ pub fn resolve_civil_window(
         })
         .collect::<Result<Vec<_>, String>>()?;
     segments.try_into()
-}
-
-fn split_civil_range(
-    zone: Tz,
-    lo: i64,
-    hi: i64,
-    start: NaiveDateTime,
-    end: NaiveDateTime,
-    covered: &mut Vec<(i64, i64)>,
-    remaining: &mut Vec<(i64, i64)>,
-) {
-    let mut run_start = lo;
-    let mut previous = None;
-    for second in lo..hi {
-        let inside = DateTime::from_timestamp(second, 0).is_some_and(|utc| {
-            local_from_utc(zone, utc).is_some_and(|local| start <= local && local < end)
-        });
-        if let Some(was_inside) = previous {
-            if was_inside != inside {
-                if was_inside {
-                    covered.push((run_start, second));
-                } else {
-                    remaining.push((run_start, second));
-                }
-                run_start = second;
-            }
-        }
-        previous = Some(inside);
-    }
-    if previous == Some(true) {
-        covered.push((run_start, hi));
-    } else {
-        remaining.push((run_start, hi));
-    }
-}
-
-fn merge_second_ranges(ranges: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
-    let mut merged: Vec<(i64, i64)> = Vec::new();
-    for (start, end) in ranges {
-        match merged.last_mut() {
-            Some(last) if last.1 >= start => last.1 = last.1.max(end),
-            _ => merged.push((start, end)),
-        }
-    }
-    merged
-}
-
-fn local_from_utc(zone: Tz, utc: DateTime<Utc>) -> Option<NaiveDateTime> {
-    use chrono::Offset;
-    let offset = zone
-        .offset_from_utc_datetime(&utc.naive_utc())
-        .fix()
-        .local_minus_utc();
-    utc.naive_utc()
-        .checked_add_signed(chrono::Duration::seconds(i64::from(offset)))
 }
 
 /// Translate already-validated civil precision into the reusable UTC grid.

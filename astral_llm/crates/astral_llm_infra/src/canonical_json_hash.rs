@@ -39,3 +39,8 @@ pub fn job_logical_payload(envelope: &serde_json::Value) -> serde_json::Value {
         "astrologer_profile": envelope.get("astrologer_profile").cloned().unwrap_or(serde_json::json!({})),
     })
 }
+
+/// SHA-256 hex du secret de reprise, sans conserver le secret en clair.
+pub fn job_secret_hash(secret: &str) -> String {
+    hex::encode(Sha256::digest(secret.as_bytes()))
+}

@@ -9,12 +9,10 @@ use astral_calculator::application::window_calculation::{
 use astral_calculator::application::window_calculation::{WindowError, WindowInvalidCause};
 #[cfg(feature = "swisseph-engine")]
 use astral_calculator::astrology::ephemeris::SwissEphemerisEngine;
-use astral_calculator::bootstrap::cli::{
-    cli_options_from_args, output_mode_from_env, OutputContract, CLI_HELP,
-};
+use astral_calculator::bootstrap::cli::{cli_options_from_args, output_mode_from_env, CLI_HELP};
 #[cfg(feature = "swisseph-engine")]
 use astral_calculator::bootstrap::cli::{
-    root_output_dir, write_timestamped_output_file, OutputMode,
+    root_output_dir, write_timestamped_output_file, OutputContract, OutputMode,
 };
 #[cfg(feature = "swisseph-engine")]
 use astral_calculator::bootstrap::db::connect_from_env;
@@ -128,13 +126,6 @@ async fn main() {
 async fn run(args: Vec<String>) -> Result<(), Failure> {
     let cli = cli_options_from_args(args, output_mode_from_env())
         .map_err(|_| Failure::new("INVALID_CLI_ARGUMENT", "arguments", "Use --help."))?;
-    if cli.output_contract == OutputContract::AuditOnly {
-        return Err(Failure::new(
-            "UNSUPPORTED_CONTRACT",
-            "output",
-            "Select --engine or --facts.",
-        ));
-    }
     if std::env::var("ASTRAL_CALCULATION_TYPE")
         .is_ok_and(|value| !value.trim().is_empty() && value != "natal")
     {
@@ -147,7 +138,7 @@ async fn run(args: Vec<String>) -> Result<(), Failure> {
     let profile = candidate_profile_from_env().map_err(input_failure)?;
     #[cfg(not(feature = "swisseph-engine"))]
     {
-        let _ = profile;
+        let _ = (profile, cli);
         Err(Failure::new(
             "EPHEMERIS_UNAVAILABLE",
             "date",
@@ -306,7 +297,6 @@ async fn calculate(
             })
             .map_err(|_| internal_failure())
         }
-        OutputContract::AuditOnly => Err(internal_failure()),
     }
 }
 
@@ -346,6 +336,7 @@ fn window_access() -> Result<WindowAccess, Failure> {
         .ok_or_else(invalid)?;
     Ok(WindowAccess {
         scope_hash: hash_window_credential("cli-client", &client),
+        quota_by_secret: true,
         key_hash: hash_window_credential("idempotency-key", &key),
         secret_hash: Some(hash_window_credential("resume-secret", &secret)),
     })
@@ -365,7 +356,6 @@ fn window_binding(contract: OutputContract) -> Result<String, Failure> {
     let product = match contract {
         OutputContract::Engine => "natal",
         OutputContract::Facts => "facts",
-        OutputContract::AuditOnly => return Err(internal_failure()),
     };
     Ok(hash_window_credential("candidate-envelope-v2", &json!({
         "version": "astro_engine_request_v2",

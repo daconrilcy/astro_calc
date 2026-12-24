@@ -50,13 +50,23 @@ pub fn build_period_calculation_request_for_service(
         })?,
     };
 
-    serde_json::to_value(calculation_request).map_err(|err| {
+    let input = serde_json::to_value(calculation_request).map_err(|err| {
         GenerationError::with_details(
             GenerationErrorCode::InvalidInput,
             format!("HOROSCOPE_PERIOD_CALCULATION_FAILED: {err}"),
             Value::Null,
         )
-    })
+    })?;
+    candidate_envelope(
+        "horoscope_period_calculation_request_v2",
+        service_code,
+        input,
+        public.request_contract_version.as_deref(),
+        public.astrology_profile.as_deref(),
+        public.reference_version_id,
+        None,
+        None,
+    )
 }
 
 fn validate_period_calculation_public_request(

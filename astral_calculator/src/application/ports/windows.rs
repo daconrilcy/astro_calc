@@ -8,8 +8,23 @@ use crate::shared::error::RuntimeError;
 #[derive(Debug, Clone)]
 pub struct WindowAccess {
     pub scope_hash: String,
+    pub quota_by_secret: bool,
     pub key_hash: String,
     pub secret_hash: Option<String>,
+}
+
+impl WindowAccess {
+    pub fn quota_scope(&self) -> String {
+        if self.quota_by_secret {
+            format!(
+                "{}:{}",
+                self.scope_hash,
+                self.secret_hash.as_deref().unwrap_or_default()
+            )
+        } else {
+            self.scope_hash.clone()
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

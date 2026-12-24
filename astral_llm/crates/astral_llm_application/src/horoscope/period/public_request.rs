@@ -1,4 +1,29 @@
 use super::*;
+pub fn validate_period_public_request_for_service(
+    service_code: &str,
+    payload: &Value,
+) -> Result<HoroscopePeriodPublicRequest, GenerationError> {
+    validate_public_schema(service_code, payload)?;
+    validate_period_service_code(service_code)?;
+    let request = validate_period_public_request(payload)?;
+    validate_selection(
+        service_code,
+        request.request_contract_version.as_deref(),
+        request.astrology_profile.as_deref(),
+        request.reference_version_id,
+    )?;
+    if !matches!(
+        request.audience_level.as_str(),
+        "general" | "beginner" | "intermediate" | "expert"
+    ) || payload
+        .get("target_language")
+        .and_then(Value::as_str)
+        .is_some_and(|s| !(2..=8).contains(&s.len()))
+    {
+        return Err(horoscope_error("HOROSCOPE_PERIOD_PAYLOAD_INVALID"));
+    }
+    Ok(request)
+}
 pub fn validate_period_public_request(
     payload: &Value,
 ) -> Result<HoroscopePeriodPublicRequest, GenerationError> {
@@ -64,6 +89,8 @@ pub(crate) fn validate_astrologer_persona(
     for value in [
         persona.persona_id.as_deref(),
         persona.interpretation_style.as_deref(),
+        persona.directiveness.as_deref(),
+        persona.metaphor_level.as_deref(),
     ]
     .into_iter()
     .flatten()

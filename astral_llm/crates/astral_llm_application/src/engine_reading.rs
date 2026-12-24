@@ -33,10 +33,10 @@ pub fn validate_engine_response(engine: &Value) -> Result<(), GenerationError> {
         .get("response_contract_version")
         .and_then(|v| v.as_str())
         .unwrap_or("");
-    if version != "astro_engine_response_v1" {
+    if version != "astro_engine_response_v2" {
         return Err(GenerationError::with_details(
             GenerationErrorCode::InvalidInput,
-            format!("unsupported response_contract_version: {version}"),
+            "unsupported response contract version",
             Value::Null,
         ));
     }
@@ -57,11 +57,11 @@ pub fn validate_engine_response(engine: &Value) -> Result<(), GenerationError> {
     if engine
         .pointer("/audit_payload/contract_version")
         .and_then(|v| v.as_str())
-        .is_none()
+        != Some("natal_structured_v14")
     {
         return Err(GenerationError::new(
             GenerationErrorCode::InvalidInput,
-            "audit_payload.contract_version is required",
+            "unsupported audit payload contract",
         ));
     }
     if engine.pointer("/audit_payload/payload").is_none() {

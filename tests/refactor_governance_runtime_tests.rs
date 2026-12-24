@@ -279,8 +279,8 @@ fn engine_facade_depends_on_capabilities_not_concrete_feature_services() {
 
     for required in [
         "NatalCalculationCapability",
-        "SimplifiedNatalCapability",
-        "HoroscopeCapability",
+        "CandidateSimplifiedCapability",
+        "CandidateHoroscopeCapability",
     ] {
         assert!(
             content.contains(required),
@@ -428,7 +428,7 @@ fn horoscope_public_period_api_has_no_expect_wrappers() {
 }
 
 #[test]
-fn horoscope_daily_and_period_use_named_tropical_constant() {
+fn horoscope_daily_and_period_use_verified_facts() {
     for relative in [
         "astral_calculator/src/features/horoscope/daily.rs",
         "astral_calculator/src/features/horoscope/period.rs",
@@ -436,13 +436,18 @@ fn horoscope_daily_and_period_use_named_tropical_constant() {
         let path = workspace_root().join(relative);
         let content = read(&path);
         assert!(
-            content.contains("TROPICAL_ZODIACAL_REFERENCE_SYSTEM_CODE"),
-            "{} should centralize the tropical zodiacal code in a named constant",
+            content.contains("HoroscopeFactsView"),
+            "{} must project verified facts",
             path.display()
         );
         assert!(
-            !content.contains("\"zodiacal_reference_system\": \"tropical\""),
-            "{} should not inline the tropical zodiacal code in JSON assembly",
+            !content.contains("TROPICAL_ZODIACAL_REFERENCE_SYSTEM_CODE"),
+            "{} must obtain reference systems from the selected profile",
+            path.display()
+        );
+        assert!(
+            !content.contains("\"tropical\""),
+            "{} must not inline a reference system",
             path.display()
         );
     }

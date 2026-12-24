@@ -129,10 +129,16 @@ async fn rejects_unknown_projection_roles(
 #[tokio::test]
 async fn historical_matrix_projects_and_reuses_all_facts() {
     let mut state = build_test_state().await;
-    state.config.api_key = None;
+    state.config.api_key = Some("matrix-recipe-key".into());
     let status =
         astral_calculator_http::reference_status::check_reference_status(&state.pool).await;
     assert_eq!(status.status, "ready", "{status:?}");
+    let version: i32 = sqlx::query_scalar(
+        "SELECT id FROM astral_reference_versions WHERE version='calculation_2026_v1'",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .expect("published version");
     let schemas = &state.schema_registry;
     let app = astral_calculator_http::build_app(state.clone());
     let matrix: Value =
@@ -155,14 +161,18 @@ async fn historical_matrix_projects_and_reuses_all_facts() {
         requests.push((case.clone(), json!("placidus"), "expert", language));
     }
     for (case, system, level, language) in requests {
-        let mut birth = case.clone();
-        birth.as_object_mut().expect("case object").remove("case");
-        birth["time_precision"] = json!("exact");
         let request = json!({
-            "request_contract_version": matrix["request_contract_version"],
-            "calculation": {"type": "natal", "house_system": system},
-            "birth": birth,
-            "projection": {"level": level, "language_code": language}
+            "request_contract_version": "astro_engine_request_v2", "calculation_type": "natal",
+            "request": {
+                "subject_label": null,
+                "selection": {"astrology_profile": "traditional", "reference_version_id": version, "interpretation_profile_code": "natal_basic"},
+                "input": {
+                    "date": case["date"], "precision": {"precision": "exact", "time": case["time"], "timezone": case["timezone"]},
+                    "location": {"latitude_deg": case["location"]["latitude"], "longitude_deg": case["location"]["longitude"]},
+                    "systems": {"zodiacal_reference_system": "tropical", "coordinate_reference_system": "geocentric", "house_system": system}
+                }
+            },
+            "projection_level": level, "language_code": language
         });
         let mut previous: Option<Value> = None;
         for _ in 0..2 {
@@ -171,6 +181,7 @@ async fn historical_matrix_projects_and_reuses_all_facts() {
                 .oneshot(
                     Request::post("/v1/internal/calculations/natal")
                         .header("content-type", "application/json")
+                        .header("x-api-key", "matrix-recipe-key")
                         .body(Body::from(request.to_string()))
                         .expect("request"),
                 )
@@ -183,7 +194,7 @@ async fn historical_matrix_projects_and_reuses_all_facts() {
             let body: Value = serde_json::from_slice(&bytes).expect("JSON response");
             assert_eq!(status, 200, "{case} {system} {level} {language}: {body}");
             schemas
-                .validate("astro_engine_response_v1", &body)
+                .validate("astro_engine_response_v2", &body)
                 .expect("response schema");
             schemas
                 .validate("llm_projection_natal_v1", &body["llm_payload"])
@@ -290,4 +301,43 @@ async fn health_ready_returns_503_when_reference_missing() {
         .execute(&pool).await.expect("empty required label");
     assert_eq!(health(&app).await, 503);
     pool.close().await;
+}
+
+#[tokio::test]
+async fn historical_g_projection_satisfies_current_schema() {
+    use astral_calculator::features::natal::application::natal_calculation_service::CandidateProjectionOptions;
+    let state = build_test_state().await;
+    let version: i32 = sqlx::query_scalar(
+        "SELECT id FROM astral_reference_versions WHERE version='calculation_2026_v1'",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .unwrap();
+    for school in ["traditional", "modern"] {
+        let request = serde_json::from_value(json!({
+        "selection":{"astrology_profile":school,"reference_version_id":version,"interpretation_profile_code":"natal_basic"},
+        "input":{"date":"1950-03-21","precision":{"precision":"exact","time":"02:37:00","timezone":"UTC"},
+            "location":{"latitude_deg":-34.6037,"longitude_deg":-58.3816},
+            "systems":{"zodiacal_reference_system":"tropical","coordinate_reference_system":"geocentric","house_system":"placidus"}}
+    })).unwrap();
+        let options = CandidateProjectionOptions {
+            client_scope: "schema-regression".into(),
+            product_code: "basic".into(),
+            language_code: "fr".into(),
+            client_idempotency_key: None,
+        };
+        let mut result = serde_json::to_value(
+            state
+                .service
+                .calculate_natal_candidate(request, options, "expert", None)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        result["response_contract_version"] = json!("astro_engine_response_v2");
+        let paths = state
+            .schema_registry
+            .validation_paths("astro_engine_response_v2", &result);
+        assert!(paths.is_empty(), "{school}: {paths:?}");
+    }
 }

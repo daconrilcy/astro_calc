@@ -14,12 +14,10 @@ pub enum OutputMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// Enum OutputContract.
 pub enum OutputContract {
-    /// Enveloppe `astro_engine_response_v1` (defaut 4A).
+    /// Enveloppe du calcul candidat.
     Engine,
     /// Faits indépendants de la projection éditoriale.
     Facts,
-    /// Payload audit brut `natal_structured_v14` (scripts golden v13).
-    AuditOnly,
 }
 
 /// Structure CliOptions.
@@ -36,16 +34,11 @@ pub fn cli_options_from_args(
     let mut output_mode = default_mode;
     let mut output_contract = output_contract_from_env();
     let mut saw_engine = false;
-    let mut saw_audit = false;
     let mut saw_facts = false;
 
     for arg in args {
         match arg.as_str() {
             "--file" => output_mode = OutputMode::File,
-            "--audit-only" => {
-                output_contract = OutputContract::AuditOnly;
-                saw_audit = true;
-            }
             "--engine" => {
                 output_contract = OutputContract::Engine;
                 saw_engine = true;
@@ -65,15 +58,9 @@ pub fn cli_options_from_args(
         }
     }
 
-    if saw_facts && (saw_engine || saw_audit) {
+    if saw_facts && saw_engine {
         return Err("cannot combine --facts with another output contract".into());
     }
-    if saw_engine && saw_audit {
-        return Err(
-            "cannot use --engine and --audit-only together; choose one output contract".into(),
-        );
-    }
-
     Ok(CliOptions {
         output_mode,
         output_contract,
@@ -105,9 +92,8 @@ pub fn output_contract_from_env() -> OutputContract {
         .map(|value| value.to_ascii_lowercase())
         .as_deref()
     {
-        Some("audit" | "audit_only" | "natal_structured_v14" | "v13") => OutputContract::AuditOnly,
         Some("facts") => OutputContract::Facts,
-        Some("engine" | "astro_engine_response_v1" | "4a") => OutputContract::Engine,
+        Some("engine") => OutputContract::Engine,
         _ => OutputContract::Engine,
     }
 }
@@ -136,9 +122,8 @@ pub fn root_output_dir() -> PathBuf {
 /// Fonction timestamped_output_filename.
 pub fn timestamped_output_filename(datetime: DateTime<Utc>, contract: OutputContract) -> String {
     let stem = match contract {
-        OutputContract::Engine => "astro_engine_response",
+        OutputContract::Engine => "astro_engine_response_v2",
         OutputContract::Facts => "natal_facts",
-        OutputContract::AuditOnly => "basic_payload",
     };
     format!("{stem}_{}.json", datetime.format("%Y%m%d_%H%M%S"))
 }

@@ -228,7 +228,8 @@ function Invoke-Proxy {
     $target = "$BaseUrl$relative"
     $message = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::new($request.HttpMethod), $target)
 
-    foreach ($name in @("Authorization", "X-API-Key", "Idempotency-Key", "X-Tenant-Id")) {
+    foreach ($name in @("Authorization", "X-API-Key", "Idempotency-Key", "X-Tenant-Id",
+        "X-Window-Resume-Secret", "X-Window-Resume")) {
         $value = $request.Headers[$name]
         if ($value) {
             [void]$message.Headers.TryAddWithoutValidation($name, $value)

@@ -97,53 +97,66 @@ pub(crate) fn validate_premium_calculation_local_chart(
     if service_code != HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE {
         return Ok(());
     }
-    let slots = calculation
-        .get("slots")
-        .and_then(|v| v.as_array())
+    let slots = calculation["slots"]
+        .as_array()
         .ok_or_else(|| horoscope_error("HOROSCOPE_CALCULATION_FAILED"))?;
     if slots.len() != 12 {
         return Err(quality_error(
             "HOROSCOPE_PREMIUM_TIMELINE_MISSING",
-            json!({ "reason": "premium_calculation_must_have_12_slots" }),
+            Value::Null,
         ));
     }
     for slot in slots {
-        let local_chart = slot
-            .get("local_chart")
-            .and_then(|v| v.as_object())
-            .ok_or_else(|| quality_error("HOROSCOPE_PREMIUM_LOCAL_CHART_MISSING", Value::Null))?;
-        if !local_chart.contains_key("ascendant")
-            || !local_chart.contains_key("midheaven")
-            || !local_chart.contains_key("houses")
-        {
+        let local = &slot["local_chart"];
+        if !valid_local_chart(local) {
             return Err(quality_error(
                 "HOROSCOPE_PREMIUM_LOCAL_CHART_MISSING",
-                json!({ "reason": "ascendant_midheaven_or_houses_missing" }),
-            ));
-        }
-        if !local_chart
-            .get("ascendant")
-            .and_then(|v| v.as_object())
-            .is_some_and(|angle| angle.contains_key("sign") && angle.contains_key("longitude_deg"))
-            || !local_chart
-                .get("midheaven")
-                .and_then(|v| v.as_object())
-                .is_some_and(|angle| {
-                    angle.contains_key("sign") && angle.contains_key("longitude_deg")
-                })
-            || local_chart
-                .get("houses")
-                .and_then(|v| v.as_array())
-                .map(|houses| houses.len() != 12)
-                .unwrap_or(true)
-        {
-            return Err(quality_error(
-                "HOROSCOPE_PREMIUM_LOCAL_CHART_MISSING",
-                json!({ "reason": "local_chart_shape_invalid" }),
+                Value::Null,
             ));
         }
     }
     Ok(())
+}
+
+fn valid_local_chart(local: &Value) -> bool {
+    if local.get("angles").is_some() {
+        let Some(angles) = local["angles"].as_array() else {
+            return false;
+        };
+        let codes = angles
+            .iter()
+            .filter_map(|a| a["object_code"].as_str())
+            .collect::<HashSet<_>>();
+        let Some(cusps) = local["house_cusps"].as_array() else {
+            return false;
+        };
+        let numbers = cusps
+            .iter()
+            .filter_map(|c| c["house_number"].as_i64())
+            .collect::<HashSet<_>>();
+        return angles.len() == 4
+            && ["ascendant", "descendant", "mc", "ic"]
+                .iter()
+                .all(|c| codes.contains(c))
+            && angles.iter().all(|a| {
+                a["sign_code"].as_str().is_some_and(|s| !s.is_empty()) && valid_longitude(a)
+            })
+            && cusps.len() == 12
+            && (1..=12).all(|n| numbers.contains(&n))
+            && cusps.iter().all(valid_longitude);
+    }
+    ["ascendant", "midheaven"]
+        .iter()
+        .all(|key| local[*key]["sign"].is_string() && valid_longitude(&local[*key]))
+        && local["houses"]
+            .as_array()
+            .is_some_and(|houses| houses.len() == 12)
+}
+
+fn valid_longitude(value: &Value) -> bool {
+    value["longitude_deg"]
+        .as_f64()
+        .is_some_and(|longitude| (0.0..360.0).contains(&longitude))
 }
 
 pub(crate) fn validate_free_response_evidence(

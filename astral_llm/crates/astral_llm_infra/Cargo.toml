@@ -9,6 +9,7 @@ astral_llm_domain.workspace = true
 chrono.workspace = true
 dotenvy.workspace = true
 hex.workspace = true
+jsonschema = { workspace = true, features = ["draft202012"] }
 reqwest.workspace = true
 secrecy.workspace = true
 serde.workspace = true
@@ -16,13 +17,11 @@ serde_json.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 tracing-appender.workspace = true
 uuid.workspace = true
-
-[dev-dependencies]
-tokio.workspace = true
 
 [[test]]
 name = "calculator_client_tests"

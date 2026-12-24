@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "integration_job_response_v2",
+  "description": "Enveloppe de job protégé. Une progression ne contient aucun résultat partiel. Le résultat complet est disponible après succès.",
+  "type": "object",
+  "required": [
+    "contract_version",
+    "run_id",
+    "status",
+    "service_code",
+    "poll_url"
+  ],
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "completed",
+        "failed",
+        "safety_rejected"
+      ]
+    },
+    "service_code": {
+      "type": "string"
+    },
+    "poll_url": {
+      "type": "string"
+    },
+    "poll_after_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "token_usage": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Resume token_usage additif si le resultat terminal est deja disponible."
+    },
+    "result": {
+      "type": "object",
+      "required": [
+        "calculation",
+        "reading_status",
+        "reading"
+      ],
+      "properties": {
+        "calculation": {
+          "type": "object"
+        },
+        "reading_status": {
+          "enum": [
+            "available",
+            "unavailable"
+          ]
+        },
+        "reading": {},
+        "reading_completeness": {
+          "type": "string"
+        },
+        "explanations": {},
+        "token_usage": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "reading_status": {
+                "const": "available"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reading": {
+                "type": "object"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "reading": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "error": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "contract_version": {
+      "const": "integration_job_response_v2"
+    },
+    "progress": {
+      "type": "object",
+      "description": "Progression du calcul en cours, sans résultat de lecture."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "completed"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "result"
+        ],
+        "not": {
+          "required": [
+            "progress"
+          ]
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "result"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "progress"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "enum": [
+              "queued",
+              "running"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

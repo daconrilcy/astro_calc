@@ -15,6 +15,16 @@ pub(crate) struct PeriodV2QualityWarning {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct HoroscopePublicRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_contract_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub astrology_profile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_version_id: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub house_system: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offsets: Option<std::collections::HashMap<String, i32>>,
     pub date: String,
     pub timezone: String,
     pub target_language: String,
@@ -119,6 +129,10 @@ pub(crate) fn default_target_language() -> String {
 #[serde(deny_unknown_fields)]
 pub struct AstrologerPersona {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directiveness: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metaphor_level: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub persona_id: Option<String>,
     #[serde(default)]
     pub tone: Vec<String>,
@@ -134,6 +148,12 @@ pub struct AstrologerPersona {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct HoroscopePeriodPublicRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_contract_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub astrology_profile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_version_id: Option<i32>,
     pub anchor_date: String,
     pub timezone: String,
     #[serde(default = "default_target_language")]

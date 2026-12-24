@@ -74,21 +74,6 @@ where
         }
     }
 
-    pub(super) async fn load(
-        &self,
-        input: &crate::domain::NatalChartInput,
-        product_code: &str,
-    ) -> Result<NatalReferenceSnapshot, RuntimeError> {
-        self.load_with_signal_version(
-            input,
-            product_code,
-            input.reference_version_id,
-            false,
-            false,
-        )
-        .await
-    }
-
     async fn load_with_signal_version(
         &self,
         input: &crate::domain::NatalChartInput,

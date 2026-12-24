@@ -1,326 +1,127 @@
-# Guide intégrateur — API d'intégration
+# Créer un thème et demander son horoscope
 
-Guide pratique pour connecter une application externe à `astral_llm_api`. Contrat normatif : [integration_api_contract.md](integration_api_contract.md).
+Ce parcours utilise les [jobs de calcul](integration_api_contract.md).
+Il suppose une [installation locale prête](GUIDE_DEBUTANT_DOCKER.md),
+une clé d'API LLM configurée, un worker relié au calculateur et un
+fournisseur autorisé pour la cible. Pour une recette, sélectionner
+le fournisseur factice avant de démarrer. Les deux demandes ci-dessous
+peuvent lancer une génération de texte.
 
-Pour une orchestration publique metier, preferer `astral_gateway` et ses
-endpoints `/v2/*`. `astral_llm_api` reste la surface d'integration async par
-jobs. `astral_calculator_http` est une surface technique interne : les nouveaux
-appels inter-services utilisent `/v1/internal/calculations/*`; les anciens
-`/v1/calculations/*` restent des aliases compatibles.
+## Préparer l'identité
 
-Breaking change facade publique du 2026-06-14:
-
-- `GET /v1/services` ne publie plus `supports_sync_legacy`
-- `GET /v1/services` ne publie plus `endpoints.submit_sync_legacy`
-- la migration publique se lit via `api_surface`
-- les handlers sync legacy ont ete supprimes du runtime courant
-
-Legacy applicatif restant:
-
-- `ASTRAL_LLM_ENABLE_LEGACY_PRODUCT_CODE_SHIM=false` desactive la migration implicite des anciens `product_code`
-- `ASTRAL_LLM_LEGACY_PRODUCT_CODE_SHIM_CUTOFF_DATE=YYYY-MM-DD` ajoute une date de coupure pour ce shim
-
-## Démarrage rapide (Docker local)
+Dans PowerShell 7, charger la clé de la cible dans `ASTRAL_LLM_API_KEY`
+sans la saisir dans un fichier versionné. L'exemple crée un secret
+pour un seul demandeur et le conserve dans la session. En application,
+le conserver dans le stockage sécurisé du demandeur jusqu'à la fin
+des consultations et des calculs liés.
 
 ```powershell
-docker compose up -d --build
-python scripts/import_json_db_to_postgres.py
-.\scripts\manage_integration_services.ps1 -Submit
-docker compose up -d astral_llm_worker
+$base = 'http://127.0.0.1:8081'
+if (-not $env:ASTRAL_LLM_API_KEY) { throw 'Clé API manquante' }
+$secret = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$headers = @{
+    'X-API-Key' = $env:ASTRAL_LLM_API_KEY
+    'X-Tenant-Id' = 'recette-locale'
+    'X-Window-Resume-Secret' = $secret
+}
+$services = Invoke-RestMethod "$base/v1/services" -Headers $headers
+$services.services | Select-Object service_code, availability, supports_mercure
 ```
 
-- Calculateur technique interne : `http://localhost:8080`
-- LLM API : `http://localhost:8081`
-- Gateway publique V2 : `http://localhost:8082`
-- Worker : traite les jobs `queued` en arrière-plan
+## Suivre une demande
 
-Smoke intégration : `.\scripts\test_integration_jobs_e2e.ps1`
-
-Cutover legacy ferme :
+Le serveur renvoie un identifiant dès l'acceptation. Le code ci-dessous
+lit le statut à intervalles réguliers. La limite de cinq minutes porte
+sur l'attente de l'exemple. Le calcul peut se poursuivre après ce délai.
+Conserver alors le même identifiant et reprendre la consultation.
 
 ```powershell
-docker compose -f docker-compose.yml -f docker-compose.legacy-cutover.yml up -d --build
-.\scripts\docker_update_integration_stack.ps1 -LegacyCutover
-```
+function Wait-AstralCalculationJob {
+    param([Parameter(Mandatory)][guid]$RunId)
+    $end = [DateTime]::UtcNow.AddMinutes(5)
+    do {
+        $job = Invoke-RestMethod "$base/v1/jobs/$RunId" -Headers $headers
+        if ($job.status -eq 'completed') { return $job.result }
+        if ($job.status -notin @('queued', 'running')) {
+            throw "Travail $RunId terminé avec l'état $($job.status) $($job.error.code)"
+        }
+        if ($job.progress) {
+            Write-Host "$($job.progress.cursor) / $($job.progress.total)"
+        }
+        Start-Sleep -Milliseconds ([Math]::Max(250, [int]$job.poll_after_ms))
+    } while ([DateTime]::UtcNow -lt $end)
+    throw "Attente interrompue. Reprendre avec Wait-AstralCalculationJob -RunId $RunId"
+}
 
-## Flux recommandé
-
-```mermaid
-sequenceDiagram
-    participant App as Application
-    participant API as astral_llm_api
-    participant W as astral_llm_worker
-
-    App->>API: GET /v1/services
-    API-->>App: catalogue (active + beta)
-    App->>API: GET /v1/services/natal_simplified/contract
-    API-->>App: payload_contract + exemple
-    App->>API: POST /v1/jobs + Idempotency-Key
-    API-->>App: 202 queued + run_id
-    loop Poll
-        App->>API: GET /v1/jobs/{run_id}
-        API-->>App: status queued/running/completed
-    end
-    W->>API: claim job (interne)
-    W-->>API: mark completed + result
-```
-
-## 1. Découvrir les services
-
-```http
-GET /v1/services
-```
-
-Liste les services `active` et `beta`. Ajouter `?include=planned` pour voir la feuille de route.
-
-Champs utiles : `service_code`, `availability`, `calculation_mode`, `supports_async`, `supports_mercure`, `contracts.payload`, `api_surface.recommended_entrypoint`.
-
-## 2. Lire le contrat métier
-
-```http
-GET /v1/services/natal_simplified/contract
-```
-
-Retourne `payload_contract`, liens schémas, `example_request`, notes de validation.
-
-## 3. Soumettre un job
-
-```http
-POST /v1/jobs
-Idempotency-Key: my-unique-key-001
-X-Tenant-Id: acme-corp
-Content-Type: application/json
-```
-
-```json
-{
-  "service_code": "natal_simplified",
-  "payload": {
-    "request_contract_version": "astro_simplified_natal_request_v1",
-    "birth": {
-      "date": "1990-06-15",
-      "time": "14:30",
-      "timezone": "Europe/Paris",
-      "location": { "latitude": 48.8566, "longitude": 2.3522 }
-    }
-  },
-  "user_language": "fr",
-  "audience_level": "beginner"
+function Submit-AstralCalculationJob {
+    param([Parameter(Mandatory)]$Body, [Parameter(Mandatory)][guid]$Key)
+    $submission = $headers.Clone()
+    $submission['Idempotency-Key'] = $Key.ToString('N')
+    $json = $Body | ConvertTo-Json -Depth 64 -Compress
+    Invoke-RestMethod "$base/v1/jobs" -Method Post -Headers $submission `
+        -ContentType 'application/json; charset=utf-8' -Body $json
 }
 ```
 
-Réponse **202** :
+## Créer un thème exact
 
-```json
-{
-  "run_id": "550e8400-e29b-41d4-a716-446655440000",
-  "status": "queued",
-  "service_code": "natal_simplified",
-  "poll_url": "/v1/jobs/550e8400-e29b-41d4-a716-446655440000",
-  "poll_after_ms": 2000
-}
+Partir du contrat en service. L'exemple fourni utilise une naissance
+synthétique. Choisir l'école avant la première soumission. Pour essayer
+l'autre école, recommencer avec une nouvelle clé d'idempotence.
+
+```powershell
+$natal = (Invoke-RestMethod "$base/v1/services/natal_basic/contract" -Headers $headers).example_request
+$natal.payload.request.selection.astrology_profile = 'traditional'
+$natalKey = [guid]::NewGuid()
+$accepted = Submit-AstralCalculationJob -Body $natal -Key $natalKey
+$result = Wait-AstralCalculationJob -RunId $accepted.run_id
+$chart = $result.calculation.calculation_result.chart_calculation_id
+if (-not $chart) { throw 'Un thème natal exact est requis pour cet horoscope' }
 ```
 
-## 4. Suivre le job
+Si la connexion est interrompue pendant la soumission, rejouer uniquement
+la ligne de soumission avec la même valeur de `$natalKey`, le même corps
+et les mêmes en-têtes. Un changement de données sur cette clé rend 409.
+Une fenêtre terminée peut fournir le calcul avec
+`reading_status = unavailable`. Présenter ses variations à l'utilisateur.
 
-```http
-GET /v1/jobs/550e8400-e29b-41d4-a716-446655440000
+## Calculer l'horoscope du même demandeur
+
+Le numéro de thème provient du résultat précédent. Le secret et les
+autres droits restent identiques. Une nouvelle clé identifie l'opération
+d'horoscope. La sélection du texte fait partie de la lecture, les faits
+complets restent consultables sous `calculation.facts`.
+
+```powershell
+$daily = (Invoke-RestMethod "$base/v1/services/horoscope_free_daily/contract" -Headers $headers).example_request
+$daily.payload.chart_calculation_id = [string]$chart
+$daily.payload.astrology_profile = $natal.payload.request.selection.astrology_profile
+$daily.payload.reference_version_id = $natal.payload.request.selection.reference_version_id
+$dailyKey = [guid]::NewGuid()
+$dailyAccepted = Submit-AstralCalculationJob -Body $daily -Key $dailyKey
+$dailyResult = Wait-AstralCalculationJob -RunId $dailyAccepted.run_id
+$dailyResult.reading_status
 ```
 
-Respecter `poll_after_ms`. Statut terminal `completed` inclut `result` (enveloppe calcul + lecture).
+Pour changer de service, lire son propre `example_request`. Le Premium
+local demande aussi le lieu d'observation et le système de maisons.
+Pour une période, vérifier la date de départ et le fuseau. L'horoscope
+doit référencer un thème issu du même parcours d'intégration.
 
-## Idempotence — bonnes pratiques
+## Diagnostiquer un refus
 
-- Une clé par intention métier (commande, panier, etc.)
-- **Ne jamais réutiliser** la même clé pour un autre `service_code`
-- Replay `completed` → **200** avec `result` (pas besoin de re-poller)
+- **401 ou 404 à la lecture**. Vérifier la clé technique, le locataire,
+  le secret et la durée de conservation. Ne jamais journaliser ces secrets.
+- **422 à la soumission**. Relire le contrat publié et contrôler la
+  version de l'enveloppe, celle de la demande et les champs obligatoires.
+- **Échec après acceptation**. Lire `error.code` dans le statut. Vérifier
+  l'école, la version de référence et le propriétaire du thème.
+- **Fenêtre à recommencer**. Pour `WINDOW_EXPIRED`, `WINDOW_NOT_FOUND`
+  ou `WINDOW_VERSION_CHANGED`, soumettre un nouveau job avec une nouvelle
+  clé d'idempotence. Conserver cette clé lors des reprises du nouveau job.
+- **Attente sans notification**. Les jobs de calcul désactivent Mercure.
+  Consulter le statut en respectant `poll_after_ms`.
 
-## Services disponibles (V1)
-
-| service_code | Mode | Statut catalogue |
-|--------------|------|------------------|
-| `natal_simplified` | birth → calcul simplifié → lecture | **active** |
-| `natal_basic` | birth → moteur complet → lecture basic | **active** (Phase 3) |
-| `natal_*_from_payload` | payload pré-calculé | deprecated |
-| `natal_light`, `natal_premium`, `natal_premium_plus` | full natal | planned (activation progressive) |
-| `horoscope_premium_daily_local_2h_slots` | horoscope quotidien local 12 créneaux | **beta** |
-| `horoscope_free_next_7_days_natal` | horoscope Free compact des 7 prochains jours | **active** |
-| `horoscope_basic_next_7_days_natal` | horoscope Basic des 7 prochains jours | **beta** |
-| `horoscope_premium_next_7_days_natal` | horoscope Premium des 7 prochains jours V2 | **beta** |
-
-## Equivalence recommandee vers la gateway V2
-
-| service_code V1 | endpoint public recommande |
-|--------------|------------------|
-| `natal_simplified` | `POST /v2/natal/simplified/free` |
-| `natal_light` | `POST /v2/natal/full/free` |
-| `natal_basic` | `POST /v2/natal/full/basic` |
-| `natal_premium` | `POST /v2/natal/full/premium` |
-| `horoscope_free_daily` | `POST /v2/horoscope/daily/free` |
-| `horoscope_basic_daily_natal_3_slots` | `POST /v2/horoscope/daily/basic` |
-| `horoscope_premium_daily_local_2h_slots` | `POST /v2/horoscope/daily/premium` |
-| `horoscope_free_next_7_days_natal` | `POST /v2/horoscope/period/free` |
-| `horoscope_basic_next_7_days_natal` | `POST /v2/horoscope/period/basic` |
-| `horoscope_premium_next_7_days_natal` | `POST /v2/horoscope/period/premium` |
-
-Les services V1 `*_from_payload` restent des surfaces techniques ou de compatibilite. Ils n'ont pas d'equivalent public recommande dans la gateway.
-
-### Horoscope Premium quotidien local
-
-Le service Premium utilise `POST /v1/jobs`, comme Free et Basic. Il requiert un
-theme natal deja calcule via `chart_calculation_id`, une timezone IANA et une
-localisation de reference. La timezone decoupe les 12 creneaux locaux ; la
-localisation sert au calcul du ciel local, de l'Ascendant, du MC et des maisons
-locales.
-
-```json
-{
-  "service_code": "horoscope_premium_daily_local_2h_slots",
-  "payload": {
-    "date": "2026-06-06",
-    "timezone": "Europe/Paris",
-    "target_language": "fr",
-    "chart_calculation_id": "123",
-    "location": {
-      "latitude": 48.8566,
-      "longitude": 2.3522,
-      "label": "Paris"
-    },
-    "detail_level": "premium_rich"
-  },
-  "user_language": "fr",
-  "audience_level": "beginner"
-}
-```
-
-Si `location.label` est absent, la reponse ne doit pas inventer de ville. La
-sortie Premium contient exactement 12 entrees de timeline, ordonnees selon le
-profil horaire public.
-
-### Horoscope Basic 7 prochains jours
-
-Le service period utilise `POST /v1/jobs`. Il requiert un theme natal deja
-calcule via `chart_calculation_id`, une timezone IANA et une `anchor_date`
-interpretee comme date civile locale.
-
-```json
-{
-  "service_code": "horoscope_basic_next_7_days_natal",
-  "payload": {
-    "anchor_date": "2026-06-07",
-    "timezone": "Europe/Paris",
-    "target_language": "fr",
-    "chart_calculation_id": "123",
-    "audience_level": "general"
-  }
-}
-```
-
-La sortie `horoscope_period_response` contient une vue de periode :
-`week_overview`, `key_days`, `best_days`, `watch_days`, `daily_timeline[7]`,
-`domain_sections`, `advice`, `evidence_summary` et `quality`. Le payload public
-ne fournit pas `period_profile_code`, `detail_profile_code` ou
-`scan_profile_code`; ces profils viennent du catalogue service.
-
-Les sorties period exposent des dates UTC normalisees (`+00:00` ou `Z`) et des
-libelles publics francais. Les codes internes (`theme_code`, `period:`,
-`natal_`, `transit_exact`, `transit_active`, etc.) restent dans les payloads
-internes ou les champs de preuve, pas dans les textes publics.
-
-### Horoscope Premium 7 prochains jours V2
-
-Le service Premium period reutilise le meme payload public que le Basic period,
-mais le catalogue impose `detail_profile_code = premium_rich` et
-`scan_profile_code = six_hour_7_days`. La mouture V2 conserve le contrat public
-`horoscope_period_response` : le scan 6h alimente les fenetres favorables, les
-fenetres de vigilance et la strategie de semaine, sans exposer les materiaux
-internes de redaction.
-
-```json
-{
-  "service_code": "horoscope_premium_next_7_days_natal",
-  "payload": {
-    "anchor_date": "2026-06-07",
-    "timezone": "Europe/Paris",
-    "target_language_code": "fr",
-    "chart_calculation_id": "123",
-    "audience_level": "general"
-  }
-}
-```
-
-Regle UI : afficher uniquement `$.result.reading`. Ne jamais consommer ni
-afficher comme modele produit `calculation`, `interpretation_request`,
-`writer_request`, `semantic_brief`, `evidence` ou `quality_checks` ; ces champs
-sont reserves au debug technique.
-
-Difference produit :
-
-| Basic period | Premium period |
-| --- | --- |
-| `daily_noon_7_days` | `six_hour_7_days` |
-| 7 snapshots | 28 snapshots |
-| `best_days` / `watch_days` | days + `best_windows` / `watch_windows` |
-| domaines synthetiques | 3 a 5 domaines enrichis |
-| conseil global | strategie de semaine |
-
-Chaque window Premium reference `source_snapshot_keys`. `best_days` et
-`watch_days` restent des dates globales ; `best_windows` et `watch_windows`
-localisent des plages horaires. Le profil `premium_rich` vise 1600 a 2600 mots
-et bloque au-dela de 3200 mots.
-`best_days` Premium retourne jusqu'a 3 dates, sans forcer une troisieme date
-faible : deux dates sont valides si seules deux ressortent clairement apres
-scoring, deduplication et exclusions.
-
-Pour Premium V1.1, `watch_summary.status = low` represente une vigilance douce :
-pas de tension forte, mais 1 a 3 `watch_windows` prudentes, evidencées et sans
-overlap avec `best_windows`. `watch_days` reste vide dans ce cas car il ne
-signale que les journees de vigilance forte. `status = none` reste reserve aux
-cas sans signal exploitable.
-
-## Mercure (optionnel)
-
-Si `supports_mercure: true` sur le service, s'abonner au topic :
-
-```text
-tenants/{tenant_id}/jobs/{run_id}
-```
-
-Hub local Docker : `http://localhost:3000/.well-known/mercure`
-
-## Legacy vs intégration
-
-| Besoin | Route |
-|--------|-------|
-| Orchestration publique recommandee | `POST /v2/natal/*`, `POST /v2/horoscope/*` |
-| Calcul inter-services technique | `POST /v1/internal/calculations/*` |
-| Calcul direct legacy compatible | `POST /v1/calculations/*` |
-| Orchestration manuelle legacy calcul + lecture | retiree du runtime courant |
-| Sync one-shot simplified legacy | retiree du runtime courant |
-| **Intégration async certifiée** | `POST /v1/jobs` |
-
-Voir [contracts/README.md](../contracts/README.md) pour la matrice complète.
-
-## Scripts utiles
-
-| Script | Rôle |
-|--------|------|
-| `manage_integration_services.ps1 -List` | Catalogue en base |
-| `test_integration_jobs_e2e.ps1` | E2E natal_simplified async |
-| `test_natal_from_birth_e2e.ps1` | E2E full natal via jobs |
-| `test_horoscope_period_all.ps1` | Suite fake + contrats horoscope period |
-| `test_horoscope_free_next_7_days_all.ps1` | Suite complete Free period compact, sur le modele Premium |
-| `test_horoscope_free_next_7_days_real_e2e.ps1` | E2E reel Free period compact via `.env` (`OPENAI_API_KEY`) |
-| `test_horoscope_basic_next_7_days_real_e2e.ps1` | E2E reel optionnel horoscope period |
-| `test_horoscope_premium_next_7_days_real_e2e.ps1` | E2E reel optionnel horoscope period Premium |
-| `test_horoscope_free_next_7_days_fake.ps1` | validation fake Free period compact |
-
-## Erreurs fréquentes
-
-| Symptôme | Cause | Action |
-|----------|-------|--------|
-| 404 SERVICE_NOT_FOUND | Service `planned`, `deprecated`, `disabled` ou code invalide | `GET /v1/services?include=planned` |
-| 409 IDEMPOTENCY_CONFLICT | Clé réutilisée autre service/payload | Nouvelle clé |
-| 422 PAYLOAD_VALIDATION_FAILED | Payload ≠ contrat ou gate profil | `GET .../contract` |
-| Job reste `queued` | Worker arrêté | `docker compose up -d astral_llm_worker` |
-| 404 JOB_NOT_FOUND au poll | Mauvais tenant ou clé API | Mêmes headers qu'à la soumission |
+La [passerelle](../contracts/README.md) propose également les lectures
+natales et les horoscopes. Elle utilise ses propres contrats d'entrée
+et sa propre portée de demandeur.

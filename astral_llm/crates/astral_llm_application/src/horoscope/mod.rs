@@ -25,6 +25,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 use std::time::Duration as StdDuration;
+mod calculation;
 pub(crate) mod daily;
 pub(crate) mod errors;
 pub(crate) mod orchestrators;
@@ -35,6 +36,9 @@ pub(crate) mod service_codes;
 pub(crate) mod text;
 pub(crate) mod types;
 pub(crate) mod writer_engine;
+pub use calculation::validate_horoscope_calculation;
+pub(crate) use calculation::{candidate_envelope, validate_public_schema, validate_selection};
+pub use daily::public_request::validate_public_request_for_service;
 pub(crate) use daily::*;
 pub use daily::{
     aggregate_themes, build_calculation_request, build_calculation_request_for_service,
@@ -47,6 +51,7 @@ pub use orchestrators::{
     HoroscopeFreeDailyOrchestrator, HoroscopePeriodNatalOrchestrator,
     HoroscopePremiumDailyLocalOrchestrator,
 };
+pub use period::public_request::validate_period_public_request_for_service;
 pub(crate) use period::*;
 pub use period::{
     build_period_calculation_request, build_period_calculation_request_for_service,

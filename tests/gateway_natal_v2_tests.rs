@@ -1,469 +1,298 @@
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+mod gateway_natal_logging;
+mod gateway_natal_setup;
+mod gateway_natal_stale;
+mod gateway_natal_windows;
 
-use astral_contracts::{NatalVariant, ProductTier};
-use astral_gateway::{
-    contracts::NatalReadingRequestV2, natal::NatalGatewayPolicy, GenerateNatalReadingUseCase,
-};
-use async_trait::async_trait;
-use serde_json::{json, Value};
+use axum::http::StatusCode;
+use serde_json::json;
 
-struct FakeCalculator;
+use gateway_natal_setup::{key, validate_schema, Harness, SECRET};
 
-#[async_trait]
-impl astral_gateway::ports::CalculatorPort for FakeCalculator {
-    async fn calculate_simplified_natal(
-        &self,
-        _request: &Value,
-    ) -> Result<Value, astral_gateway::error::GatewayError> {
-        Ok(json!({
-            "request_id": "req-1",
-            "reading_hint": { "reading_completeness": "compact" },
-            "simplified_payload": {
-                "payload": {
-                    "sun_sign": "gemini"
-                }
-            },
-            "llm_payload": {
-                "allowed_fact_codes": [],
-                "allowed_astro_basis_fact_ids": [],
-                "blocked_interpretation_fact_codes": [],
-                "excluded_feature_codes": [],
-                "profile_excluded_feature_codes": [],
-                "allowed_limitation_mentions": []
-            }
-        }))
-    }
-
-    async fn calculate_full_natal(
-        &self,
-        _request: &Value,
-    ) -> Result<Value, astral_gateway::error::GatewayError> {
-        Ok(json!({
-            "response_contract_version": "astro_engine_response_v1",
-            "calculation_result": {
-                "status": "completed",
-                "ephemeris_version": "Swiss Ephe v2.10",
-                "precision": "+ 0°00'01"
-            },
-            "audit_payload": {
-                "contract_version": "natal_structured_v14",
-                "payload": {
-                    "positions": [],
-                    "signals": [],
-                    "dominant_themes": {
-                        "houses": [
-                            { "number": 2, "theme": "Resources", "importance": "Very high" },
-                            { "number": 1, "theme": "Self", "importance": "Moderate" },
-                            { "number": 3, "theme": "Communication", "importance": "Low" }
-                        ],
-                        "signs": [],
-                        "objects": []
-                    },
-                    "chart_emphasis": {
-                        "dominant_houses": [
-                            { "house_number": 2, "theme_code": "resources", "score": 0.8 },
-                            { "house_number": 1, "theme_code": "identity", "score": 0.6 }
-                        ]
-                    }
-                }
-            },
-            "llm_payload": {
-                "chart": {
-                    "calculation": {
-                        "zodiac": "Tropical",
-                        "coordinates": "Geocentric",
-                        "house_system": "Placidus"
-                    }
-                }
-            }
-        }))
-    }
-}
-
-struct FakeLlm;
-
-struct PanicLlm;
-
-struct CountingLlm {
-    calls: Arc<AtomicUsize>,
-}
-
-#[async_trait]
-impl astral_gateway::ports::LlmPort for FakeLlm {
-    async fn generate_reading(
-        &self,
-        request: &Value,
-    ) -> Result<Value, astral_gateway::error::GatewayError> {
-        Ok(fake_reading_response(request))
-    }
-
-    async fn prepare_natal_explanations(
-        &self,
-        _request: &Value,
-    ) -> Result<Value, astral_gateway::error::GatewayError> {
-        Ok(json!({
-            "explanations": {
-                "status": "complete",
-                "items": [{
-                    "fact_id": "placement:sun:taurus:house:10",
-                    "kind_code": "placement",
-                    "title": "Soleil en Taureau",
-                    "explanation": "Soleil en Taureau donne un repere neutre sur l'identite stable et concrete.",
-                    "expression_primary": "Maison 10",
-                    "source": "cache"
-                }],
-                "missing_fact_ids": [],
-                "errors": []
-            },
-            "neutral_explanations": {
-                "_type": "neutral_natal_explanations",
-                "items": [{
-                    "fact_id": "placement:sun:taurus:house:10",
-                    "title": "Soleil en Taureau",
-                    "explanation": "Soleil en Taureau donne un repere neutre sur l'identite stable et concrete."
-                }]
-            }
-        }))
-    }
-}
-
-#[async_trait]
-impl astral_gateway::ports::LlmPort for PanicLlm {
-    async fn generate_reading(
-        &self,
-        _request: &Value,
-    ) -> Result<Value, astral_gateway::error::GatewayError> {
-        panic!("inspect path must not call the LLM port")
-    }
-}
-
-#[async_trait]
-impl astral_gateway::ports::LlmPort for CountingLlm {
-    async fn generate_reading(
-        &self,
-        request: &Value,
-    ) -> Result<Value, astral_gateway::error::GatewayError> {
-        self.calls.fetch_add(1, Ordering::SeqCst);
-        FakeLlm.generate_reading(request).await
-    }
-}
-
-fn fake_reading_response(request: &Value) -> Value {
-    json!({
-        "status": "success",
-        "run_id": "run-test",
+#[tokio::test]
+async fn failed_and_malformed_readings_do_not_expose_upstream_diagnostics() {
+    let harness = Harness::new().await;
+    let mut request = harness.request("modern");
+    request["birth"]["date"] = json!("1990-06-15");
+    request["birth"]["precision"]["time"] = json!("14:30:00");
+    let mut contaminated = json!({
+        "status":"success", "run_id":"run",
         "reading": {
-            "schema_version": "natal_reading_v1",
-            "language": request.pointer("/product_context/user_language").and_then(Value::as_str).unwrap_or("fr"),
-            "reading_type": request.pointer("/product_context/product_code").and_then(Value::as_str).unwrap_or("natal_prompter"),
-            "summary": {
-                "title": "Test",
-                "short_text": "Test"
-            },
-            "chapters": [{
-                "code": "identity",
-                "title": "Identity",
-                "body": "Body",
-                "astro_basis": [],
-                "confidence": "medium",
-                "safety_flags": []
-            }],
-            "legal": {
-                "disclaimer": "Disclaimer"
-            },
-            "quality": {
-                "used_provider": "fake",
-                "used_model": "fake",
-                "generation_mode": "single_pass",
-                "prompt_family": "test",
-                "prompt_version": "v1",
-                "astro_contract_version": request.pointer("/astro_result/contract_version").and_then(Value::as_str).unwrap_or("test"),
-                "fallback_used": false
-            }
-        },
-        "token_usage": null
-    })
-}
-
-fn request(time: Option<&str>) -> NatalReadingRequestV2 {
-    NatalReadingRequestV2 {
-        context: astral_contracts::RequestContextCommon {
-            request_id: Some("req-1".into()),
-            idempotency_key: Some("idem-1".into()),
-            target_language_code: "fr".into(),
-            audience_level: "general".into(),
-        },
-        birth: astral_contracts::BirthInputCommon {
-            date: "1990-06-15".into(),
-            time: time.map(str::to_string),
-            timezone: Some("Europe/Paris".into()),
-            location: Some(astral_contracts::LocationCommon {
-                latitude: 48.8566,
-                longitude: 2.3522,
-                label: Some("Paris".into()),
-            }),
-        },
+            "schema_version":"natal_reading_v1", "language":"fr", "reading_type":"natal",
+            "summary":{"title":"Lecture", "short_text":"Texte", "internal":"private diagnostic"},
+            "chapters":[], "legal":{"disclaimer":"Recette"},
+            "quality":{"used_provider":"fake", "used_model":"fake", "generation_mode":"single_pass",
+                "prompt_family":"test", "prompt_version":"v1", "astro_contract_version":"v2", "fallback_used":false}
+        }
+    });
+    let mut wrong_version = contaminated.clone();
+    wrong_version["reading"]["summary"]
+        .as_object_mut()
+        .unwrap()
+        .remove("internal");
+    wrong_version["reading"]["schema_version"] = json!("obsolete");
+    contaminated["reading"]["summary"]["internal"] = json!("private diagnostic");
+    for upstream in [
+        json!({"status":"failed", "run_id":"run", "error":{"code":"INVALID_INPUT", "message":"private diagnostic", "details":{"secret":"private diagnostic"}}}),
+        json!({"status":"safety_rejected", "run_id":"run", "error":{"message":"private diagnostic"}}),
+        json!({"status":"success", "run_id":"run", "reading":{"internal":"private diagnostic"}}),
+        json!({"status":"success", "run_id":"run", "reading":null}),
+        contaminated,
+        wrong_version,
+        json!([]),
+    ] {
+        harness.override_reading(upstream);
+        let (status, response) = harness
+            .post("/v2/natal/full/basic", &request, &key(), SECRET, false)
+            .await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        assert_eq!(response["error"]["code"], "UPSTREAM_FAILURE");
+        assert!(!response.to_string().contains("private diagnostic"));
+        assert!(response.get("reading").is_none());
     }
 }
 
 #[tokio::test]
-async fn natal_gateway_supports_simplified_premium_v2() {
-    let use_case = GenerateNatalReadingUseCase::new(Arc::new(FakeCalculator), Arc::new(FakeLlm));
-    let response = use_case
-        .execute(
-            NatalGatewayPolicy {
-                variant: NatalVariant::Simplified,
-                tier: ProductTier::Premium,
-            },
-            request(None),
-        )
-        .await
-        .expect("response");
-
-    assert_eq!(response.metadata.product_code, "natal_simplified_premium");
-    assert_eq!(response.metadata.variant, "simplified");
-    assert_eq!(
-        response
-            .debug
-            .as_ref()
-            .and_then(|debug| debug.get("run_id"))
-            .and_then(|value| value.as_str()),
-        Some("run-test")
-    );
-    assert_eq!(
-        response
-            .debug
-            .as_ref()
-            .and_then(|debug| debug.get("llm_request"))
-            .and_then(|value| value.get("product_context"))
-            .and_then(|value| value.get("interpretation_profile_code"))
-            .and_then(|value| value.as_str()),
-        Some("natal_simplified")
-    );
+async fn all_natal_routes_preserve_school_facts_and_reading_contract() {
+    let harness = Harness::new().await;
+    for school in ["traditional", "modern"] {
+        let request = harness.request(school);
+        validate_schema("natal_reading_request_v3.schema.json", &request);
+        for variant in ["full", "simplified"] {
+            for tier in ["free", "basic", "premium"] {
+                for inspect in [false, true] {
+                    let path = format!(
+                        "/v2/natal/{variant}/{tier}{}",
+                        if inspect { "/inspect" } else { "" }
+                    );
+                    let before = harness.calls();
+                    let prepared = harness.preparations();
+                    let (status, response) =
+                        harness.post(&path, &request, &key(), SECRET, false).await;
+                    assert_eq!(status, StatusCode::OK, "{path}: {response}");
+                    validate_schema("natal_reading_response_v3.schema.json", &response);
+                    assert_eq!(
+                        response["metadata"]["product_code"],
+                        format!("natal_{variant}_{tier}")
+                    );
+                    assert_eq!(
+                        response["metadata"]["contract_version"],
+                        "natal_reading_response_v3"
+                    );
+                    assert_eq!(
+                        response["reading_status"],
+                        if inspect { "inspection" } else { "available" }
+                    );
+                    assert_eq!(harness.calls() - before, usize::from(!inspect));
+                    assert_eq!(harness.preparations() - prepared, usize::from(!inspect));
+                    let llm_request = if inspect {
+                        response["llm_request"].clone()
+                    } else {
+                        harness.last_request().unwrap()
+                    };
+                    let audience = match tier {
+                        "free" => "beginner",
+                        "basic" => "intermediate",
+                        _ => "expert",
+                    };
+                    assert_eq!(llm_request["product_context"]["audience_level"], audience);
+                    let calculation = &response["calculation"];
+                    let facts = &calculation["facts"];
+                    if variant == "full" {
+                        assert_eq!(facts["provenance"]["astrology_profile"], school);
+                        assert_eq!(facts["positions"].as_array().unwrap().len(), 14);
+                        assert!(!facts["aspects"].as_array().unwrap().is_empty());
+                        let audit = &calculation["audit_payload"]["payload"];
+                        assert_eq!(
+                            llm_request["astro_result"]["data"]["chart_emphasis"]
+                                ["dominant_houses"],
+                            audit["chart_emphasis"]["dominant_houses"]
+                        );
+                        assert!(!audit["chart_emphasis"]["dominant_houses"]
+                            .as_array()
+                            .unwrap()
+                            .is_empty());
+                    } else {
+                        assert_eq!(
+                            calculation["response_contract_version"],
+                            "astro_simplified_natal_response_v2"
+                        );
+                        assert_eq!(facts["scope"], "angular");
+                        let data = &facts["data"];
+                        assert_eq!(data["provenance"]["astrology_profile"], school);
+                        assert_eq!(
+                            data["dictionary"]["profile"]["reference_version_id"],
+                            request["reference_version_id"]
+                        );
+                        let payload = &calculation["simplified_payload"]["payload"];
+                        assert!(!payload["planets"].as_object().unwrap().is_empty());
+                        let signs = calculation["sign_facts"].as_array().unwrap();
+                        assert!(!signs.is_empty());
+                        assert_eq!(payload["facts"], calculation["sign_facts"]);
+                        assert!(
+                            signs
+                                .iter()
+                                .all(|fact| fact["reliability"]
+                                    == "calculated_from_declared_datetime")
+                        );
+                    }
+                    if inspect {
+                        assert!(response["llm_request"].is_object());
+                        assert!(response.get("reading").is_none());
+                    } else {
+                        assert!(response["reading"].is_object());
+                        assert!(response.get("llm_request").is_none());
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[tokio::test]
-async fn natal_gateway_requires_time_for_full_variant() {
-    let use_case = GenerateNatalReadingUseCase::new(Arc::new(FakeCalculator), Arc::new(FakeLlm));
-    let err = use_case
-        .execute(
-            NatalGatewayPolicy {
-                variant: NatalVariant::Full,
-                tier: ProductTier::Free,
-            },
-            request(None),
-        )
-        .await
-        .expect_err("must fail");
+async fn public_errors_keep_calculator_diagnostics_and_never_generate() {
+    let harness = Harness::new().await;
+    let request = harness.request("traditional");
+    let path = "/v2/natal/full/basic";
+    let mut legacy = request.clone();
+    legacy.as_object_mut().unwrap().remove("astrology_profile");
+    legacy["request_contract_version"] = json!("natal_reading_request_v2");
+    let (status, body) = harness.post(path, &legacy, &key(), SECRET, false).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(
+        body["error"]["code"], "CONTRACT_MIGRATION_REQUIRED",
+        "{body}"
+    );
 
-    assert!(err.to_string().contains("birth.time is required"));
-}
+    let mut malformed = request.clone();
+    malformed["birth"]["precision"] = json!({"precision":"exact", "time":3});
+    let (status, body) = harness.post(path, &malformed, &key(), SECRET, false).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 
-#[test]
-fn natal_policy_maps_expected_profiles_and_projection_levels() {
-    let free = NatalGatewayPolicy {
-        variant: NatalVariant::Full,
-        tier: ProductTier::Free,
-    };
-    let premium = NatalGatewayPolicy {
-        variant: NatalVariant::Full,
-        tier: ProductTier::Premium,
-    };
-
-    assert_eq!(free.projection_level(), "compact");
-    assert_eq!(premium.projection_level(), "rich");
-    assert_eq!(free.default_audience_level(), "beginner");
-    assert_eq!(premium.interpretation_profile_code(), "natal_premium");
+    let mut invalid = request;
+    invalid["birth"]["location"]["latitude"] = json!(91);
+    let (status, body) = harness.post(path, &invalid, &key(), SECRET, false).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["error"]["code"], "INVALID_LOCATION", "{body}");
+    assert_eq!(harness.calls(), 0);
 }
 
 #[tokio::test]
-async fn natal_gateway_respects_explicit_audience_level() {
-    let use_case = GenerateNatalReadingUseCase::new(Arc::new(FakeCalculator), Arc::new(FakeLlm));
-    let mut req = request(None);
-    req.context.audience_level = "expert".into();
-
-    let response = use_case
-        .execute(
-            NatalGatewayPolicy {
-                variant: NatalVariant::Simplified,
-                tier: ProductTier::Free,
-            },
-            req,
-        )
-        .await
-        .expect("response");
-
-    assert_eq!(
-        response
-            .reading
-            .pointer("/reading/language")
-            .and_then(Value::as_str),
-        Some("fr")
-    );
+async fn missing_or_unknown_school_is_never_defaulted() {
+    let harness = Harness::new().await;
+    for school in [None, Some("unknown")] {
+        let mut request = harness.request("traditional");
+        if let Some(school) = school {
+            request["astrology_profile"] = json!(school);
+        } else {
+            request.as_object_mut().unwrap().remove("astrology_profile");
+        }
+        let (status, body) = harness
+            .post("/v2/natal/simplified/free", &request, &key(), SECRET, false)
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    }
+    assert_eq!(harness.calls(), 0);
 }
 
 #[tokio::test]
-async fn natal_gateway_inspect_builds_llm_request_without_calling_llm() {
-    let use_case = GenerateNatalReadingUseCase::new(Arc::new(FakeCalculator), Arc::new(PanicLlm));
-    let response = use_case
-        .inspect(
-            NatalGatewayPolicy {
-                variant: NatalVariant::Full,
-                tier: ProductTier::Basic,
-            },
-            request(Some("14:30:00")),
+async fn audience_houses_explanations_and_simplified_filter_are_preserved() {
+    let harness = Harness::new().await;
+    let mut request = harness.request("modern");
+    request["context"]["audience_level"] = json!("expert");
+    request["context"]["target_language_code"] = json!("en");
+    let (status, inspection) = harness
+        .post(
+            "/v2/natal/full/basic/inspect",
+            &request,
+            &key(),
+            SECRET,
+            false,
         )
-        .await
-        .expect("inspection response");
+        .await;
+    assert_eq!(status, StatusCode::OK, "{inspection}");
+    let llm = &inspection["llm_request"];
+    assert_eq!(llm["product_context"]["audience_level"], "expert");
+    assert_eq!(llm["product_context"]["user_language"], "en");
+    let houses = llm
+        .pointer("/astro_result/data/chart_emphasis/dominant_houses")
+        .and_then(|v| v.as_array())
+        .unwrap();
+    assert!(!houses.is_empty());
+    assert!(houses
+        .iter()
+        .all(|house| house["house_number"].as_i64().is_some()));
+    assert_eq!(harness.preparations(), 0);
+    assert_eq!(harness.calls(), 0);
 
-    assert_eq!(response.metadata.product_code, "natal_full_basic");
+    let (status, response) = harness
+        .post("/v2/natal/full/basic", &request, &key(), SECRET, false)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    assert_eq!(response["explanations"]["status"], "complete");
+    let generated = harness.last_request().unwrap();
     assert_eq!(
-        response
-            .llm_request
-            .get("product_context")
-            .and_then(|value| value.get("interpretation_profile_code"))
-            .and_then(|value| value.as_str()),
-        Some("natal_basic")
+        generated.pointer("/astro_result/data/neutral_explanations/_type"),
+        Some(&json!("neutral_natal_explanations"))
     );
+    assert_eq!(harness.preparations(), 1);
+    assert_eq!(harness.calls(), 1);
+
+    let (status, response) = harness
+        .post(
+            "/v2/natal/simplified/premium/inspect",
+            &request,
+            &key(),
+            SECRET,
+            false,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    let controls = &response["calculation"]["llm_payload"];
+    let allowed = controls["allowed_fact_codes"].as_array().unwrap();
+    let blocked = controls["blocked_interpretation_fact_codes"]
+        .as_array()
+        .unwrap();
+    let original = response["calculation"]["simplified_payload"]["payload"]["facts"]
+        .as_array()
+        .unwrap();
+    let expected: Vec<_> = original
+        .iter()
+        .filter(|fact| {
+            let code = json!(format!("{}.sign", fact["object_code"].as_str().unwrap()));
+            allowed.contains(&code) && !blocked.contains(&code)
+        })
+        .cloned()
+        .collect();
     assert_eq!(
-        response
-            .llm_request
-            .pointer("/astro_result/data/calculation_result/ephemeris_version")
-            .and_then(Value::as_str),
-        Some("Swiss Ephe v2.10")
+        response["llm_request"]["astro_result"]["data"]["facts"],
+        json!(expected)
     );
-    assert_eq!(
-        response
-            .llm_request
-            .pointer("/astro_result/data/llm_payload/chart/calculation/zodiac")
-            .and_then(Value::as_str),
-        Some("Tropical")
-    );
-    assert_eq!(
-        response
-            .llm_request
-            .pointer("/astro_result/data/chart_emphasis/dominant_houses/0/house_number")
-            .and_then(Value::as_i64),
-        Some(2)
-    );
-    assert_eq!(
-        response
-            .llm_request
-            .pointer("/astro_result/data/dominant_themes/houses/0/number")
-            .and_then(Value::as_i64),
-        Some(2)
-    );
-    assert_eq!(
-        response
-            .llm_request
-            .pointer("/astro_result/data/dominant_themes/houses/2/theme")
-            .and_then(Value::as_str),
-        Some("Communication")
-    );
+    assert_eq!(harness.preparations(), 1);
+    assert_eq!(harness.calls(), 1);
 }
 
 #[tokio::test]
-async fn natal_gateway_inspect_exposes_explicit_dominant_houses_for_llm() {
-    let use_case = GenerateNatalReadingUseCase::new(Arc::new(FakeCalculator), Arc::new(PanicLlm));
-    let response = use_case
-        .inspect(
-            NatalGatewayPolicy {
-                variant: NatalVariant::Full,
-                tier: ProductTier::Basic,
-            },
-            request(Some("14:30:00")),
+async fn explanation_failure_is_unavailable_without_leaking_upstream_text() {
+    let harness = Harness::new().await;
+    harness.fail_preparation();
+    let (status, response) = harness
+        .post(
+            "/v2/natal/full/free",
+            &harness.request("traditional"),
+            &key(),
+            SECRET,
+            false,
         )
-        .await
-        .expect("inspection response");
-
-    let houses = response
-        .llm_request
-        .pointer("/astro_result/data/dominant_themes/houses")
-        .and_then(Value::as_array)
-        .expect("dominant_themes.houses");
-
-    assert_eq!(houses.len(), 3);
+        .await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    assert_eq!(response["explanations"]["status"], "unavailable");
+    assert!(!response.to_string().contains("private upstream failure"));
+    let generated = harness.last_request().unwrap();
     assert_eq!(
-        houses[0].pointer("/number").and_then(Value::as_i64),
-        Some(2)
+        generated.pointer("/astro_result/data/neutral_explanations/_type"),
+        Some(&json!("neutral_natal_explanations"))
     );
-    assert_eq!(
-        houses[0].pointer("/theme").and_then(Value::as_str),
-        Some("Resources")
-    );
-    assert_eq!(
-        houses[1].pointer("/number").and_then(Value::as_i64),
-        Some(1)
-    );
-    assert_eq!(
-        houses[2].pointer("/number").and_then(Value::as_i64),
-        Some(3)
-    );
-}
-
-#[tokio::test]
-async fn natal_gateway_execute_calls_llm_for_standard_flow() {
-    let calls = Arc::new(AtomicUsize::new(0));
-    let use_case = GenerateNatalReadingUseCase::new(
-        Arc::new(FakeCalculator),
-        Arc::new(CountingLlm {
-            calls: calls.clone(),
-        }),
-    );
-
-    let response = use_case
-        .execute(
-            NatalGatewayPolicy {
-                variant: NatalVariant::Simplified,
-                tier: ProductTier::Free,
-            },
-            request(None),
-        )
-        .await
-        .expect("reading response");
-
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
-    assert_eq!(
-        response.reading.get("status").and_then(Value::as_str),
-        Some("success")
-    );
-}
-
-#[tokio::test]
-async fn natal_gateway_exposes_explanations_and_injects_prompt_block() {
-    let use_case = GenerateNatalReadingUseCase::new(Arc::new(FakeCalculator), Arc::new(FakeLlm));
-
-    let response = use_case
-        .execute(
-            NatalGatewayPolicy {
-                variant: NatalVariant::Full,
-                tier: ProductTier::Basic,
-            },
-            request(Some("14:30:00")),
-        )
-        .await
-        .expect("reading response");
-
-    assert_eq!(
-        response
-            .explanations
-            .as_ref()
-            .and_then(|value| value.get("status"))
-            .and_then(Value::as_str),
-        Some("complete")
-    );
-    assert!(response.reading.get("status").is_some());
-    assert_eq!(
-        response
-            .debug
-            .as_ref()
-            .and_then(
-                |debug| debug.pointer("/llm_request/astro_result/data/neutral_explanations/_type")
-            )
-            .and_then(Value::as_str),
-        Some("neutral_natal_explanations")
-    );
+    assert!(!generated.to_string().contains("private upstream failure"));
+    assert_eq!(harness.preparations(), 1);
+    assert_eq!(harness.calls(), 1);
 }

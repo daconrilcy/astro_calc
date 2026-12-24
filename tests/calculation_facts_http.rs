@@ -5,8 +5,7 @@ use astral_calculator::astrology::ephemeris::SwissEphemerisEngine;
 use astral_calculator::domain::RuntimeOptions;
 use astral_calculator::runtime::build_runtime_service;
 use astral_calculator_http::{
-    app::build_candidate_app_with_policy, config::AppConfig, schema_registry::SchemaRegistry,
-    state::AppState,
+    app::build_app_with_policy, config::AppConfig, schema_registry::SchemaRegistry, state::AppState,
 };
 use axum::{
     body::Body,
@@ -40,7 +39,7 @@ impl HttpSetup {
         let setup = Setup::new().await;
         let key = uuid::Uuid::new_v4().to_string();
         let config = AppConfig::from_env();
-        let registry = Arc::new(SchemaRegistry::candidate_from_dir(&config.schemas_dir).unwrap());
+        let registry = Arc::new(SchemaRegistry::from_dir(&config.schemas_dir).unwrap());
         let mut result = Self {
             pool: setup.pool,
             version: setup.version,
@@ -79,7 +78,7 @@ impl HttpSetup {
             SwissEphemerisEngine::new(&self.ephe),
             RuntimeOptions::default(),
         );
-        build_candidate_app_with_policy(
+        build_app_with_policy(
             AppState {
                 config,
                 pool: self.pool.clone(),

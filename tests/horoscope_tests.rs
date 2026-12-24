@@ -12,7 +12,7 @@ use astral_llm_application::horoscope::{
     HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE,
     HOROSCOPE_PREMIUM_NEXT_7_DAYS_NATAL_SERVICE_CODE, HOROSCOPE_SERVICE_CODE,
 };
-use astral_llm_domain::integration::{CalculationMode, IntegrationService, ServiceAvailability};
+use astral_llm_domain::integration::IntegrationService;
 use serde_json::{json, Value};
 
 fn repo_root() -> PathBuf {
@@ -65,111 +65,49 @@ fn daily_scoring_accepts_current_supported_object_seed_contract() {
     );
 }
 
-fn sample_service(
-    service_code: &str,
-    payload_contract: &str,
-    calculation_output_contract: &str,
-    reading_output_contract: &str,
-) -> IntegrationService {
-    IntegrationService {
-        service_code: service_code.into(),
-        profile_code: "natal_basic".into(),
-        product_code: "horoscope".into(),
-        label_fr: "Horoscope".into(),
-        description_fr: "Test".into(),
-        orchestration_mode: if service_code.contains("next_7_days") {
-            "horoscope_period_natal".into()
-        } else if service_code == HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE {
-            "horoscope_premium_daily_local".into()
-        } else if service_code == HOROSCOPE_FREE_DAILY_SERVICE_CODE {
-            "horoscope_daily_natal".into()
-        } else {
-            "horoscope_basic_daily_natal".into()
-        },
-        orchestration_mode_typed: None,
-        calculation_mode: CalculationMode::None,
-        service_request_contract: "integration_job_request_v1".into(),
-        payload_contract: payload_contract.into(),
-        service_response_contract: "integration_job_status_v1".into(),
-        public_request_contract: None,
-        calculator_request_contract: None,
-        llm_request_contract: None,
-        public_response_contract: None,
-        calculation_output_contract: Some(calculation_output_contract.into()),
-        reading_output_contract: reading_output_contract.into(),
-        sync_endpoint: None,
-        async_endpoint: "POST /v1/jobs".into(),
-        supports_async: true,
-        supports_sync_legacy: false,
-        supports_mercure: false,
-        availability: ServiceAvailability::Active,
-        example_request_json: None,
-        sort_order: 10,
-    }
-}
-
 #[test]
 fn horoscope_services_keep_active_orchestrators_after_contract_rename() {
-    let services = [
-        sample_service(
-            HOROSCOPE_SERVICE_CODE,
-            "horoscope_basic_daily_natal_request",
-            "horoscope_calculation_response",
-            "horoscope_response",
-        ),
-        sample_service(
-            HOROSCOPE_FREE_DAILY_SERVICE_CODE,
-            "horoscope_daily_natal_request",
-            "horoscope_calculation_response",
-            "horoscope_response",
-        ),
-        sample_service(
-            HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE,
-            "horoscope_premium_daily_local_request",
-            "horoscope_calculation_response",
-            "horoscope_response",
-        ),
-        sample_service(
-            HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE,
-            "horoscope_period_natal_request",
-            "horoscope_period_calculation_response",
-            "horoscope_period_response",
-        ),
-        sample_service(
-            HOROSCOPE_BASIC_NEXT_7_DAYS_NATAL_SERVICE_CODE,
-            "horoscope_period_natal_request",
-            "horoscope_period_calculation_response",
-            "horoscope_period_response",
-        ),
-        sample_service(
-            HOROSCOPE_PREMIUM_NEXT_7_DAYS_NATAL_SERVICE_CODE,
-            "horoscope_period_natal_request",
-            "horoscope_period_calculation_response",
-            "horoscope_period_response",
-        ),
+    let codes = [
+        HOROSCOPE_SERVICE_CODE,
+        HOROSCOPE_FREE_DAILY_SERVICE_CODE,
+        HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE,
+        HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE,
+        HOROSCOPE_BASIC_NEXT_7_DAYS_NATAL_SERVICE_CODE,
+        HOROSCOPE_PREMIUM_NEXT_7_DAYS_NATAL_SERVICE_CODE,
     ];
-
-    for service in services {
-        assert!(service_has_v1_orchestrator(&service));
+    let catalog = load_json("json_db/llm_integration_services.json");
+    let services: Vec<IntegrationService> =
+        serde_json::from_value(catalog["data"].clone()).unwrap();
+    for code in codes {
+        let service = services
+            .iter()
+            .find(|service| service.service_code == code)
+            .unwrap();
+        assert!(service_has_v1_orchestrator(service), "{code}");
+        assert_eq!(
+            Some(service.payload_contract.as_str()),
+            astral_contracts::horoscope_request_contract_version(code)
+        );
+        let mut wrong = service.clone();
+        wrong.payload_contract = "horoscope_daily_natal_request".into();
+        assert!(!service_has_v1_orchestrator(&wrong));
     }
 }
 
 #[test]
-fn published_horoscope_contracts_are_available_without_v1_suffixes() {
+fn published_horoscope_contracts_are_current() {
     for contract in [
-        "horoscope_daily_natal_request",
-        "horoscope_basic_daily_natal_request",
-        "horoscope_premium_daily_local_request",
+        "horoscope_daily_natal_request_v3",
+        "horoscope_basic_daily_natal_request_v3",
+        "horoscope_premium_daily_local_request_v3",
         "horoscope_interpretation_request",
         "horoscope_response",
-        "horoscope_period_natal_request",
+        "horoscope_period_natal_request_v3",
         "horoscope_period_interpretation_request",
         "horoscope_period_writer_request",
         "horoscope_period_response",
-        "horoscope_calculation_request",
-        "horoscope_calculation_response",
-        "horoscope_period_calculation_request",
-        "horoscope_period_calculation_response",
+        "horoscope_calculation_response_v2",
+        "horoscope_period_calculation_response_v2",
     ] {
         assert!(
             load_published_schema(contract).is_some(),
@@ -383,3 +321,211 @@ fn renamed_period_response_golden_still_validates() {
         load_json("tests/golden/horoscope_period_response_premium_next_7_days_fake.json");
     validate_period_response_contract(&request, &response).expect("golden response contract");
 }
+use astral_contracts::HOROSCOPE_BASIC_DAILY_NATAL_SERVICE_CODE;
+use astral_llm_application::horoscope::{
+    build_calculation_request_for_service, build_interpretation_request,
+    build_period_calculation_request_for_service, validate_horoscope_calculation,
+    validate_period_public_request_for_service, validate_public_request_for_service,
+};
+
+fn candidate_case(period: bool) -> (String, Value, Value) {
+    let service = if period {
+        HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE
+    } else {
+        HOROSCOPE_BASIC_DAILY_NATAL_SERVICE_CODE
+    };
+    let public = if period {
+        json!({"request_contract_version":"horoscope_period_natal_request_v3",
+            "astrology_profile":"traditional","reference_version_id":7,
+            "anchor_date":"2026-06-07","timezone":"UTC","chart_calculation_id":"123"})
+    } else {
+        json!({"request_contract_version":"horoscope_basic_daily_natal_request_v3",
+            "astrology_profile":"traditional","reference_version_id":7,
+            "date":"2026-06-07","timezone":"UTC","target_language":"fr","chart_calculation_id":"123"})
+    };
+    let envelope = if period {
+        let request = validate_period_public_request_for_service(service, &public).unwrap();
+        build_period_calculation_request_for_service(service, &request).unwrap()
+    } else {
+        let request = validate_public_request_for_service(service, &public).unwrap();
+        build_calculation_request_for_service(service, &request).unwrap()
+    };
+    let input = &envelope["request"];
+    let items = if period {
+        &input["scan_plan"]["snapshots"]
+    } else {
+        &input["slots"]
+    };
+    let mut days = json!({});
+    let mut projections = Vec::new();
+    let mut keys = Vec::new();
+    for item in items.as_array().unwrap() {
+        let (key, date, utc) = if period {
+            (
+                item["snapshot_key"].as_str().unwrap().to_string(),
+                item["date"].as_str().unwrap().to_string(),
+                item["reference_datetime_utc"].as_str().unwrap().to_string(),
+            )
+        } else {
+            let date = input["period"]["date"].as_str().unwrap().to_string();
+            let time = chrono::NaiveTime::parse_from_str(
+                item["reference_local_time"].as_str().unwrap(),
+                "%H:%M",
+            )
+            .or_else(|_| {
+                chrono::NaiveTime::parse_from_str(
+                    item["reference_local_time"].as_str().unwrap(),
+                    "%H:%M:%S",
+                )
+            })
+            .unwrap();
+            let utc = chrono::NaiveDate::parse_from_str(&date, "%Y-%m-%d")
+                .unwrap()
+                .and_time(time)
+                .and_utc()
+                .to_rfc3339();
+            (item["slot_code"].as_str().unwrap().to_string(), date, utc)
+        };
+        let positions = json!([
+            {"position":{"chart_object_id":5,"object_code":"mars","sign_code":"aries"},"natal_house_number":1},
+            {"position":{"chart_object_id":8,"object_code":"uranus","sign_code":"taurus"},"natal_house_number":2},
+            {"position":{"chart_object_id":2,"object_code":"moon","sign_code":"cancer"},"natal_house_number":4}
+        ]);
+        let aspect = |source: i32, target: i32, id: i32, orb: f64, limit: f64| {
+            json!({"source_id":source,"target_id":target,"aspect_id":id,"orb_deg":orb,
+                "limit_deg":limit,"profile_id":1,"reference_version_id":7})
+        };
+        let aspects = json!([aspect(5, 8, 3, 8.5, 9.0), aspect(2, 5, 1, 0.3, 2.0)]);
+        let sky = json!([{"source":"mars","target":"uranus","aspect":"square","orb_deg":8.5}]);
+        let fact = json!({"key":key,"date":date,"instant_utc":utc,"positions":positions,
+            "natal_targets":positions,"sky_aspects":[aspect(5, 8, 3, 8.5, 9.0)],
+            "natal_transits":aspects,"local_chart":null,"local_house_placements":[],"angle_activations":[]});
+        days[&date][&utc][&key] = fact;
+        let transit = |source: i32,
+                       target: i32,
+                       id: i32,
+                       object: &str,
+                       natal: &str,
+                       code: &str,
+                       orb: f64,
+                       house: i32| {
+            json!({"evidence_key":format!("{utc}:{source}:{id}:{target}"),"fact_type":"transit_to_natal",
+                "source":"profiled_transit","transiting_object":object,"natal_target":natal,
+                "aspect":code,"orb_deg":orb,"natal_house":house})
+        };
+        let transits = json!([
+            transit(5, 8, 3, "mars", "natal_uranus", "square", 8.5, 2),
+            transit(2, 5, 1, "moon", "natal_mars", "conjunction", 0.3, 1)
+        ]);
+        keys.extend(
+            transits
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|t| t["evidence_key"].clone()),
+        );
+        let mut slot = json!({"reference_datetime_utc":utc,
+            "sky_snapshot":{"reference_datetime_utc":utc,"visible_objects":["mars","uranus","moon"],"source":"profiled_transit"},
+            "moon_context":{"moon_sign":"cancer","natal_house":4,"source":"profiled_transit"},
+            "transits_to_natal":transits,"current_sky_aspects":sky,
+            "natal_house_activations":[{"object":"mars","house":1},{"object":"uranus","house":2},{"object":"moon","house":4}]});
+        if period {
+            slot["snapshot_key"] = json!(key);
+            slot["date"] = json!(date);
+        } else {
+            slot["slot_code"] = json!(key);
+            slot["reference_local_time"] = item["reference_local_time"].clone();
+        }
+        projections.push(slot);
+    }
+    let mut projection = json!({"service_code":service,"evidence_keys":keys});
+    if period {
+        projection["contract_version"] = json!("horoscope_period_calculation_response");
+        projection["period_resolution"] = input["period_resolution"].clone();
+        projection["scan_plan"] = input["scan_plan"].clone();
+        projection["snapshots"] = json!(projections);
+    } else {
+        projection["contract_version"] = json!("horoscope_calculation_response");
+        projection["period"] = input["period"].clone();
+        projection["slots"] = json!(projections);
+    }
+    let version = if period {
+        "horoscope_period_calculation_response_v2"
+    } else {
+        "horoscope_calculation_response_v2"
+    };
+    let response = json!({"contract_version":version,"projection":projection,
+        "facts":{"astrology_profile":"traditional","reference_version_id":7,"profile_id":1,
+            "aspect_codes":{"3":"square","1":"conjunction"},"days":days}});
+    (service.to_string(), public, response)
+}
+
+fn reverse_arrays(value: &mut Value) {
+    match value {
+        Value::Array(items) => {
+            items.reverse();
+            for item in items {
+                reverse_arrays(item);
+            }
+        }
+        Value::Object(object) => {
+            for item in object.values_mut() {
+                reverse_arrays(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn candidate_facts_and_writer_selection_survive_permutations_and_reject_duplicates() {
+    for period in [false, true] {
+        let (service, public, response) = candidate_case(period);
+        let projection =
+            validate_horoscope_calculation(&service, &public, &response, period).unwrap();
+        let mut permuted = response.clone();
+        reverse_arrays(&mut permuted);
+        let reordered =
+            validate_horoscope_calculation(&service, &public, &permuted, period).unwrap();
+        let writer = |projection: &Value| {
+            if period {
+                let request =
+                    validate_period_public_request_for_service(&service, &public).unwrap();
+                build_period_writer_request(&request, projection).unwrap()
+            } else {
+                let request = validate_public_request_for_service(&service, &public).unwrap();
+                let signals = score_calculation(projection).unwrap();
+                build_interpretation_request(&request, projection, &signals).unwrap()
+            }
+        };
+        let selected = writer(&projection);
+        assert_eq!(selected, writer(&reordered));
+        let complete = projection["evidence_keys"].as_array().unwrap();
+        let evidence = selected["evidence"].as_array().unwrap();
+        assert!(evidence.len() < complete.len() || !period);
+        for item in evidence {
+            assert!(complete.contains(&item["evidence_key"]));
+        }
+        if period {
+            assert!(evidence
+                .iter()
+                .any(|item| item["transiting_object"] == "mars"
+                    && item["natal_target"] == "natal_uranus"
+                    && item["aspect"] == "square"));
+        }
+        let mut wrong_profile = public.clone();
+        wrong_profile["astrology_profile"] = json!("modern");
+        assert!(
+            validate_horoscope_calculation(&service, &wrong_profile, &response, period).is_err()
+        );
+        let mut duplicate = response;
+        let field = if period { "snapshots" } else { "slots" };
+        let transits = duplicate["projection"][field][0]["transits_to_natal"]
+            .as_array_mut()
+            .unwrap();
+        transits.push(transits[0].clone());
+        assert!(validate_horoscope_calculation(&service, &public, &duplicate, period).is_err());
+    }
+}
+
+mod period_no_signal;

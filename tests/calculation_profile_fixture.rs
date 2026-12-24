@@ -114,14 +114,11 @@ pub(super) fn assert_divergent_profiles(db: &Database) {
         "UPDATE astral_reference_versions SET status = 'published', is_locked = true
         WHERE id = 900001",
     );
-    let port: u16 = std::env::var("ASTRAL_CALCULATION_BOOTSTRAP_PORT")
-        .expect("set ASTRAL_CALCULATION_BOOTSTRAP_PORT")
-        .parse()
-        .expect("valid host port");
+    let (host, port) = super::calculation_bootstrap_transport::address(&db.container);
     let url = std::env::var("DATABASE_URL").expect("set DATABASE_URL to isolated V05 database");
     let options = PgConnectOptions::from_str(&url)
         .expect("valid PostgreSQL connection options")
-        .host("127.0.0.1")
+        .host(host)
         .port(port)
         .username("postgres")
         .database(&db.name);

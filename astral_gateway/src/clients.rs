@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use crate::{
     error::GatewayError,
-    ports::{CalculatorPort, LlmPort},
+    ports::{CalculationAccess, CalculatorPort, LlmPort},
 };
 
 #[derive(Clone)]
@@ -25,6 +25,7 @@ impl HttpCalculatorClient {
 
     pub fn new(base_url: String, api_key: Option<String>, timeout_ms: u64) -> Result<Self, String> {
         let client = Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(std::time::Duration::from_millis(timeout_ms.max(1_000)))
             .build()
             .map_err(|err| format!("calculator HTTP client: {err}"))?;
@@ -35,28 +36,47 @@ impl HttpCalculatorClient {
         })
     }
 
-    async fn post_json(&self, path: &str, request: &Value) -> Result<Value, GatewayError> {
-        let url = format!("{}{}", self.base_url, path);
-        let mut builder = self.client.post(url).json(request);
+    async fn post_calculation(
+        &self,
+        path: &str,
+        request: &Value,
+        access: Option<&CalculationAccess>,
+    ) -> Result<Value, GatewayError> {
+        let mut builder = self
+            .client
+            .post(format!("{}{}", self.base_url, path))
+            .json(request);
         if let Some(key) = &self.api_key {
             builder = builder
                 .header("X-API-Key", key)
                 .header("Authorization", format!("Bearer {key}"));
         }
-        let response = builder
-            .send()
-            .await
-            .map_err(|err| GatewayError::upstream(format!("calculator request failed: {err}")))?;
-        let status = response.status();
-        let body = response.json::<Value>().await.map_err(|err| {
-            GatewayError::upstream(format!("calculator response parse failed: {err}"))
+        if let Some(access) = access {
+            builder = builder
+                .header("idempotency-key", &access.idempotency_key)
+                .header("x-window-resume-secret", &access.resume_secret);
+            if access.resume {
+                builder = builder.header("x-window-resume", "true");
+            }
+        }
+        let response = builder.send().await.map_err(|err| {
+            if err.is_timeout() {
+                GatewayError::Timeout
+            } else {
+                GatewayError::unavailable("CALCULATOR_UNAVAILABLE")
+            }
         })?;
+        let status = response.status();
+        let body = response
+            .json::<Value>()
+            .await
+            .map_err(|_| GatewayError::invalid_upstream())?;
         if !status.is_success() {
-            return Err(GatewayError::bad_request(format!(
-                "calculator rejected request: status={} body={}",
-                status,
-                truncate_for_error(&body.to_string())
-            )));
+            return Err(GatewayError::calculator(status.as_u16(), &body));
+        }
+        let progress = body["contract_version"] == "calculation_progress_v1";
+        if (status == StatusCode::ACCEPTED) != progress || !matches!(status.as_u16(), 200 | 202) {
+            return Err(GatewayError::invalid_upstream());
         }
         Ok(body)
     }
@@ -64,27 +84,39 @@ impl HttpCalculatorClient {
 
 #[async_trait]
 impl CalculatorPort for HttpCalculatorClient {
-    async fn calculate_simplified_natal(&self, request: &Value) -> Result<Value, GatewayError> {
-        self.post_json(Self::SIMPLIFIED_NATAL_PATH, request).await
+    async fn calculate_simplified_natal(
+        &self,
+        request: &Value,
+        access: &CalculationAccess,
+    ) -> Result<Value, GatewayError> {
+        self.post_calculation(Self::SIMPLIFIED_NATAL_PATH, request, Some(access))
+            .await
     }
 
-    async fn calculate_full_natal(&self, request: &Value) -> Result<Value, GatewayError> {
-        self.post_json(Self::FULL_NATAL_PATH, request).await
+    async fn calculate_full_natal(
+        &self,
+        request: &Value,
+        access: &CalculationAccess,
+    ) -> Result<Value, GatewayError> {
+        self.post_calculation(Self::FULL_NATAL_PATH, request, Some(access))
+            .await
     }
 
     async fn calculate_horoscope_daily_natal(
         &self,
         request: &Value,
+        access: &CalculationAccess,
     ) -> Result<Value, GatewayError> {
-        self.post_json(Self::HOROSCOPE_DAILY_NATAL_PATH, request)
+        self.post_calculation(Self::HOROSCOPE_DAILY_NATAL_PATH, request, Some(access))
             .await
     }
 
     async fn calculate_horoscope_period_natal(
         &self,
         request: &Value,
+        access: &CalculationAccess,
     ) -> Result<Value, GatewayError> {
-        self.post_json(Self::HOROSCOPE_PERIOD_NATAL_PATH, request)
+        self.post_calculation(Self::HOROSCOPE_PERIOD_NATAL_PATH, request, Some(access))
             .await
     }
 }
@@ -101,6 +133,7 @@ impl HttpLlmClient {
 
     pub fn new(base_url: String, api_key: Option<String>, timeout_ms: u64) -> Result<Self, String> {
         let client = Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(std::time::Duration::from_millis(timeout_ms.max(1_000)))
             .build()
             .map_err(|err| format!("llm HTTP client: {err}"))?;
@@ -117,7 +150,44 @@ impl HttpLlmClient {
         response
             .json::<Value>()
             .await
-            .map_err(|err| GatewayError::upstream(format!("llm response parse failed: {err}")))
+            .map_err(|_| GatewayError::upstream("llm response parse failed".to_string()))
+    }
+
+    async fn post_horoscope_builder(
+        &self,
+        path: &str,
+        request: &Value,
+        retry_timeout: bool,
+    ) -> Result<Value, GatewayError> {
+        let url = format!("{}{}", self.base_url, path);
+        let mut retries = 0;
+        loop {
+            match self.send_llm_json_once(&url, request).await {
+                Ok(response) => {
+                    return response
+                        .json()
+                        .await
+                        .map_err(|_| GatewayError::invalid_upstream());
+                }
+                Err(LlmHttpError::Timeout)
+                    if retry_timeout && retries < Self::MAX_TIMEOUT_RETRIES =>
+                {
+                    retries += 1;
+                    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                }
+                Err(LlmHttpError::Timeout) => return Err(GatewayError::Timeout),
+                Err(LlmHttpError::Rejected { status })
+                    if status == StatusCode::BAD_REQUEST
+                        || status == StatusCode::UNPROCESSABLE_ENTITY =>
+                {
+                    return Err(GatewayError::calculator(
+                        422,
+                        &serde_json::json!({"error":{"code":"INVALID_HOROSCOPE_INPUT"}}),
+                    ));
+                }
+                Err(_) => return Err(GatewayError::invalid_upstream()),
+            }
+        }
     }
 
     async fn post_internal_json_without_retry(
@@ -130,7 +200,7 @@ impl HttpLlmClient {
         response
             .json::<Value>()
             .await
-            .map_err(|err| GatewayError::upstream(format!("llm response parse failed: {err}")))
+            .map_err(|_| GatewayError::upstream("llm response parse failed".to_string()))
     }
 
     async fn get_internal_json(&self, path: &str) -> Result<Value, GatewayError> {
@@ -144,23 +214,18 @@ impl HttpLlmClient {
         let response = builder
             .send()
             .await
-            .map_err(|err| GatewayError::upstream(format!("llm request failed: {err}")))?;
+            .map_err(|_| GatewayError::upstream("llm request failed".to_string()))?;
         let status = response.status();
         if !status.is_success() {
-            let body = response
-                .text()
-                .await
-                .unwrap_or_else(|_| "<unreadable body>".to_string());
             return Err(GatewayError::upstream(format!(
                 "llm rejected request: status={} body={}",
-                status,
-                truncate_for_error(&body)
+                status, "<redacted>"
             )));
         }
         response
             .json::<Value>()
             .await
-            .map_err(|err| GatewayError::upstream(format!("llm response parse failed: {err}")))
+            .map_err(|_| GatewayError::upstream("llm response parse failed".to_string()))
     }
 
     async fn send_llm_json_with_timeout_retry<T: Serialize + ?Sized>(
@@ -173,27 +238,21 @@ impl HttpLlmClient {
             let response = self.send_llm_json_once(url, request).await;
             match response {
                 Ok(response) => return Ok(response),
-                Err(LlmHttpError::Timeout(message)) if attempt < Self::MAX_TIMEOUT_RETRIES => {
+                Err(LlmHttpError::Timeout) if attempt < Self::MAX_TIMEOUT_RETRIES => {
                     attempt += 1;
                     tracing::warn!(
                         attempt,
                         max_retries = Self::MAX_TIMEOUT_RETRIES,
-                        error = %message,
+                        error = "timeout",
                         "llm request timed out, retrying"
                     );
                     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
                 }
-                Err(LlmHttpError::Timeout(message)) => {
-                    return Err(GatewayError::upstream(format!(
-                        "llm request timed out after {} attempt(s): {message}",
-                        attempt + 1
-                    )));
-                }
-                Err(LlmHttpError::Rejected { status, body }) => {
+                Err(LlmHttpError::Timeout) => return Err(GatewayError::Timeout),
+                Err(LlmHttpError::Rejected { status }) => {
                     return Err(GatewayError::upstream(format!(
                         "llm rejected request: status={} body={}",
-                        status,
-                        truncate_for_error(&body)
+                        status, "<redacted>"
                     )));
                 }
                 Err(LlmHttpError::Transport(message)) => {
@@ -212,13 +271,10 @@ impl HttpLlmClient {
     ) -> Result<reqwest::Response, GatewayError> {
         match self.send_llm_json_once(url, request).await {
             Ok(response) => Ok(response),
-            Err(LlmHttpError::Timeout(message)) => Err(GatewayError::upstream(format!(
-                "llm request timed out after 1 attempt(s): {message}"
-            ))),
-            Err(LlmHttpError::Rejected { status, body }) => Err(GatewayError::upstream(format!(
+            Err(LlmHttpError::Timeout) => Err(GatewayError::Timeout),
+            Err(LlmHttpError::Rejected { status }) => Err(GatewayError::upstream(format!(
                 "llm rejected request: status={} body={}",
-                status,
-                truncate_for_error(&body)
+                status, "<redacted>"
             ))),
             Err(LlmHttpError::Transport(message)) => Err(GatewayError::upstream(format!(
                 "llm request failed: {message}"
@@ -239,33 +295,25 @@ impl HttpLlmClient {
         }
         let response = builder.send().await.map_err(|err| {
             if err.is_timeout() {
-                LlmHttpError::Timeout(err.to_string())
+                LlmHttpError::Timeout
             } else {
-                LlmHttpError::Transport(err.to_string())
+                LlmHttpError::Transport("transport unavailable".into())
             }
         })?;
         let status = response.status();
         if status == StatusCode::REQUEST_TIMEOUT {
-            let body = response.text().await.unwrap_or_default();
-            return Err(LlmHttpError::Timeout(format!(
-                "status=408 body={}",
-                truncate_for_error(&body)
-            )));
+            return Err(LlmHttpError::Timeout);
         }
         if !status.is_success() {
-            let body = response
-                .text()
-                .await
-                .unwrap_or_else(|_| "<unreadable body>".to_string());
-            return Err(LlmHttpError::Rejected { status, body });
+            return Err(LlmHttpError::Rejected { status });
         }
         Ok(response)
     }
 }
 
 enum LlmHttpError {
-    Timeout(String),
-    Rejected { status: StatusCode, body: String },
+    Timeout,
+    Rejected { status: StatusCode },
     Transport(String),
 }
 
@@ -277,7 +325,7 @@ impl LlmPort for HttpLlmClient {
         let body = response
             .json::<Value>()
             .await
-            .map_err(|err| GatewayError::upstream(format!("llm response parse failed: {err}")))?;
+            .map_err(|_| GatewayError::upstream("llm response parse failed".to_string()))?;
         Ok(body)
     }
 
@@ -290,29 +338,24 @@ impl LlmPort for HttpLlmClient {
         &self,
         request: &Value,
     ) -> Result<Value, GatewayError> {
-        self.post_internal_json("/v1/internal/horoscope/daily/calculation-request", request)
-            .await
+        self.post_horoscope_builder(
+            "/v1/internal/horoscope/daily/calculation-request",
+            request,
+            true,
+        )
+        .await
     }
 
     async fn build_horoscope_period_calculation_request(
         &self,
         request: &Value,
     ) -> Result<Value, GatewayError> {
-        self.post_internal_json_without_retry(
+        self.post_horoscope_builder(
             "/v1/internal/horoscope/period/calculation-request",
             request,
+            false,
         )
         .await
-    }
-
-    async fn render_horoscope_daily(&self, request: &Value) -> Result<Value, GatewayError> {
-        self.post_internal_json("/v1/internal/horoscope/daily/render", request)
-            .await
-    }
-
-    async fn render_horoscope_period(&self, request: &Value) -> Result<Value, GatewayError> {
-        self.post_internal_json_without_retry("/v1/internal/horoscope/period/render", request)
-            .await
     }
 
     async fn render_horoscope_daily_gateway(&self, request: &Value) -> Result<Value, GatewayError> {
@@ -333,14 +376,5 @@ impl LlmPort for HttpLlmClient {
 
     async fn get_run_audit(&self, run_id: &str) -> Result<Value, GatewayError> {
         self.get_internal_json(&format!("/v1/runs/{run_id}")).await
-    }
-}
-
-fn truncate_for_error(body: &str) -> String {
-    const MAX: usize = 400;
-    if body.len() <= MAX {
-        body.to_string()
-    } else {
-        format!("{}...", &body[..MAX])
     }
 }

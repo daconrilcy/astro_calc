@@ -1,5 +1,13 @@
 use super::*;
 
+pub(crate) fn period_window_identity(window: &Value) -> Option<String> {
+    Some(format!(
+        "{}|{}",
+        window.get("date")?.as_str()?,
+        normalized_text(window.get("time_range_label")?.as_str()?)
+    ))
+}
+
 pub(crate) fn period_internal_tone(
     theme: &str,
     fact_type: &str,
@@ -235,5 +243,15 @@ fn period_event_sort(left: &Value, right: &Value) -> Ordering {
                 .as_str()
                 .unwrap_or("")
                 .cmp(right["date"].as_str().unwrap_or(""))
+        })
+        .then_with(|| {
+            left["snapshot_key"]
+                .as_str()
+                .cmp(&right["snapshot_key"].as_str())
+        })
+        .then_with(|| {
+            left["evidence_keys"]
+                .to_string()
+                .cmp(&right["evidence_keys"].to_string())
         })
 }

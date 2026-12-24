@@ -186,6 +186,7 @@ impl EphemerisEngine for GatedSwiss {
 
 fn access(scope: &str) -> WindowAccess {
     WindowAccess {
+        quota_by_secret: true,
         scope_hash: hash_window_credential("scope", scope),
         key_hash: hash_window_credential("key", "runtime"),
         secret_hash: Some(hash_window_credential(

@@ -298,7 +298,7 @@ async fn facade_outputs_validate_against_published_contracts() {
 
     let setup = Setup::new().await;
     let dir = std::path::PathBuf::from(std::env::var_os("ASTRAL_CALCULATOR_SCHEMAS_DIR").unwrap());
-    let registry = SchemaRegistry::candidate_from_dir(&dir).unwrap();
+    let registry = SchemaRegistry::from_dir(&dir).unwrap();
     let options = projection(&format!("p8-schema-{}", uuid::Uuid::new_v4()), "basic");
     let request = setup.request("traditional");
     let facts = setup

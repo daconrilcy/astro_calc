@@ -7,11 +7,10 @@ use astral_llm_domain::{
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::core::calculator::CalculatorPort;
+use crate::core::calculator::{CalculatorPort, CalculatorReply};
 use crate::generate_reading_use_case::{GenerateReadingUseCase, UseCaseOutput};
 use crate::horoscope::{HoroscopeDailyNatalOrchestrator, HoroscopePeriodNatalOrchestrator};
 use crate::integration_job_validator::ValidatedIntegrationJob;
-use crate::natal_explanations::ExplanationPreparationRequest;
 use crate::simplified_reading::build_reading_request;
 
 #[derive(Debug, Clone)]
@@ -29,6 +28,7 @@ pub enum UnifiedReadingOutcome {
         explanations: Option<Value>,
     },
     Json(Value),
+    Progress(Value),
 }
 
 pub struct IntegrationJobExecutor<'a, C>
@@ -66,23 +66,23 @@ where
                 Value::Null,
             ));
         }
+        let run_id = resolve_run_id(public_run_id, !service.is_from_payload())?;
         if let Some(descriptor) = horoscope_service_descriptor(&service.service_code) {
-            return self
-                .run_horoscope_service(
-                    job,
-                    descriptor.contracts.public_request_contract,
-                    public_run_id,
-                )
-                .await;
+            return Box::pin(self.run_horoscope_service(
+                job,
+                descriptor.contracts.public_request_contract,
+                &run_id,
+            ))
+            .await;
         }
 
         if service.is_from_payload() {
-            return self.run_from_payload(job).await;
+            return Box::pin(self.run_from_payload(job, &run_id)).await;
         }
 
         match service.calculation_mode {
-            CalculationMode::SimplifiedNatal => self.run_simplified(job).await,
-            CalculationMode::FullNatal => self.run_full_natal(job).await,
+            CalculationMode::SimplifiedNatal => Box::pin(self.run_simplified(job, &run_id)).await,
+            CalculationMode::FullNatal => Box::pin(self.run_full_natal(job, &run_id)).await,
             CalculationMode::None => Err(GenerationError::with_details(
                 GenerationErrorCode::InvalidInput,
                 format!(
@@ -98,29 +98,28 @@ where
         &self,
         job: &ValidatedIntegrationJob,
         public_request_contract: &str,
-        public_run_id: Option<&str>,
+        run_id: &str,
     ) -> Result<UnifiedReadingResult, GenerationError> {
-        let run_id = public_run_id
-            .map(str::to_string)
-            .unwrap_or_else(|| Uuid::new_v4().to_string());
-        let result = match public_request_contract {
-            "horoscope_daily_request_v2" => {
+        let mut result = match public_request_contract {
+            "horoscope_daily_natal_request_v3"
+            | "horoscope_basic_daily_natal_request_v3"
+            | "horoscope_premium_daily_local_request_v3" => {
                 HoroscopeDailyNatalOrchestrator::execute(
                     &job.service_code,
                     self.calculator,
                     self.use_case,
                     &job.payload,
-                    Some(&run_id),
+                    Some(run_id),
                 )
                 .await?
             }
-            "horoscope_period_request_v2" => {
+            "horoscope_period_natal_request_v3" => {
                 HoroscopePeriodNatalOrchestrator::execute(
                     &job.service_code,
                     self.calculator,
                     self.use_case,
                     &job.payload,
-                    Some(&run_id),
+                    Some(run_id),
                 )
                 .await?
             }
@@ -132,8 +131,9 @@ where
                 ));
             }
         };
+        result["reading_status"] = serde_json::json!("available");
         Ok(UnifiedReadingResult {
-            run_id,
+            run_id: run_id.to_string(),
             outcome: UnifiedReadingOutcome::Json(result),
         })
     }
@@ -141,34 +141,35 @@ where
     async fn run_simplified(
         &self,
         job: &ValidatedIntegrationJob,
+        run_id: &str,
     ) -> Result<UnifiedReadingResult, GenerationError> {
         crate::validate_simplified_calculation_request(&job.payload)?;
-        let calculation = self
+        let reply = self
             .calculator
             .calculate_simplified_natal(&job.payload)
             .await?;
+        let calculation = match exact_calculation(reply, run_id)? {
+            ExactCalculation::Ready(value) => value,
+            ExactCalculation::Finished(result) => return Ok(result),
+        };
 
         let audience = parse_audience_level(&job.audience_level);
         let mut reading_request =
             build_reading_request(&calculation, &job.user_language, audience)?;
         self.use_case.prepare_request(&mut reading_request)?;
 
-        let run_id = Uuid::new_v4().to_string();
-        let output = self
-            .use_case
-            .execute_with_audit(reading_request, run_id.clone())
-            .await;
-
-        let reading_completeness = calculation
-            .pointer("/reading_hint/reading_completeness")
-            .and_then(|v| v.as_str())
-            .map(str::to_string);
+        let run_id = run_id.to_string();
+        let output = Box::pin(
+            self.use_case
+                .execute_with_audit(reading_request, run_id.clone()),
+        )
+        .await;
 
         Ok(build_unified_result(
             run_id,
             Some(calculation),
             output,
-            reading_completeness,
+            None,
             None,
         ))
     }
@@ -176,25 +177,24 @@ where
     async fn run_from_payload(
         &self,
         job: &ValidatedIntegrationJob,
+        run_id: &str,
     ) -> Result<UnifiedReadingResult, GenerationError> {
         let mut reading_request: GenerateReadingRequest =
-            serde_json::from_value(job.payload.clone()).map_err(|err| {
+            serde_json::from_value(job.payload.clone()).map_err(|_| {
                 GenerationError::with_details(
                     GenerationErrorCode::InvalidInput,
-                    format!("invalid generate_reading_request payload: {err}"),
+                    "invalid generate_reading_request payload",
                     Value::Null,
                 )
             })?;
         self.use_case.prepare_request(&mut reading_request)?;
 
-        let run_id = Uuid::new_v4().to_string();
-        let explanations = self
-            .prepare_and_inject_natal_explanations(&run_id, &mut reading_request)
-            .await;
-        let output = self
-            .use_case
-            .execute_with_audit(reading_request, run_id.clone())
-            .await;
+        let run_id = run_id.to_string();
+        let (output, explanations) = Box::pin(
+            self.use_case
+                .execute_with_natal_explanations(reading_request, run_id.clone()),
+        )
+        .await;
 
         Ok(build_unified_result(
             run_id,
@@ -208,8 +208,13 @@ where
     async fn run_full_natal(
         &self,
         job: &ValidatedIntegrationJob,
+        run_id: &str,
     ) -> Result<UnifiedReadingResult, GenerationError> {
-        let calculation = self.calculator.calculate_natal(&job.payload).await?;
+        let reply = self.calculator.calculate_natal(&job.payload).await?;
+        let calculation = match exact_calculation(reply, run_id)? {
+            ExactCalculation::Ready(value) => value,
+            ExactCalculation::Finished(result) => return Ok(result),
+        };
         crate::engine_reading::validate_engine_response(&calculation)?;
 
         let audience = parse_audience_level(&job.audience_level);
@@ -223,14 +228,12 @@ where
         )?;
         self.use_case.prepare_request(&mut reading_request)?;
 
-        let run_id = Uuid::new_v4().to_string();
-        let explanations = self
-            .prepare_and_inject_natal_explanations(&run_id, &mut reading_request)
-            .await;
-        let output = self
-            .use_case
-            .execute_with_audit(reading_request, run_id.clone())
-            .await;
+        let run_id = run_id.to_string();
+        let (output, explanations) = Box::pin(
+            self.use_case
+                .execute_with_natal_explanations(reading_request, run_id.clone()),
+        )
+        .await;
 
         Ok(build_unified_result(
             run_id,
@@ -240,38 +243,12 @@ where
             explanations,
         ))
     }
-
-    async fn prepare_and_inject_natal_explanations(
-        &self,
-        run_id: &str,
-        reading_request: &mut GenerateReadingRequest,
-    ) -> Option<Value> {
-        if reading_request.astro_result.chart_type != "natal" {
-            return None;
-        }
-        let response = self
-            .use_case
-            .prepare_natal_explanations(ExplanationPreparationRequest {
-                run_id: Some(run_id.to_string()),
-                user_language: reading_request.product_context.user_language.clone(),
-                astro_result: reading_request.astro_result.clone(),
-                interpretation_profile_code: reading_request
-                    .product_context
-                    .interpretation_profile_code
-                    .clone(),
-            })
-            .await;
-        if let Some(data) = reading_request.astro_result.data.as_object_mut() {
-            data.insert(
-                "neutral_explanations".into(),
-                response.neutral_explanations.clone(),
-            );
-        }
-        serde_json::to_value(response.explanations).ok()
-    }
 }
 
 pub fn supports_integration_service(service: &IntegrationService) -> bool {
+    if !crate::integration_job_validator::supports_service_contract(service) {
+        return false;
+    }
     if horoscope_service_descriptor(&service.service_code).is_some() {
         return true;
     }
@@ -288,7 +265,7 @@ pub fn supports_integration_service(service: &IntegrationService) -> bool {
                     "calculator_then_llm",
                     "legacy_unified",
                 ],
-            ) && service.payload_contract == "astro_simplified_natal_request_v1"
+            ) && service.payload_contract == "astro_simplified_natal_request_v2"
         }
         CalculationMode::FullNatal => {
             matches_orchestration(
@@ -298,7 +275,7 @@ pub fn supports_integration_service(service: &IntegrationService) -> bool {
                     "calculator_then_llm",
                     "legacy_unified",
                 ],
-            ) && service.payload_contract == "astro_engine_request_v1"
+            ) && service.payload_contract == "astro_engine_request_v2"
         }
         CalculationMode::None => false,
     }
@@ -306,6 +283,51 @@ pub fn supports_integration_service(service: &IntegrationService) -> bool {
 
 fn matches_orchestration(service: &IntegrationService, accepted_raw_modes: &[&str]) -> bool {
     accepted_raw_modes.contains(&service.orchestration_mode.as_str())
+}
+
+enum ExactCalculation {
+    Ready(Value),
+    Finished(UnifiedReadingResult),
+}
+
+fn resolve_run_id(provided: Option<&str>, protected: bool) -> Result<String, GenerationError> {
+    match provided.filter(|id| !id.is_empty()) {
+        Some(id) => Ok(id.to_string()),
+        None if !protected => Ok(Uuid::new_v4().to_string()),
+        None => Err(GenerationError::new(
+            GenerationErrorCode::InvalidInput,
+            "reserved generation identifier required",
+        )),
+    }
+}
+
+fn exact_calculation(
+    reply: CalculatorReply,
+    run_id: &str,
+) -> Result<ExactCalculation, GenerationError> {
+    match reply {
+        CalculatorReply::Progress { cursor, total } if cursor > 0 && cursor < total => {
+            Ok(ExactCalculation::Finished(UnifiedReadingResult {
+                run_id: run_id.into(),
+                outcome: UnifiedReadingOutcome::Progress(
+                    serde_json::json!({"cursor": cursor, "total": total}),
+                ),
+            }))
+        }
+        CalculatorReply::Progress { .. } => Err(GenerationError::new(
+            GenerationErrorCode::ProviderUnavailable,
+            "invalid calculation progress",
+        )),
+        CalculatorReply::Complete(calculation) if calculation["status"] == "complete" => {
+            Ok(ExactCalculation::Finished(UnifiedReadingResult {
+                run_id: run_id.into(),
+                outcome: UnifiedReadingOutcome::Json(serde_json::json!({
+                    "calculation": calculation, "reading_status": "unavailable", "reading": null
+                })),
+            }))
+        }
+        CalculatorReply::Complete(calculation) => Ok(ExactCalculation::Ready(calculation)),
+    }
 }
 
 fn build_unified_result(

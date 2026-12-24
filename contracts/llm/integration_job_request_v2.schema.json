@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "integration_job_request_v2",
+  "description": "Enveloppe POST /v1/jobs protégée. Le payload est validé contre le contrat du service. Les secrets et clés sont transmis uniquement par les en-têtes HTTP.",
+  "type": "object",
+  "required": [
+    "contract_version",
+    "service_code",
+    "payload"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "contract_version": {
+      "const": "integration_job_request_v2"
+    },
+    "service_code": {
+      "type": "string",
+      "minLength": 1
+    },
+    "payload": {
+      "type": "object",
+      "description": "Objet metier opaque valide contre le payload_contract du service catalogue."
+    },
+    "user_language": {
+      "type": "string",
+      "default": "fr"
+    },
+    "audience_level": {
+      "type": "string",
+      "enum": [
+        "beginner",
+        "intermediate",
+        "expert"
+      ],
+      "default": "beginner"
+    },
+    "astrologer_profile": {
+      "type": "object",
+      "description": "Style redactionnel ; structure detaillee selon service."
+    }
+  }
+}

@@ -65,23 +65,14 @@ impl HoroscopePeriodNatalOrchestrator {
         run_id: Option<&str>,
     ) -> Result<serde_json::Value, GenerationError> {
         validate_period_service_code(service_code)?;
-        let public = validate_period_public_request(payload)?;
+        let public = validate_period_public_request_for_service(service_code, payload)?;
         let calculation_request =
             build_period_calculation_request_for_service(service_code, &public)?;
         let calculation = calculator
             .calculate_horoscope_period_natal(&calculation_request)
-            .await
-            .map_err(|err| {
-                GenerationError::with_details(
-                    GenerationErrorCode::ProviderUnavailable,
-                    format!(
-                        "HOROSCOPE_PERIOD_CALCULATION_FAILED: {}",
-                        err.detail().message
-                    ),
-                    Value::Null,
-                )
-            })?;
-        let writer_request = build_period_writer_request(&public, &calculation)?;
+            .await?;
+        let projection = validate_horoscope_calculation(service_code, payload, &calculation, true)?;
+        let writer_request = build_period_writer_request(&public, &projection)?;
         let response =
             period_writer_response_with_quality_loop(use_case, &writer_request, run_id).await?;
         validate_period_response_contract(&writer_request, &response)?;
@@ -106,20 +97,15 @@ impl HoroscopeDailyNatalOrchestrator {
         payload: &Value,
         run_id: Option<&str>,
     ) -> Result<serde_json::Value, GenerationError> {
-        let public = validate_public_request(payload)?;
+        let public = validate_public_request_for_service(service_code, payload)?;
         let calculation_request = build_calculation_request_for_service(service_code, &public)?;
         let calculation = calculator
             .calculate_horoscope_daily_natal(&calculation_request)
-            .await
-            .map_err(|err| {
-                GenerationError::with_details(
-                    GenerationErrorCode::ProviderUnavailable,
-                    format!("HOROSCOPE_CALCULATOR_UNAVAILABLE: {}", err.detail().message),
-                    Value::Null,
-                )
-            })?;
-        let signals = score_calculation(&calculation)?;
-        let interpretation = build_interpretation_request(&public, &calculation, &signals)?;
+            .await?;
+        let projection =
+            validate_horoscope_calculation(service_code, payload, &calculation, false)?;
+        let signals = score_calculation(&projection)?;
+        let interpretation = build_interpretation_request(&public, &projection, &signals)?;
         let response = daily_writer_response(use_case, &interpretation, run_id).await?;
         validate_horoscope_response_schema(&response)?;
         validate_response_evidence(&interpretation, &response)?;

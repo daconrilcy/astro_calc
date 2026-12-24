@@ -20,7 +20,6 @@ function New-AstralAuthHeaders {
     $keyName = if ($Service -eq "calculator") { "ASTRAL_CALCULATOR_API_KEY" } else { "ASTRAL_LLM_API_KEY" }
     $apiKey = [Environment]::GetEnvironmentVariable($keyName)
     if (-not [string]::IsNullOrWhiteSpace($apiKey)) {
-        $headers["Authorization"] = "Bearer $apiKey"
         $headers["X-API-Key"] = $apiKey
     }
     return $headers
@@ -48,3 +47,5 @@ function Invoke-AstralJson {
     }
     return Invoke-RestMethod @params
 }
+
+. (Join-Path $PSScriptRoot "astral_calculation_recipe.ps1")

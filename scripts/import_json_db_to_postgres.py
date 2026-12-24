@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -573,6 +574,11 @@ def build_sql(json_dir: Path, schema: str) -> tuple[str, int, int, int, int]:
 
 BASE_REVISION = "001"
 MIGRATIONS_DIR = ROOT / "astral_calculator/src/infra/db/migrations"
+JOB_SCOPE_MIGRATION = ROOT / "astral_llm/crates/astral_llm_infra/sql/007_calculation_job_scope.sql"
+JOB_LEASE_MIGRATION = JOB_SCOPE_MIGRATION.with_name("008_calculation_job_lease.sql")
+ADMISSION_MIGRATION = MIGRATIONS_DIR / "009_calculation_admission.sql"
+GENERATION_SCHEMA = JOB_SCOPE_MIGRATION.with_name("llm_generation_runs.sql")
+SERVICE_CATALOG = ROOT / "json_db/llm_integration_services.json"
 PROFILE_DIR = ROOT / "config/natal_interpretation_profiles"
 PROFILE_SCHEMA = ROOT / "astral_llm/crates/astral_llm_infra/sql/llm_interpretation_profiles.sql"
 REVISION_TABLE = "astral_calculation_schema_revisions"
@@ -584,6 +590,8 @@ REQUIRED_PROFILES = {
 def migration_files() -> list[tuple[str, Path]]:
     files = []
     for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+        if path == ADMISSION_MIGRATION:
+            continue
         match = re.fullmatch(r"(\d{3})_[a-z0-9_]+\.sql", path.name)
         if not match:
             raise ValueError(f"Nom de migration invalide : {path.name}")
@@ -591,7 +599,235 @@ def migration_files() -> list[tuple[str, Path]]:
     expected = [f"{number:03}" for number in range(2, 2 + len(files))]
     if [revision for revision, _ in files] != expected:
         raise ValueError("Les migrations doivent être uniques et consécutives depuis 002.")
+    if JOB_SCOPE_MIGRATION.exists():
+        if not files or files[-1][0] != "006":
+            raise ValueError("La migration des jobs exige la révision 006.")
+        files.append(("007", JOB_SCOPE_MIGRATION))
+    if JOB_LEASE_MIGRATION.exists():
+        if not files or files[-1][0] != "007":
+            raise ValueError("La migration des prises exige la révision 007.")
+        files.append(("008", JOB_LEASE_MIGRATION))
+    if ADMISSION_MIGRATION.exists():
+        if not files or files[-1][0] != "008":
+            raise ValueError("La migration d'admission exige la révision 008.")
+        files.append(("009", ADMISSION_MIGRATION))
     return files
+
+
+def admission_prerequisites() -> str:
+    directory = GENERATION_SCHEMA.parent
+    scripts = ("llm_canonical.sql", "llm_provider_catalog.sql",
+               "llm_i18n_canonical.sql", "llm_audit_extensions.sql")
+    parts = [generation_prerequisites()]
+    for filename in scripts:
+        contents = (directory / filename).read_text(encoding="utf-8")
+        tables = re.findall(r"^CREATE TABLE IF NOT EXISTS (\w+)", contents, re.MULTILINE)
+        if not tables:
+            raise ValueError(f"Tables introuvables dans {filename}.")
+        names = ", ".join(quote_literal("public." + table) for table in tables)
+        script = quote_literal(contents)
+        parts.append(f"""
+        DO $prerequisite$ DECLARE present integer; BEGIN
+            SELECT count(*) INTO present FROM unnest(ARRAY[{names}]) AS name
+                WHERE to_regclass(name) IS NOT NULL;
+            IF present = 0 THEN
+                EXECUTE {script};
+            ELSIF present <> {len(tables)} THEN
+                RAISE EXCEPTION 'Prérequis LLM partiels : %', {quote_literal(filename)};
+            END IF;
+        END $prerequisite$;
+        """)
+    return "\n".join(parts)
+
+
+def job_catalog() -> tuple[list[dict[str, Any]], list[str], list[str]]:
+    table = load_json_table(SERVICE_CATALOG)
+    rows = rows_from_data(table["data"])
+    protected = [row["service_code"] for row in rows
+                 if row["orchestration_mode"] != "interpretation_only"]
+    supplied = [row["service_code"] for row in rows
+                if row["orchestration_mode"] == "interpretation_only"]
+    if len(set(protected)) != 11 or len(set(supplied)) != 5 or len(rows) != 16:
+        raise ValueError("Catalogue des jobs incomplet ou ambigu.")
+    if any(row["supports_mercure"] for row in rows if row["service_code"] in protected):
+        raise ValueError("Les jobs de calcul ne doivent pas publier sur Mercure.")
+    return rows, protected, supplied
+
+
+def job_catalog_migration() -> str:
+    rows, protected, _ = job_catalog()
+    codes = ", ".join(quote_literal(code) for code in protected)
+    statements = [f"""
+    INSERT INTO public.llm_protected_run_ids (run_id)
+    SELECT run_id FROM public.llm_jobs WHERE service_code IN ({codes})
+    UNION
+    SELECT generation_run_id FROM public.llm_jobs
+    WHERE service_code IN ({codes}) AND generation_run_id IS NOT NULL
+    ON CONFLICT DO NOTHING;
+    """]
+    columns = list(rows[0])
+    fields = ", ".join(quote_ident(column) for column in columns)
+    for row in rows:
+        if row["service_code"] not in protected:
+            continue
+        value = quote_literal(json.dumps(row, ensure_ascii=False))
+        code = quote_literal(row["service_code"])
+        statements.append(
+            f"UPDATE public.llm_integration_services SET ({fields}) = "
+            f"(SELECT {fields} FROM jsonb_populate_record(NULL::public.llm_integration_services, {value}::jsonb)) "
+            f"WHERE service_code = {code};"
+        )
+    return "\n".join(statements)
+
+
+def generation_prerequisites() -> str:
+    tables = ("llm_generation_runs", "llm_generation_payloads", "llm_generation_prompt_traces",
+              "llm_natal_fact_explanations", "llm_natal_explanation_facts",
+              "llm_natal_explanation_translations")
+    missing = " OR ".join(f"to_regclass('public.{table}') IS NULL" for table in tables)
+    # This versioned script contains ordinary statements without quoted semicolons.
+    statements = [part.strip() for part in GENERATION_SCHEMA.read_text(encoding="utf-8").split(";")
+                  if part.strip()]
+    commands = "\n".join(f"EXECUTE {quote_literal(statement)};" for statement in statements)
+    return f"""
+    DO $prerequisites$ BEGIN
+        IF {missing} THEN
+            {commands}
+        END IF;
+    END $prerequisites$;
+    """
+
+
+def job_schema_checks() -> tuple[str, str]:
+    rows, protected, _ = job_catalog()
+    expected = quote_literal(json.dumps(rows, ensure_ascii=False))
+    codes = ", ".join(quote_literal(code) for code in protected)
+    columns = ", ".join(quote_literal(column) for column in rows[0])
+    temporary = """
+    CREATE TEMP TABLE expected_job_scope (
+        job_contract_version text, resume_secret_hash text,
+        CONSTRAINT chk_llm_jobs_scope CHECK (
+            (job_contract_version IS NULL AND resume_secret_hash IS NULL)
+            OR (job_contract_version IS NOT NULL
+                AND job_contract_version = 'integration_job_request_v2'
+                AND resume_secret_hash IS NOT NULL
+                AND resume_secret_hash ~ '^[0-9a-f]{64}$'))
+    ) ON COMMIT DROP;
+    """
+    checks = f"""
+    IF to_regclass('public.llm_jobs') IS NULL OR to_regclass('public.llm_generation_runs') IS NULL
+       OR to_regclass('public.llm_protected_run_ids') IS NULL THEN
+        RAISE EXCEPTION 'Prérequis des jobs absents';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conrelid = 'public.llm_jobs'::regclass
+          AND conname = 'chk_llm_jobs_scope' AND convalidated
+          AND pg_get_constraintdef(oid) = (
+              SELECT pg_get_constraintdef(oid) FROM pg_constraint
+              WHERE conrelid = 'pg_temp.expected_job_scope'::regclass AND conname = 'chk_llm_jobs_scope')
+    ) OR EXISTS (
+        SELECT 1 FROM (VALUES
+            ('uq_llm_jobs_legacy_scope', ARRAY['tenant_id','idempotency_key'],
+             '(job_contract_version IS NULL)'),
+            ('uq_llm_jobs_protected_scope', ARRAY['tenant_id','api_key_id','resume_secret_hash','idempotency_key'],
+             '(job_contract_version IS NOT NULL)')
+        ) expected(name, columns, predicate)
+        WHERE NOT EXISTS (
+            SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+            WHERE i.indrelid = 'public.llm_jobs'::regclass AND c.relname = expected.name
+              AND i.indisvalid AND i.indisunique AND i.indexprs IS NULL
+              AND pg_get_expr(i.indpred, i.indrelid) = expected.predicate
+              AND ARRAY(SELECT pg_get_indexdef(i.indexrelid, n, true)
+                        FROM generate_series(1, i.indnkeyatts) n) = expected.columns
+        )
+    ) OR EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conrelid = 'public.llm_jobs'::regclass
+          AND conname = 'llm_jobs_tenant_id_idempotency_key_key'
+    ) OR EXISTS (
+        SELECT 1 FROM pg_index i
+        WHERE i.indrelid = 'public.llm_jobs'::regclass AND i.indisunique
+          AND i.indpred IS NULL AND i.indnkeyatts = 2 AND i.indexprs IS NULL
+          AND ARRAY(SELECT pg_get_indexdef(i.indexrelid, n, true)
+                    FROM generate_series(1, i.indnkeyatts) n ORDER BY 1)
+              = ARRAY['idempotency_key','tenant_id']
+    ) THEN
+        RAISE EXCEPTION 'Contraintes de portée des jobs invalides';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint c
+        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attname = 'run_id'
+        WHERE c.conrelid = 'public.llm_protected_run_ids'::regclass
+          AND c.contype = 'p' AND c.conkey = ARRAY[a.attnum]::smallint[]
+          AND a.atttypid = 'uuid'::regtype
+    ) OR (SELECT count(*) FROM pg_attribute
+          WHERE attrelid = 'public.llm_protected_run_ids'::regclass
+            AND attnum > 0 AND NOT attisdropped) <> 1
+      OR EXISTS (SELECT 1 FROM pg_constraint
+                 WHERE conrelid = 'public.llm_protected_run_ids'::regclass AND contype = 'f')
+    THEN RAISE EXCEPTION 'Table de réservation des identifiants invalide'; END IF;
+    IF (SELECT count(*) FROM public.llm_integration_services) <> {len(rows)}
+       OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements({expected}::jsonb) expected(row)
+        LEFT JOIN public.llm_integration_services s ON s.service_code = expected.row->>'service_code'
+        WHERE s.service_code IS NULL OR
+          (SELECT jsonb_object_agg(k, to_jsonb(s)->k) FROM unnest(ARRAY[{columns}]) k)
+              IS DISTINCT FROM expected.row
+    ) THEN RAISE EXCEPTION 'Catalogue des jobs différent de la source'; END IF;
+    IF EXISTS (
+        SELECT 1 FROM public.llm_jobs j
+        WHERE j.service_code IN ({codes}) AND (
+            NOT EXISTS (SELECT 1 FROM public.llm_protected_run_ids p WHERE p.run_id = j.run_id)
+            OR (j.generation_run_id IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM public.llm_protected_run_ids p WHERE p.run_id = j.generation_run_id))
+        )
+    ) THEN RAISE EXCEPTION 'Réservations des identifiants protégés incomplètes'; END IF;
+    """
+    return temporary, checks
+
+
+def job_lease_checks() -> tuple[str, str]:
+    migration = JOB_LEASE_MIGRATION.read_text(encoding="utf-8")
+    constraints = []
+    for statement in migration.split(";"):
+        match = re.search(r"ADD CONSTRAINT (chk_llm_jobs_(?:lease_token|lease|progress)) (CHECK[\s\S]*)", statement)
+        if match:
+            constraints.append(f"CONSTRAINT {match.group(1)} {match.group(2).strip()}")
+    if len(constraints) != 3:
+        raise ValueError("Contraintes de possession introuvables dans la migration 008.")
+    temporary = """
+    CREATE TEMP TABLE expected_job_lease (
+        status text, stale_after timestamptz, lease_token bigint NOT NULL DEFAULT 0,
+        lease_owner text, lease_run_id uuid, progress_json jsonb,
+        """ + ",\n".join(constraints) + """
+    ) ON COMMIT DROP;
+    """
+    checks = """
+    IF EXISTS (
+        SELECT 1 FROM pg_attribute expected
+        LEFT JOIN pg_attribute actual ON actual.attrelid = 'public.llm_jobs'::regclass
+            AND actual.attname = expected.attname AND actual.attnum > 0 AND NOT actual.attisdropped
+        LEFT JOIN pg_attrdef ed ON ed.adrelid = expected.attrelid AND ed.adnum = expected.attnum
+        LEFT JOIN pg_attrdef ad ON ad.adrelid = actual.attrelid AND ad.adnum = actual.attnum
+        WHERE expected.attrelid = 'pg_temp.expected_job_lease'::regclass
+          AND expected.attname IN ('lease_token', 'lease_owner', 'lease_run_id', 'progress_json')
+          AND (actual.attnum IS NULL OR actual.atttypid <> expected.atttypid
+               OR actual.attnotnull <> expected.attnotnull
+               OR pg_get_expr(ad.adbin, ad.adrelid) IS DISTINCT FROM pg_get_expr(ed.adbin, ed.adrelid))
+    ) OR EXISTS (
+        SELECT 1 FROM pg_constraint expected
+        WHERE expected.conrelid = 'pg_temp.expected_job_lease'::regclass AND expected.contype = 'c'
+          AND NOT EXISTS (
+              SELECT 1 FROM pg_constraint actual WHERE actual.conrelid = 'public.llm_jobs'::regclass
+                AND actual.conname = expected.conname AND actual.convalidated
+                AND pg_get_constraintdef(actual.oid) = pg_get_constraintdef(expected.oid))
+    ) THEN RAISE EXCEPTION 'Schéma de possession des jobs invalide'; END IF;
+    IF EXISTS (
+        SELECT 1 FROM public.llm_jobs j WHERE j.status = 'running'
+          AND j.job_contract_version = 'integration_job_request_v2'
+          AND NOT EXISTS (SELECT 1 FROM public.llm_protected_run_ids p WHERE p.run_id = j.lease_run_id)
+    ) THEN RAISE EXCEPTION 'Identifiant de prise protégé non réservé'; END IF;
+    """
+    return temporary, checks
 
 
 def profile_sql(profile_dir: Path = PROFILE_DIR) -> str:
@@ -620,12 +856,17 @@ def profile_sql(profile_dir: Path = PROFILE_DIR) -> str:
 def target_psql(container: str, database: str, user: str, sql: str) -> str:
     if not all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", value) for value in (container, database, user)):
         raise ValueError("Conteneur, base et utilisateur explicites requis.")
-    command = [
-        "docker", "exec", "-i", container, "env", "-i",
-        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C.UTF-8",
-        "psql", "-h", "/var/run/postgresql", "-p", "5432", "-X", "-q", "-t", "-A",
-        "-v", "ON_ERROR_STOP=1", "-U", user, "-d", database,
-    ]
+    if container == "isolated-recette-direct":
+        if os.environ.get("ASTRAL_CALCULATION_BOOTSTRAP_TEST_HOST") != "astral-calcul-p5-pg" or user != "postgres":
+            raise ValueError("Transport PostgreSQL de recette non autorisé.")
+        command = ["psql", "-h", "astral-calcul-p5-pg", "-p", "5432"]
+    else:
+        command = [
+            "docker", "exec", "-i", container, "env", "-i",
+            "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C.UTF-8",
+            "psql", "-h", "/var/run/postgresql", "-p", "5432",
+        ]
+    command += ["-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-U", user, "-d", database]
     result = subprocess.run(command, input=sql.encode("utf-8"), capture_output=True)
     if result.returncode:
         raise RuntimeError(result.stderr.decode("utf-8", errors="replace").strip())
@@ -667,7 +908,7 @@ def window_schema_checks() -> tuple[str, str]:
     return temporary, checks
 
 
-def reference_checks(strict: bool = True) -> str:
+def reference_checks(strict: bool = True, read_only: bool = False) -> str:
     names = [load_json_table(path)["name"] for path in sorted(DEFAULT_JSON_DIR.glob("*.json"))]
     has_windows = any(revision == "006" for revision, _ in migration_files())
     if not has_windows:
@@ -686,7 +927,39 @@ def reference_checks(strict: bool = True) -> str:
     row_checks = ""
     temporary = ""
     if strict:
-        temporary, window_checks = window_schema_checks() if has_windows else ("", "")
+        has_admission = any(revision == "009" for revision, _ in migration_files())
+        temporary, window_checks = window_schema_checks() if has_windows and not (read_only and has_admission) else ("", "")
+        has_jobs = any(revision == "007" for revision, _ in migration_files())
+        job_temporary, job_checks = job_schema_checks() if has_jobs and not (read_only and has_admission) else ("", "")
+        temporary += job_temporary
+        has_leases = any(revision == "008" for revision, _ in migration_files())
+        lease_temporary, lease_checks = job_lease_checks() if has_leases and not (read_only and has_admission) else ("", "")
+        temporary += lease_temporary
+        expected_catalog = quote_literal(json.dumps(job_catalog()[0], ensure_ascii=False)) if has_admission else "null"
+        admission_checks = f"""
+    IF EXISTS (
+        SELECT 1 FROM public.llm_jobs j WHERE j.status = 'running'
+          AND j.job_contract_version = 'integration_job_request_v2'
+          AND NOT EXISTS (SELECT 1 FROM public.llm_protected_run_ids p WHERE p.run_id = j.lease_run_id)
+    ) THEN RAISE EXCEPTION 'Identifiant de prise protégé non réservé'; END IF;
+    IF NOT public.astral_calculation_admission_ready({expected_catalog}::jsonb) THEN
+        RAISE EXCEPTION 'Admission de calcul incompatible';
+    END IF;
+    IF to_regclass('public.astral_calculation_id_reservations') IS NULL OR NOT EXISTS (
+        SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.astral_chart_calculations'::regclass
+          AND tgname = 'astral_chart_id_reservation_guard' AND tgenabled = 'O'
+    ) THEN RAISE EXCEPTION 'Réservation des identifiants absente'; END IF;
+    IF (SELECT count(*) FROM public.astral_calculation_id_reservations
+        WHERE singleton AND high_water BETWEEN 0 AND 2147483646) <> 1 THEN
+        RAISE EXCEPTION 'Réservation des identifiants invalide';
+    END IF;
+    IF to_regclass('public.llm_model_characteristics') IS NULL
+       OR to_regclass('public.llm_generation_steps') IS NULL
+       OR to_regclass('public.llm_generation_prompt_traces') IS NULL
+       OR to_regclass('public.llm_natal_explanation_translations') IS NULL THEN
+        RAISE EXCEPTION 'Prérequis de lecture LLM incomplets';
+    END IF;
+    """ if has_admission else ""
         counts = []
         for path in sorted(DEFAULT_JSON_DIR.glob("*.json")):
             table = load_json_table(path)
@@ -713,6 +986,9 @@ def reference_checks(strict: bool = True) -> str:
         RAISE EXCEPTION 'Catalogue des services incomplet';
     END IF;
     {window_checks}
+    {job_checks}
+    {lease_checks}
+    {admission_checks}
     IF NOT public.astral_projection_catalog_ready() THEN
         RAISE EXCEPTION 'Catalogue de projection incomplet';
     END IF;
@@ -784,7 +1060,8 @@ def installation_sql(current: str | None, expected: str, from_revision: str | No
             END IF;
         END IF;
         IF EXISTS (SELECT 1 FROM pg_stat_activity
-            WHERE datname = current_database() AND pid <> pg_backend_pid()) THEN
+            WHERE datname = current_database() AND pid <> pg_backend_pid()
+              AND backend_type IS DISTINCT FROM 'autovacuum worker') THEN
             RAISE EXCEPTION 'Connexions encore présentes, migration refusée';
         END IF;
         END $drain$;""")
@@ -823,11 +1100,89 @@ def installation_sql(current: str | None, expected: str, from_revision: str | No
     for revision, path in migrations:
         if versions.index(revision) > versions.index(current):
             parts.extend([
+                generation_prerequisites() if revision == "007" else "",
+                admission_prerequisites() if revision == "009" else "",
                 path.read_text(encoding="utf-8"),
+                job_catalog_migration() if revision == "007" else "",
                 f"UPDATE public.{REVISION_TABLE} SET revision = {quote_literal(revision)};",
             ])
     parts.extend([reference_checks(), "COMMIT;"])
     return "\n".join(parts)
+
+
+def chart_sequence_guard_sql() -> str:
+    return """
+    DO $sequence$ DECLARE seq regclass; BEGIN
+        seq := pg_get_serial_sequence('public.astral_chart_calculations', 'id')::regclass;
+        IF seq IS NULL OR NOT has_sequence_privilege(seq, 'SELECT') OR NOT EXISTS (
+            SELECT 1 FROM pg_sequence WHERE seqrelid = seq AND seqtypid = 'integer'::regtype
+                AND seqincrement = 1 AND seqmin = 1 AND seqmax = 2147483647 AND NOT seqcycle
+        ) THEN RAISE EXCEPTION 'Séquence de chartes non contrôlable'; END IF;
+    END $sequence$;
+    """
+
+
+def chart_id_high_water_sql(has_reservation: bool) -> str:
+    prior = "(SELECT high_water FROM public.astral_calculation_id_reservations WHERE singleton)" if has_reservation else "0"
+    return f"""
+    BEGIN;
+    {chart_drain_sql()}
+    LOCK TABLE public.astral_chart_calculations IN SHARE MODE NOWAIT;
+    {chart_sequence_guard_sql()}
+    SELECT GREATEST(
+        COALESCE((SELECT max(id)::bigint FROM public.astral_chart_calculations), 0),
+        COALESCE(pg_sequence_last_value(
+            pg_get_serial_sequence('public.astral_chart_calculations', 'id')::regclass), 0),
+        COALESCE({prior}, 0)
+    );
+    COMMIT;
+    """
+
+
+def chart_drain_sql() -> str:
+    return """
+    DO $drain$ DECLARE active_jobs bigint; BEGIN
+        IF EXISTS (SELECT 1 FROM pg_stat_activity
+            WHERE datname = current_database() AND pid <> pg_backend_pid()
+              AND backend_type IS DISTINCT FROM 'autovacuum worker') THEN
+            RAISE EXCEPTION 'Connexions encore présentes, réservation refusée';
+        END IF;
+        IF to_regclass('public.llm_jobs') IS NOT NULL THEN
+            EXECUTE 'SELECT count(*) FROM public.llm_jobs WHERE status IN (''queued'', ''running'')'
+                INTO active_jobs;
+            IF active_jobs > 0 THEN RAISE EXCEPTION 'Jobs non drainés'; END IF;
+        END IF;
+    END $drain$;
+    """
+
+
+def reserve_chart_ids_sql(high_water: int) -> str:
+    if not 0 <= high_water < 2147483647:
+        raise ValueError("Borne des identifiants hors de la plage integer.")
+    guard = ADMISSION_MIGRATION.read_text(encoding="utf-8")
+    return f"""
+    BEGIN;
+    SELECT pg_advisory_xact_lock(846293701);
+    {chart_drain_sql()}
+    LOCK TABLE public.astral_chart_calculations IN ACCESS EXCLUSIVE MODE NOWAIT;
+    {chart_sequence_guard_sql()}
+    {guard}
+    DO $reserve$
+    DECLARE seq regclass; seq_high bigint; chart_high bigint; prior_high bigint; ceiling bigint;
+    BEGIN
+        seq := pg_get_serial_sequence('public.astral_chart_calculations', 'id')::regclass;
+        IF seq IS NULL THEN RAISE EXCEPTION 'Séquence de chartes absente'; END IF;
+        seq_high := COALESCE(pg_sequence_last_value(seq), 0);
+        SELECT COALESCE(max(id)::bigint, 0) INTO chart_high FROM public.astral_chart_calculations;
+        SELECT high_water INTO STRICT prior_high FROM public.astral_calculation_id_reservations
+            WHERE singleton FOR UPDATE;
+        ceiling := GREATEST({high_water}::bigint, seq_high, chart_high, prior_high);
+        IF ceiling >= 2147483647 THEN RAISE EXCEPTION 'Plage integer épuisée'; END IF;
+        UPDATE public.astral_calculation_id_reservations SET high_water = ceiling WHERE singleton;
+        EXECUTE format('ALTER SEQUENCE %s RESTART WITH %s', seq, ceiling + 1);
+    END $reserve$;
+    COMMIT;
+    """
 
 
 def main() -> None:
@@ -841,6 +1196,9 @@ def main() -> None:
     parser.add_argument("--admission-closed", action="store_true", help="Confirmer la fermeture de l'admission et le drainage avant mise a niveau.")
     parser.add_argument("--verify-only", action="store_true")
     parser.add_argument("--dry-run", action="store_true", help="Afficher les comptes de référence sans connexion.")
+    operations = parser.add_mutually_exclusive_group()
+    operations.add_argument("--read-chart-id-high-water", action="store_true")
+    operations.add_argument("--reserve-chart-ids", type=int, metavar="HIGH_WATER")
     args = parser.parse_args()
     if args.print_revision:
         migrations = migration_files()
@@ -851,13 +1209,27 @@ def main() -> None:
         profile_sql()
         print(f"{tables} tables, {rows} lignes, {keys} clés étrangères, {skipped} ignorées.")
         return
-    if not all((args.container, args.database, args.user, args.expected_revision)):
-        parser.error("--container, --database, --user et --expected-revision sont obligatoires")
+    if not all((args.container, args.database, args.user)):
+        parser.error("--container, --database et --user sont obligatoires")
     def execute(sql: str) -> str:
         return target_psql(args.container, args.database, args.user, sql)
     identity = execute("SELECT current_database() || '|' || current_schema() || '|' || current_user;")
     if identity != f"{args.database}|public|{args.user}":
         raise RuntimeError(f"Identité de cible inattendue : {identity}")
+    if args.read_chart_id_high_water:
+        if not args.admission_closed:
+            parser.error("Fermer l'admission et déconnecter les producteurs (--admission-closed).")
+        installed = execute("SELECT to_regclass('public.astral_calculation_id_reservations') IS NOT NULL")
+        print(execute(chart_id_high_water_sql(installed == "t")))
+        return
+    if args.reserve_chart_ids is not None:
+        if not args.admission_closed:
+            parser.error("Fermer l'admission et déconnecter les producteurs (--admission-closed).")
+        execute(reserve_chart_ids_sql(args.reserve_chart_ids))
+        print(f"{args.database}: identifiants réservés jusqu'à {args.reserve_chart_ids}.")
+        return
+    if not args.expected_revision:
+        parser.error("--expected-revision est obligatoire")
     marker = execute(f"SELECT coalesce(to_regclass('public.{REVISION_TABLE}')::text, '');")
     current = execute(f"SELECT revision FROM public.{REVISION_TABLE};") if marker else None
     if args.verify_only:
@@ -866,7 +1238,7 @@ def main() -> None:
         latest = migration_files()
         if args.expected_revision != (latest[-1][0] if latest else BASE_REVISION):
             raise RuntimeError("Révision attendue incompatible avec les sources.")
-        execute(reference_checks())
+        execute("BEGIN READ ONLY;\n" + reference_checks(read_only=True) + "\nCOMMIT;")
     else:
         execute(installation_sql(current, args.expected_revision, args.from_revision, args.admission_closed))
     print(f"{args.database}: révision {args.expected_revision} vérifiée.")

@@ -1,3 +1,14 @@
+## Calcul astrologique · P9 · Passerelle et intégrations
+
+Avancée — Les dix-huit routes et neuf services actifs ou bêta utilisent les contrats versionnés.
+Blocage — Aucun sur P9 après quatre corrections et leur relecture indépendante.
+Décision — Qualifier les deux plateformes en P10 avant toute activation.
+
+Le [suivi des contrôles](docs/BASIC_PAYLOAD_IMPLEMENTATION.md) décrit
+les contrats, les cas de reprise et les contrôles d’accès. Voir les
+revues du [calcul](docs/reviews/astral_calculator_refactor/REV-CALCUL-P9.md)
+et des [frontières](docs/reviews/astral_calculator_refactor_feature_boundaries/REV-CALCUL-P9.md).
+
 ## Calcul astrologique · P8 · Réponses vérifiables
 
 Avancée — Les 20 aspects de B sont disponibles même en lecture compacte.

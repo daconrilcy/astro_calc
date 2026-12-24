@@ -171,3 +171,31 @@ impl IntegrationService {
             })
     }
 }
+
+/// Closed diagnostics requiring a new calculation submission.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum WindowRejection {
+    WindowExpired,
+    WindowNotFound,
+    WindowVersionChanged,
+}
+
+impl WindowRejection {
+    pub fn from_response(status: u16, code: &str) -> Option<Self> {
+        match (status, code) {
+            (410, "WINDOW_EXPIRED") => Some(Self::WindowExpired),
+            (404, "WINDOW_NOT_FOUND") => Some(Self::WindowNotFound),
+            (409, "WINDOW_VERSION_CHANGED") => Some(Self::WindowVersionChanged),
+            _ => None,
+        }
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::WindowExpired => "WINDOW_EXPIRED",
+            Self::WindowNotFound => "WINDOW_NOT_FOUND",
+            Self::WindowVersionChanged => "WINDOW_VERSION_CHANGED",
+        }
+    }
+}

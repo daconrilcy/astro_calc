@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Met a jour le stack Docker Astral et lance les verifications refactorees.
 
@@ -22,7 +22,6 @@ param(
     [switch]$SkipBuild,
     [switch]$SkipImport,
     [switch]$SkipLlmSync,
-    [switch]$SkipCatalogueSubmit,
     [switch]$SkipSmoke,
     [switch]$SkipRustChecks,
     [switch]$SkipHostDbPort,
@@ -33,8 +32,6 @@ param(
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "lib\astral_http_auth.ps1")
-. (Join-Path $PSScriptRoot "lib\simplified_e2e_llm_provider.ps1")
-. (Join-Path $PSScriptRoot "lib\horoscope_e2e_fake_provider.ps1")
 . (Join-Path $PSScriptRoot "lib\sync_llm_catalog.ps1")
 . (Join-Path $PSScriptRoot "lib/calculation_migrations.ps1")
 Import-AstralDotEnv -RepoRoot $repoRoot
@@ -211,83 +208,50 @@ function Clear-TmpTargetArtifacts {
 }
 
 function New-GatewayNatalRequestBody {
-    param(
-        [string]$AudienceLevel = "general",
-        [bool]$IncludeBirthTime = $true
-    )
+    param([string]$AudienceLevel = "general", [bool]$IncludeBirthTime = $true,
+        [string]$BirthDate = "1990-06-15", [string]$BirthTime = "14:30:00")
+    $fixture = Join-Path $repoRoot "contracts/integration/examples/natal_calculation_request_v2.paris_1990.json"
+    $selection = (Get-Content -LiteralPath $fixture -Raw | ConvertFrom-Json).request.selection
+    $precision = @{ precision = "unknown"; timezone = "Europe/Paris" }
+    if ($IncludeBirthTime) { $precision = @{ precision = "exact"; time = $BirthTime; timezone = "Europe/Paris" } }
+    return @{
+        request_contract_version = "natal_reading_request_v3"
+        context = @{ target_language_code = "fr"; audience_level = $AudienceLevel }
+        astrology_profile = $selection.astrology_profile; reference_version_id = $selection.reference_version_id
+        birth = @{
+            date = $BirthDate; precision = $precision
+            location = @{ latitude = 48.8566; longitude = 2.3522; label = "Paris" }
+            systems = @{ zodiacal_reference_system = "tropical"; coordinate_reference_system = "geocentric"; house_system = "placidus" }
+        }
+    }
+}
 
-    $body = [ordered]@{
-        context = [ordered]@{
-            request_id = "gateway-smoke"
-            idempotency_key = [guid]::NewGuid().ToString()
-            target_language_code = "fr"
-            audience_level = $AudienceLevel
-        }
-        birth = [ordered]@{
-            date = "1990-06-15"
-            timezone = "Europe/Paris"
-            location = [ordered]@{
-                latitude = 48.8566
-                longitude = 2.3522
-                label = "Paris"
-            }
-        }
+function Assert-GatewayNatalReadingSuccess {
+    param($Response, [string]$Product)
+    if ($Response.reading_status -ne "available" -or $Response.reading.status -ne "success" -or
+        [string]::IsNullOrWhiteSpace([string]$Response.reading.reading.summary.short_text)) {
+        throw "Gateway natal reading unavailable or empty for $Product."
     }
-    if ($IncludeBirthTime) {
-        $body.birth.time = "14:30:00"
-    }
-    return $body
 }
 
 function Get-HoroscopeChartCalculationId {
-    $body = [ordered]@{
-        request_contract_version = "astro_engine_request_v1"
-        request_id = "gateway-horoscope-chart"
-        calculation = [ordered]@{
-            type = "natal"
-            zodiacal_reference_system = "tropical"
-            coordinate_reference_system = "geocentric"
-            house_system = "placidus"
-        }
-        birth = [ordered]@{
-            date = "1990-06-15"
-            time = "14:30:00"
-            timezone = "Europe/Paris"
-            location = [ordered]@{
-                latitude = 48.8566
-                longitude = 2.3522
-                label = "Paris"
-            }
-        }
-        projection = [ordered]@{
-            level = "compact"
-        }
-    }
-
-    $response = Invoke-RestMethod -Uri "$CalculatorUrl/v1/internal/calculations/natal" `
-        -Method Post `
-        -Headers $calculatorHeaders `
-        -Body ($body | ConvertTo-Json -Depth 20) `
-        -ContentType "application/json" `
-        -TimeoutSec 60
-    $chartCalculationId = [string]$response.calculation_result.chart_calculation_id
-    if ([string]::IsNullOrWhiteSpace($chartCalculationId)) {
-        throw "Calculator response missing chart_calculation_id"
-    }
-    return $chartCalculationId
+    $response = Invoke-GatewayJsonPost -Url "$GatewayUrl/v2/natal/full/basic/inspect" -Body (New-GatewayNatalRequestBody -AudienceLevel "intermediate")
+    $id = [string]$response.calculation.calculation_result.chart_calculation_id
+    if ([string]::IsNullOrWhiteSpace($id)) { throw "Identifiant du thème passerelle absent." }
+    return $id
 }
 
 function Invoke-GatewayJsonPost {
-    param(
-        [string]$Url,
-        [hashtable]$Body
-    )
-
-    return Invoke-RestMethod -Uri $Url `
-        -Method Post `
-        -Body ($Body | ConvertTo-Json -Depth 30) `
-        -ContentType "application/json" `
-        -TimeoutSec 120
+    param([string]$Url, [hashtable]$Body)
+    if ($Url -like "*/v2/horoscope/*") {
+        $selection = (Get-Content -LiteralPath (Join-Path $repoRoot "contracts/integration/examples/natal_calculation_request_v2.paris_1990.json") -Raw | ConvertFrom-Json).request.selection
+        $Body.astrology_profile = $selection.astrology_profile
+        $Body.reference_version_id = $selection.reference_version_id
+        $Body.request_contract_version = if ($Url -like "*/period/*") { "horoscope_period_natal_request_v3" } else { "horoscope_daily_natal_request_v3" }
+    }
+    $result = Invoke-AstralCalculationWindow -Uri $Url -Headers $llmHeaders -Body $Body
+    if (-not $result.Ok) { throw "Passerelle HTTP $($result.StatusCode) pour $Url." }
+    return $result.Body
 }
 
 Push-Location $repoRoot
@@ -309,6 +273,16 @@ try {
     Invoke-Step "Migrate or verify calculator reference" {
         Invoke-CalculationMigrations -RepoRoot $repoRoot -ComposeFiles (Get-AstralComposeFiles) -FromRevision $FromRevision -VerifyOnly:$SkipImport
         $executedSuites.Add("Calculator reference migrations") | Out-Null
+    }
+
+    if (-not $SkipLlmSync) {
+        Invoke-Step "Sync LLM catalog (interpretation profiles + product models)" {
+            Invoke-AstralCalculationDatabaseAction -Container $script:AstralCalculationContainer -Action {
+                Sync-AstralLlmCatalog -RepoRoot $repoRoot
+            }
+            if ($LASTEXITCODE -ne 0) { throw "Command failed: Sync-AstralLlmCatalog" }
+            $executedSuites.Add("Sync-AstralLlmCatalog") | Out-Null
+        }
     }
 
     if (-not $SkipBuild) {
@@ -340,32 +314,8 @@ try {
         Assert-HostDatabaseEndpoint
     }
 
-    if (-not $SkipCatalogueSubmit) {
-        Invoke-Step "Submit integration services catalogue" {
-            Invoke-AstralCalculationDatabaseAction -Container $script:AstralCalculationContainer -Action {
-                & (Join-Path $repoRoot "scripts\manage_integration_services.ps1") -Submit
-            }
-            if ($LASTEXITCODE -ne 0) {
-                throw "Command failed: scripts/manage_integration_services.ps1 -Submit"
-            }
-            $executedSuites.Add("scripts/manage_integration_services.ps1 -Submit") | Out-Null
-        }
-    }
-
-    if (-not $SkipLlmSync) {
-        Invoke-Step "Sync LLM catalog (interpretation profiles + product models)" {
-            Invoke-AstralCalculationDatabaseAction -Container $script:AstralCalculationContainer -Action {
-                Sync-AstralLlmCatalog -RepoRoot $repoRoot
-            }
-            if ($LASTEXITCODE -ne 0) {
-                throw "Command failed: Sync-AstralLlmCatalog"
-            }
-            $executedSuites.Add("Sync-AstralLlmCatalog") | Out-Null
-        }
-    }
-
-    Invoke-Step "Restart in-memory catalog services" {
-        Invoke-DockerComposeChecked -Description "docker compose restart runtime services" -ComposeArgs @("restart", "astral_llm_api", "astral_llm_worker", "astral_gateway")
+    Invoke-Step "Reload LLM catalog" {
+        Invoke-DockerComposeChecked -Description "reload LLM catalog" -ComposeArgs @("restart", "astral_llm_api", "astral_llm_worker")
     }
 
     Invoke-Step "HTTP readiness" {
@@ -395,37 +345,24 @@ try {
 
     if (-not $SkipSmoke) {
         Invoke-Step "Gateway and async smokes (fake provider only)" {
-            $fakeProviderArmed = $false
-            $horoscopeFakeProviderArmed = $false
-            try {
-                Invoke-AstralCalculationDatabaseAction -Container $script:AstralCalculationContainer -Action {
-                    Enable-SimplifiedE2eFakeLlmProvider -RepoRoot $repoRoot
-                }
-                $fakeProviderArmed = $true
-                Invoke-AstralCalculationDatabaseAction -Container $script:AstralCalculationContainer -Action {
-                    Enable-HoroscopeE2eFakeLlmProvider -RepoRoot $repoRoot
-                }
-                $horoscopeFakeProviderArmed = $true
+            Assert-AstralRecipeFakeProvider -BaseUrl $LlmUrl -Headers $llmHeaders
                 Wait-HttpReady -Url "$LlmUrl/health/ready" -TimeoutSec $ReadyTimeoutSec
                 Wait-HttpReady -Url "$GatewayUrl/health/ready" -TimeoutSec $ReadyTimeoutSec
 
-                & (Join-Path $repoRoot "scripts\test_integration_jobs_e2e.ps1") `
-                    -LlmBase $LlmUrl `
-                    -AllowProductFakeOverride
-                if ($LASTEXITCODE -ne 0) {
-                    throw "Command failed: scripts/test_integration_jobs_e2e.ps1"
-                }
-                $executedSuites.Add("scripts/test_integration_jobs_e2e.ps1 -AllowProductFakeOverride") | Out-Null
+                & (Join-Path $repoRoot "scripts\test_integration_jobs_e2e.ps1") -LlmBase $LlmUrl
+                $executedSuites.Add("scripts/test_integration_jobs_e2e.ps1") | Out-Null
 
-                $natalSimplified = Invoke-GatewayJsonPost -Url "$GatewayUrl/v2/natal/simplified/free" -Body (New-GatewayNatalRequestBody -AudienceLevel "general" -IncludeBirthTime:$false)
+                $natalSimplified = Invoke-GatewayJsonPost -Url "$GatewayUrl/v2/natal/simplified/free" -Body (New-GatewayNatalRequestBody -AudienceLevel "general" -IncludeBirthTime:$true)
                 if ($natalSimplified.metadata.product_code -ne "natal_simplified_free") {
                     throw "Unexpected gateway simplified product_code: $($natalSimplified.metadata.product_code)"
                 }
+                Assert-GatewayNatalReadingSuccess -Response $natalSimplified -Product "natal_simplified_free"
 
-                $natalFull = Invoke-GatewayJsonPost -Url "$GatewayUrl/v2/natal/full/basic" -Body (New-GatewayNatalRequestBody -AudienceLevel "intermediate" -IncludeBirthTime:$true)
+                $natalFull = Invoke-GatewayJsonPost -Url "$GatewayUrl/v2/natal/full/basic" -Body (New-GatewayNatalRequestBody -AudienceLevel "intermediate" -IncludeBirthTime:$true -BirthDate "1990-01-02" -BirthTime "03:04:05")
                 if ($natalFull.metadata.product_code -ne "natal_full_basic") {
                     throw "Unexpected gateway full product_code: $($natalFull.metadata.product_code)"
                 }
+                Assert-GatewayNatalReadingSuccess -Response $natalFull -Product "natal_full_basic"
 
                 $chartCalculationId = Get-HoroscopeChartCalculationId
                 $horoscopeDaily = Invoke-GatewayJsonPost -Url "$GatewayUrl/v2/horoscope/daily/free" -Body @{
@@ -458,22 +395,7 @@ try {
                 }
 
                 $executedSuites.Add("Gateway V2 live smokes on /v2/natal/* and /v2/horoscope/*") | Out-Null
-            } finally {
-                if ($horoscopeFakeProviderArmed) {
-                    Invoke-AstralCalculationDatabaseAction -Container $script:AstralCalculationContainer -Action {
-                        Restore-HoroscopeE2eLlmProvider -RepoRoot $repoRoot
-                    }
-                }
-                if ($fakeProviderArmed) {
-                    Invoke-AstralCalculationDatabaseAction -Container $script:AstralCalculationContainer -Action {
-                        Restore-SimplifiedE2eLlmProvider -RepoRoot $repoRoot
-                    }
-                }
-                if ($horoscopeFakeProviderArmed -or $fakeProviderArmed) {
-                    Wait-HttpReady -Url "$LlmUrl/health/ready" -TimeoutSec $ReadyTimeoutSec
-                    Wait-HttpReady -Url "$GatewayUrl/health/ready" -TimeoutSec $ReadyTimeoutSec
-                }
-            }
+
         }
     }
 

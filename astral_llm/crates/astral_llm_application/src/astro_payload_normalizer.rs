@@ -183,7 +183,8 @@ fn publicize_prompt_value(
             };
 
             for (key, nested) in map.iter_mut() {
-                let nested_allow_label_rewrite = allow_label_rewrite && key != "fact_id";
+                let nested_allow_label_rewrite =
+                    allow_label_rewrite && !matches!(key.as_str(), "id" | "fact_id");
                 let replaced = publicize_prompt_value(
                     nested.take(),
                     humanizer,

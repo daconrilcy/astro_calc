@@ -73,8 +73,13 @@ if ($LASTEXITCODE -ne 0) { throw "Démarrage PostgreSQL impossible." }
 docker compose --project-directory $repoRoot @composeFiles exec -T postgres env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin pg_isready -h /var/run/postgresql -p 5432 -U $env:POSTGRES_USER -d $env:POSTGRES_DB
 if ($LASTEXITCODE -ne 0) { throw "PostgreSQL non prêt." }
 Invoke-CalculationMigrations -RepoRoot $repoRoot -ComposeFiles $composeFiles -FromRevision $FromRevision
+Invoke-AstralCalculationDatabaseAction -Container $script:AstralCalculationContainer -Action {
+    Sync-AstralLlmCatalog -RepoRoot $repoRoot
+}
 docker compose --project-directory $repoRoot @composeFiles up -d
 if ($LASTEXITCODE -ne 0) { throw "Démarrage des services impossible." }
+docker compose --project-directory $repoRoot @composeFiles restart astral_llm_api astral_llm_worker
+if ($LASTEXITCODE -ne 0) { throw "Rechargement du catalogue LLM impossible." }
 
 Write-Host "`n[2/5] Services live"
 if (-not (Wait-HttpOk "$LlmUrl/health/live")) {
@@ -85,14 +90,7 @@ if (-not (Wait-HttpOk "$CalculatorUrl/health/live")) {
 }
 Write-Host "  OK" -ForegroundColor Green
 
-Write-Host "`n[3/5] Referentiels LLM (profils + modeles)"
-Invoke-AstralCalculationDatabaseAction -Container $script:AstralCalculationContainer -Action {
-    Sync-AstralLlmCatalog -RepoRoot $repoRoot
-}
-Write-Host "  OK" -ForegroundColor Green
-
-Write-Host "`n[4/5] Reload astral_llm_api (catalogue en memoire)"
-docker compose --project-directory $repoRoot @composeFiles restart astral_llm_api | Out-Null
+Write-Host "`n[3/5] Référentiels LLM"
 if (-not (Wait-HttpReady "$LlmUrl/health/ready")) {
     throw @"
 astral_llm_api /health/ready indisponible apres restart.

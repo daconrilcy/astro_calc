@@ -23,7 +23,7 @@ use super::calculation_horoscope_instants::Setup;
 const ROUTE: &str = "/candidate/horoscope/premium";
 const VECTORS: &str = include_str!("fixtures/calculation/horoscope_local_swiss.json");
 const SCHEMA: &str =
-    include_str!("../contracts/calculator/horoscope_calculation_response.schema.json");
+    include_str!("../contracts/calculator/horoscope_calculation_response_v2.schema.json");
 
 async fn premium_request(
     setup: &Setup,
@@ -41,7 +41,7 @@ async fn candidate(
     State(setup): State<Arc<Setup>>,
     Json(payload): Json<Value>,
 ) -> (StatusCode, Json<Value>) {
-    let result = async {
+    let result: Result<Value, String> = async {
         let request = premium_request(&setup, &payload)
             .await
             .map_err(|e| e.to_string())?;
@@ -54,7 +54,11 @@ async fn candidate(
         let response = facts
             .project_daily(&request, &offsets)
             .map_err(|e| e.to_string())?;
-        serde_json::to_value(response).map_err(|e| e.to_string())
+        Ok(json!({
+            "contract_version": "horoscope_calculation_response_v2",
+            "facts": facts,
+            "projection": response
+        }))
     }
     .await;
     match result {
@@ -260,6 +264,45 @@ async fn verify_location(
         panic!("schema: {:?}", errors.collect::<Vec<_>>());
     }
     let request = premium_request(setup, &input).await.unwrap();
+    let pool = sqlx::PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let identity: (String, String) = sqlx::query_as("SELECT current_database(), current_schema()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        identity.0,
+        std::env::var("ASTRAL_CALCULATION_TEST_DATABASE").unwrap()
+    );
+    assert_eq!(identity.1, "public");
+    let runtime = astral_calculator::runtime::build_runtime_service(
+        pool,
+        astral_calculator::astrology::ephemeris::SwissEphemerisEngine::new(
+            std::env::var_os("ASTRAL_EPHEMERIS_PATH").unwrap(),
+        ),
+        astral_calculator::domain::RuntimeOptions::default(),
+    );
+    let selection = astral_calculator::domain::CandidateSelection {
+        astrology_profile: astral_calculator::domain::AstrologyProfile::Traditional,
+        reference_version_id: setup.context.profile().profile.reference_version_id,
+        interpretation_profile_code: Some("natal_basic".into()),
+        predictive_profile_code: Some("daily".into()),
+    };
+    let served = runtime
+        .calculate_candidate_daily(
+            astral_calculator::domain::CandidateRequest {
+                subject_label: None,
+                selection,
+                input: request.clone(),
+            },
+            &HashMap::new(),
+            "p7-plan",
+        )
+        .await
+        .unwrap();
+    assert_eq!(serde_json::to_value(served).unwrap(), response);
+    let response = response["projection"].clone();
     let facts = setup
         .context
         .calculate_daily_facts(&request, &HashMap::new())

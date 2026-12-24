@@ -20,41 +20,15 @@ pub struct SchemaRegistry {
 impl SchemaRegistry {
     /// Charge tous les schemas connus depuis un repertoire donne.
     pub fn from_dir(dir: &Path) -> Result<Self, String> {
-        Self::load(dir, false)
-    }
-
-    /// Registre de recette incluant les contrats candidats, sans activer les routes.
-    pub fn candidate_from_dir(dir: &Path) -> Result<Self, String> {
-        Self::load(dir, true)
-    }
-
-    fn load(dir: &Path, candidate: bool) -> Result<Self, String> {
         let mut registry = Self {
             schemas: HashMap::new(),
             validators: HashMap::new(),
         };
-
-        let mut mappings = vec![
-            (
-                "astro_engine_request_v1",
-                "astro_engine_request_v1.schema.json",
-            ),
-            (
-                "astro_engine_response_v1",
-                "astro_engine_response_v1.schema.json",
-            ),
+        let mappings = vec![
             ("natal_structured_v14", "natal_structured_v14.schema.json"),
             (
                 "llm_projection_natal_v1",
                 "llm_projection_natal_v1.schema.json",
-            ),
-            (
-                "astro_simplified_natal_request_v1",
-                "astro_simplified_natal_request_v1.schema.json",
-            ),
-            (
-                "astro_simplified_natal_response_v1",
-                "astro_simplified_natal_response_v1.schema.json",
             ),
             (
                 "natal_simplified_structured_v1",
@@ -65,63 +39,43 @@ impl SchemaRegistry {
                 "llm_projection_natal_simplified_v1.schema.json",
             ),
             (
-                "horoscope_calculation_request",
-                "horoscope_calculation_request.schema.json",
+                "astro_engine_request_v2",
+                "astro_engine_request_v2.schema.json",
             ),
             (
-                "horoscope_calculation_response",
-                "horoscope_calculation_response.schema.json",
+                "astro_engine_response_v2",
+                "astro_engine_response_v2.schema.json",
             ),
             (
-                "horoscope_period_calculation_request",
-                "horoscope_period_calculation_request.schema.json",
+                "astro_simplified_natal_request_v2",
+                "astro_simplified_natal_request_v2.schema.json",
             ),
             (
-                "horoscope_period_calculation_response",
-                "horoscope_period_calculation_response.schema.json",
+                "astro_simplified_natal_response_v2",
+                "astro_simplified_natal_response_v2.schema.json",
+            ),
+            (
+                "horoscope_calculation_request_v2",
+                "horoscope_calculation_request_v2.schema.json",
+            ),
+            (
+                "horoscope_calculation_response_v2",
+                "horoscope_calculation_response_v2.schema.json",
+            ),
+            (
+                "horoscope_period_calculation_request_v2",
+                "horoscope_period_calculation_request_v2.schema.json",
+            ),
+            (
+                "horoscope_period_calculation_response_v2",
+                "horoscope_period_calculation_response_v2.schema.json",
+            ),
+            ("natal_facts_v1", "natal_facts_v1.schema.json"),
+            (
+                "calculation_progress_v1",
+                "calculation_progress_v1.schema.json",
             ),
         ];
-        if candidate {
-            mappings.extend([
-                (
-                    "astro_engine_request_v2",
-                    "astro_engine_request_v2.schema.json",
-                ),
-                (
-                    "astro_engine_response_v2",
-                    "astro_engine_response_v2.schema.json",
-                ),
-                (
-                    "astro_simplified_natal_request_v2",
-                    "astro_simplified_natal_request_v2.schema.json",
-                ),
-                (
-                    "astro_simplified_natal_response_v2",
-                    "astro_simplified_natal_response_v2.schema.json",
-                ),
-                (
-                    "horoscope_calculation_request_v2",
-                    "horoscope_calculation_request_v2.schema.json",
-                ),
-                (
-                    "horoscope_calculation_response_v2",
-                    "horoscope_calculation_response_v2.schema.json",
-                ),
-                (
-                    "horoscope_period_calculation_request_v2",
-                    "horoscope_period_calculation_request_v2.schema.json",
-                ),
-                (
-                    "horoscope_period_calculation_response_v2",
-                    "horoscope_period_calculation_response_v2.schema.json",
-                ),
-                ("natal_facts_v1", "natal_facts_v1.schema.json"),
-                (
-                    "calculation_progress_v1",
-                    "calculation_progress_v1.schema.json",
-                ),
-            ]);
-        }
 
         let documents = local_documents(dir, &mappings)?;
 

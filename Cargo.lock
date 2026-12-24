@@ -145,6 +145,9 @@ dependencies = [
 name = "astral_contracts"
 version = "0.1.0"
 dependencies = [
+ "astral_time_window",
+ "chrono",
+ "chrono-tz",
  "schemars",
  "serde",
  "serde_json",
@@ -157,11 +160,14 @@ dependencies = [
  "astral_contracts",
  "async-trait",
  "axum",
+ "calculation_support",
  "dotenvy",
+ "jsonschema",
  "reqwest",
  "schemars",
  "serde",
  "serde_json",
+ "sqlx",
  "thiserror",
  "tokio",
  "tower",
@@ -180,10 +186,13 @@ dependencies = [
  "astral_llm_domain",
  "astral_llm_infra",
  "astral_llm_providers",
+ "astral_llm_worker",
  "async-trait",
  "axum",
+ "calculation_support",
  "chrono",
  "dotenvy",
+ "reqwest",
  "schemars",
  "secrecy",
  "serde",
@@ -245,6 +254,7 @@ dependencies = [
  "chrono",
  "dotenvy",
  "hex",
+ "jsonschema",
  "reqwest",
  "secrecy",
  "serde",
@@ -454,6 +464,24 @@ name = "bytes"
 version = "1.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1e748733b7cbc798e1434b6ac524f0c1ff2ab456fe201501e6497c8417a4fc33"
+
+[[package]]
+name = "calculation_support"
+version = "0.1.0"
+dependencies = [
+ "astral_calculator",
+ "astral_calculator_http",
+ "astral_llm_api",
+ "astral_llm_application",
+ "astral_llm_domain",
+ "astral_llm_infra",
+ "astral_llm_providers",
+ "async-trait",
+ "axum",
+ "serde_json",
+ "sqlx",
+ "tokio",
+]
 
 [[package]]
 name = "cc"

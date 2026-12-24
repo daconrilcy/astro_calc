@@ -4,31 +4,13 @@
 
 use std::time::Duration;
 
-use axum::http::StatusCode;
-use axum::Router;
-use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer, trace::TraceLayer};
+use axum::{http::StatusCode, Router};
+use tower_http::limit::RequestBodyLimitLayer;
 
-use crate::auth::require_api_key;
-use crate::routes;
-use crate::state::AppState;
+use crate::{routes, state::AppState};
 
-/// Construit le routeur HTTP complet a partir de l'etat partage.
-/// L'ordre des couches est volontairement centralise ici pour garder le point
-/// d'entree du serveur lisible et facile a auditer.
+/// Construit le routeur de calcul avec les contrats et la politique courants.
 pub fn build_app(state: AppState) -> Router {
-    let timeout = Duration::from_millis(state.config.request_timeout_ms);
-    routes::router(state.clone())
-        .layer(RequestBodyLimitLayer::new(state.config.max_body_bytes))
-        .layer(TimeoutLayer::with_status_code(
-            StatusCode::GATEWAY_TIMEOUT,
-            timeout,
-        ))
-        .layer(axum::middleware::from_fn_with_state(state, require_api_key))
-        .layer(TraceLayer::new_for_http())
-}
-
-/// Isolated candidate router. The running server continues to use build_app.
-pub fn build_candidate_app(state: AppState) -> Router {
     let policy = match state.config.window_policy() {
         Ok(policy) => policy,
         Err(_) => {
@@ -40,27 +22,26 @@ pub fn build_candidate_app(state: AppState) -> Router {
             })
         }
     };
-    build_candidate_app_with_policy(state, policy)
+    build_app_with_policy(state, policy)
 }
 
 /// Construct the candidate router with an explicit window policy.
-pub fn build_candidate_app_with_policy(
+pub fn build_app_with_policy(
     mut state: AppState,
     mut policy: astral_calculator::application::ports::WindowPolicy,
 ) -> Router {
-    let registry =
-        match crate::schema_registry::SchemaRegistry::candidate_from_dir(&state.config.schemas_dir)
-        {
-            Ok(registry) => registry,
-            Err(_) => {
-                return Router::new().fallback(|| async {
-                    crate::error::service_not_ready(
-                        "Candidate schema registry unavailable.",
-                        serde_json::json!({}),
-                    )
-                })
-            }
-        };
+    let registry = match crate::schema_registry::SchemaRegistry::from_dir(&state.config.schemas_dir)
+    {
+        Ok(registry) => registry,
+        Err(_) => {
+            return Router::new().fallback(|| async {
+                crate::error::service_not_ready(
+                    "Candidate schema registry unavailable.",
+                    serde_json::json!({}),
+                )
+            })
+        }
+    };
     state.schema_registry = std::sync::Arc::new(registry);
     policy.timeout = policy
         .timeout

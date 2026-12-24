@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://astral-calculation.local/contracts/public/natal_calculation_progress_v1.schema.json",
+  "title": "NatalCalculationProgressV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "status",
+    "cursor",
+    "total",
+    "resume",
+    "resume_instruction"
+  ],
+  "properties": {
+    "contract_version": {
+      "const": "natal_calculation_progress_v1"
+    },
+    "status": {
+      "const": "progress"
+    },
+    "cursor": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "total": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "resume": {
+      "const": true
+    },
+    "resume_instruction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "path",
+        "body",
+        "headers",
+        "resume_header_value"
+      ],
+      "properties": {
+        "method": {
+          "const": "POST"
+        },
+        "path": {
+          "enum": [
+            "/v2/natal/full/free",
+            "/v2/natal/full/free/inspect",
+            "/v2/natal/full/basic",
+            "/v2/natal/full/basic/inspect",
+            "/v2/natal/full/premium",
+            "/v2/natal/full/premium/inspect",
+            "/v2/natal/simplified/free",
+            "/v2/natal/simplified/free/inspect",
+            "/v2/natal/simplified/basic",
+            "/v2/natal/simplified/basic/inspect",
+            "/v2/natal/simplified/premium",
+            "/v2/natal/simplified/premium/inspect"
+          ]
+        },
+        "body": {
+          "const": "unchanged"
+        },
+        "headers": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "idempotency-key",
+              "x-window-resume-secret",
+              "x-window-resume"
+            ]
+          }
+        },
+        "resume_header_value": {
+          "const": "true"
+        }
+      }
+    }
+  }
+}

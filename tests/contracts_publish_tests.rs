@@ -44,18 +44,20 @@ fn calculator_schemas_exist_in_contracts_dir() {
     let dir = root.join("contracts/calculator");
 
     let files = [
-        "astro_engine_request_v1.schema.json",
-        "astro_engine_response_v1.schema.json",
+        "astro_engine_request_v2.schema.json",
+        "astro_engine_response_v2.schema.json",
         "natal_structured_v14.schema.json",
         "llm_projection_natal_v1.schema.json",
-        "astro_simplified_natal_request_v1.schema.json",
-        "astro_simplified_natal_response_v1.schema.json",
+        "astro_simplified_natal_request_v2.schema.json",
+        "astro_simplified_natal_response_v2.schema.json",
         "natal_simplified_structured_v1.schema.json",
         "llm_projection_natal_simplified_v1.schema.json",
-        "horoscope_calculation_request.schema.json",
-        "horoscope_calculation_response.schema.json",
-        "horoscope_period_calculation_request.schema.json",
-        "horoscope_period_calculation_response.schema.json",
+        "horoscope_calculation_request_v2.schema.json",
+        "horoscope_calculation_response_v2.schema.json",
+        "horoscope_period_calculation_request_v2.schema.json",
+        "horoscope_period_calculation_response_v2.schema.json",
+        "natal_facts_v1.schema.json",
+        "calculation_progress_v1.schema.json",
     ];
 
     for file in files {

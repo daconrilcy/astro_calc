@@ -4,6 +4,7 @@ pub fn score_calculation(calculation: &Value) -> Result<Vec<ScoredSignal>, Gener
     validate_premium_calculation_local_chart(service_code, calculation)?;
     let refs = ReferenceData::load(service_code)?;
     let mut out = Vec::new();
+    let mut keys = HashSet::new();
     let slots = calculation
         .get("slots")
         .and_then(|v| v.as_array())
@@ -19,7 +20,11 @@ pub fn score_calculation(calculation: &Value) -> Result<Vec<ScoredSignal>, Gener
             .into_iter()
             .flatten()
         {
-            out.push(score_fact(&refs, slot_id, fact)?);
+            let signal = score_fact(&refs, slot_id, fact)?;
+            if !keys.insert(signal.evidence_key.clone()) {
+                return Err(horoscope_error("HOROSCOPE_SCORING_FAILED"));
+            }
+            out.push(signal);
         }
     }
     out.sort_by(|a, b| {
@@ -36,7 +41,7 @@ pub fn aggregate_themes(signals: &[ScoredSignal]) -> Vec<Value> {
         *totals.entry(signal.theme_code.clone()).or_default() += signal.priority_score;
     }
     let mut themes = totals.into_iter().collect::<Vec<_>>();
-    themes.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal));
+    themes.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     themes
         .into_iter()
         .map(|(theme_code, score)| json!({ "theme_code": theme_code, "score": round2(score) }))
@@ -49,7 +54,8 @@ pub(crate) fn score_fact(
 ) -> Result<ScoredSignal, GenerationError> {
     let evidence_key = fact_string(fact, "evidence_key")?;
     let transiting_object = fact_string(fact, "transiting_object")?;
-    if !refs.supported_objects.contains(&transiting_object) {
+    let profiled = fact["source"] == "profiled_transit";
+    if !profiled && !refs.supported_objects.contains(&transiting_object) {
         return Err(horoscope_error("HOROSCOPE_SCORING_FAILED"));
     }
     let natal_target = fact
@@ -61,7 +67,7 @@ pub(crate) fn score_fact(
         .and_then(|v| v.as_str())
         .map(str::to_string);
     if let Some(aspect) = &aspect {
-        if !refs.supported_aspects.contains(aspect) {
+        if !profiled && !refs.supported_aspects.contains(aspect) {
             return Err(horoscope_error("HOROSCOPE_SCORING_FAILED"));
         }
     }

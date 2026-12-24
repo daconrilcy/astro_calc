@@ -9,6 +9,7 @@ use sqlx::postgres::PgPoolOptions;
 
 fn access(scope: u128, key: u8) -> WindowAccess {
     WindowAccess {
+        quota_by_secret: true,
         scope_hash: format!("{scope:064x}"),
         key_hash: format!("{key:064x}"),
         secret_hash: Some(format!("{:064x}", 42)),
@@ -58,6 +59,7 @@ async fn calculation_windows_storage() {
         .await
         .unwrap();
     let repo = WindowRepository::new(pool.clone());
+    quota_isolation(&repo).await;
     let access = access(scope, 1);
     let identity = identity();
     let now = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
@@ -394,4 +396,140 @@ async fn calculation_windows_storage() {
         .await
         .unwrap();
     admin.close().await;
+}
+
+async fn quota_isolation(repo: &WindowRepository) {
+    let now = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+    let day = Duration::days(1);
+    let limits = WindowLimits {
+        scope_count: 2,
+        global_count: 3,
+        scope_bytes: 100_000,
+        global_bytes: 1_000_000,
+    };
+    let a = access(123, 1);
+    let mut a2 = a.clone();
+    a2.key_hash = format!("{:064x}", 2);
+    let mut b = a.clone();
+    b.key_hash = format!("{:064x}", 3);
+    b.secret_hash = Some(format!("{:064x}", 43));
+    let mut a3 = a.clone();
+    a3.key_hash = format!("{:064x}", 4);
+    let identity = identity();
+    acquired(
+        repo.reserve(&a, &identity, None, &limits, now, day, day)
+            .await
+            .unwrap(),
+    );
+    acquired(
+        repo.reserve(&a2, &identity, None, &limits, now, day, day)
+            .await
+            .unwrap(),
+    );
+    assert!(matches!(
+        repo.reserve(&a3, &identity, None, &limits, now, day, day)
+            .await,
+        Err(WindowStoreError::ScopeQuota)
+    ));
+    acquired(
+        repo.reserve(&b, &identity, None, &limits, now, day, day)
+            .await
+            .unwrap(),
+    );
+    let mut other = b.clone();
+    other.key_hash = format!("{:064x}", 5);
+    assert!(matches!(
+        repo.reserve(&other, &identity, None, &limits, now, day, day)
+            .await,
+        Err(WindowStoreError::GlobalQuota)
+    ));
+    let mut wrong = a.clone();
+    wrong.secret_hash = b.secret_hash.clone();
+    assert!(matches!(
+        repo.inspect(&wrong, now).await,
+        Err(WindowStoreError::Unauthorized)
+    ));
+    assert_ne!(a.quota_scope(), b.quota_scope());
+    quota_jobs(repo, now, day, limits, &identity).await;
+    quota_bytes(repo, now, day, limits, &identity).await;
+}
+
+async fn quota_jobs(
+    repo: &WindowRepository,
+    now: chrono::DateTime<Utc>,
+    day: Duration,
+    limits: WindowLimits,
+    identity: &WindowIdentity,
+) {
+    let job = WindowAccess {
+        quota_by_secret: false,
+        ..access(124, 6)
+    };
+    let mut job2 = job.clone();
+    job2.key_hash = format!("{:064x}", 7);
+    job2.secret_hash = Some(format!("{:064x}", 44));
+    assert_eq!(job.quota_scope(), job2.quota_scope());
+    let job_limits = WindowLimits {
+        global_count: 6,
+        ..limits
+    };
+    acquired(
+        repo.reserve(&job, identity, None, &job_limits, now, day, day)
+            .await
+            .unwrap(),
+    );
+    acquired(
+        repo.reserve(&job2, identity, None, &job_limits, now, day, day)
+            .await
+            .unwrap(),
+    );
+    let mut job3 = job2.clone();
+    job3.key_hash = format!("{:064x}", 8);
+    assert!(matches!(
+        repo.reserve(&job3, identity, None, &job_limits, now, day, day)
+            .await,
+        Err(WindowStoreError::ScopeQuota)
+    ));
+    let another_owner = WindowAccess {
+        scope_hash: format!("{:064x}", 125),
+        ..job3
+    };
+    acquired(
+        repo.reserve(&another_owner, identity, None, &job_limits, now, day, day)
+            .await
+            .unwrap(),
+    );
+    let mut excess = another_owner.clone();
+    excess.key_hash = format!("{:064x}", 9);
+    assert!(matches!(
+        repo.reserve(&excess, identity, None, &job_limits, now, day, day)
+            .await,
+        Err(WindowStoreError::GlobalQuota)
+    ));
+}
+
+async fn quota_bytes(
+    repo: &WindowRepository,
+    now: chrono::DateTime<Utc>,
+    day: Duration,
+    limits: WindowLimits,
+    identity: &WindowIdentity,
+) {
+    let bytes = WindowLimits {
+        scope_bytes: 1,
+        global_count: 100,
+        ..limits
+    };
+    let mut fresh = access(126, 10);
+    assert!(matches!(
+        repo.reserve(&fresh, identity, None, &bytes, now, day, day)
+            .await,
+        Err(WindowStoreError::ScopeQuota)
+    ));
+    fresh.quota_by_secret = false;
+    assert!(matches!(
+        repo.reserve(&fresh, identity, None, &bytes, now, day, day)
+            .await,
+        Err(WindowStoreError::ScopeQuota)
+    ));
 }

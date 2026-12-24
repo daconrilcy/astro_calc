@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://astral-calculation.local/contracts/public/natal_reading_request_v3.schema.json",
+  "title": "NatalReadingRequestV3",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "request_contract_version",
+    "context",
+    "astrology_profile",
+    "reference_version_id",
+    "birth"
+  ],
+  "properties": {
+    "request_contract_version": {
+      "const": "natal_reading_request_v3"
+    },
+    "context": {
+      "$ref": "#/$defs/NatalRequestContext"
+    },
+    "astrology_profile": {
+      "enum": [
+        "traditional",
+        "modern"
+      ]
+    },
+    "reference_version_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "birth": {
+      "$ref": "../common/birth_input_common_v2.schema.json"
+    }
+  },
+  "$defs": {
+    "NatalRequestContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target_language_code",
+        "audience_level"
+      ],
+      "properties": {
+        "request_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target_language_code": {
+          "type": "string"
+        },
+        "audience_level": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

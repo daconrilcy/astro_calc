@@ -35,12 +35,8 @@ fn timestamped_output_filename_is_json_and_filesystem_safe() {
     let datetime = Utc.with_ymd_and_hms(2026, 6, 2, 12, 34, 56).unwrap();
 
     assert_eq!(
-        timestamped_output_filename(datetime, OutputContract::AuditOnly),
-        "basic_payload_20260602_123456.json"
-    );
-    assert_eq!(
         timestamped_output_filename(datetime, OutputContract::Engine),
-        "astro_engine_response_20260602_123456.json"
+        "astro_engine_response_v2_20260602_123456.json"
     );
 }
 
@@ -50,20 +46,8 @@ fn cli_defaults_to_engine_contract() {
 }
 
 #[test]
-fn cli_accepts_audit_only_flag() {
-    let options = cli_options_from_args(["--audit-only".to_string()], OutputMode::Stdout).unwrap();
-    assert_eq!(options.output_contract, OutputContract::AuditOnly);
-}
-
-#[test]
-fn cli_rejects_conflicting_contract_flags() {
-    let result = cli_options_from_args(
-        ["--engine".to_string(), "--audit-only".to_string()],
-        OutputMode::Stdout,
-    );
-    assert!(result.is_err());
-    let error = result.err().unwrap().to_string();
-    assert!(error.contains("cannot use --engine and --audit-only"));
+fn cli_rejects_retired_audit_flag() {
+    assert!(cli_options_from_args(["--audit-only".to_string()], OutputMode::Stdout).is_err());
 }
 
 #[test]
@@ -166,7 +150,7 @@ fn cli_rejects_missing_profile_synastry_and_legacy_without_leaking_inputs() {
             "--audit-only",
             "ASTRAL_CLIENT_ID",
             "secret-value",
-            "UNSUPPORTED_CONTRACT",
+            "INVALID_CLI_ARGUMENT",
         ),
     ] {
         let output = cli_command()

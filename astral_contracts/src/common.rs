@@ -30,6 +30,7 @@ pub struct RequestContextCommon {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct LocationCommon {
     pub latitude: f64,
     pub longitude: f64,
@@ -38,14 +39,56 @@ pub struct LocationCommon {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct BirthInputCommon {
     pub date: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub time: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timezone: Option<String>,
+    pub precision: CivilPrecision,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<LocationCommon>,
+    pub systems: CandidateSystems,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "precision", rename_all = "snake_case", deny_unknown_fields)]
+pub enum CivilPrecision {
+    Exact {
+        time: String,
+        timezone: String,
+        utc_offset_seconds: Option<i32>,
+    },
+    Approximate {
+        time: String,
+        timezone: Option<String>,
+        utc_offset_seconds: Option<i32>,
+        interval: Option<CivilInterval>,
+    },
+    Unknown {
+        timezone: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CivilInterval {
+    pub start: String,
+    pub end: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CandidateSystems {
+    pub zodiacal_reference_system: String,
+    pub coordinate_reference_system: String,
+    pub house_system: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NatalRequestContext {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub target_language_code: String,
+    pub audience_level: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -65,6 +108,7 @@ pub struct PeriodContextCommon {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ResponseMetadataCommon {
     pub product_code: String,
     pub tier: ProductTier,
@@ -73,6 +117,7 @@ pub struct ResponseMetadataCommon {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
 pub struct QualityMetadataCommon {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calculator_contract_version: Option<String>,

@@ -3,13 +3,60 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use jsonschema::JSONSchema;
+use jsonschema::{Draft, JSONSchema};
 use serde_json::Value;
 
+use astral_contracts::{
+    horoscope_request_contract_version, HOROSCOPE_BASIC_DAILY_NATAL_SERVICE_CODE,
+    HOROSCOPE_BASIC_NEXT_7_DAYS_NATAL_SERVICE_CODE, HOROSCOPE_FREE_DAILY_SERVICE_CODE,
+    HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE,
+    HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE,
+    HOROSCOPE_PREMIUM_NEXT_7_DAYS_NATAL_SERVICE_CODE,
+};
 use astral_llm_domain::{
     integration::{IntegrationService, ServiceAvailability},
     GenerationError, GenerationErrorCode,
 };
+
+pub(crate) fn supports_service_contract(service: &IntegrationService) -> bool {
+    let (contract, profile) = match service.service_code.as_str() {
+        "natal_simplified" => ("astro_simplified_natal_request_v2", "natal_simplified"),
+        "natal_light" => ("astro_engine_request_v2", "natal_light"),
+        "natal_basic" => ("astro_engine_request_v2", "natal_basic"),
+        "natal_premium" => ("astro_engine_request_v2", "natal_premium"),
+        "natal_premium_plus" => ("astro_engine_request_v2", "natal_premium_plus"),
+        "natal_light_from_payload" => ("generate_reading_request_v1", "natal_light"),
+        "natal_basic_from_payload" => ("generate_reading_request_v1", "natal_basic"),
+        "natal_premium_from_payload" => ("generate_reading_request_v1", "natal_premium"),
+        "natal_premium_plus_from_payload" => ("generate_reading_request_v1", "natal_premium_plus"),
+        "natal_simplified_from_payload" => ("generate_reading_request_v1", "natal_simplified"),
+        HOROSCOPE_BASIC_DAILY_NATAL_SERVICE_CODE
+        | HOROSCOPE_BASIC_NEXT_7_DAYS_NATAL_SERVICE_CODE
+        | HOROSCOPE_FREE_DAILY_SERVICE_CODE
+        | HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE => {
+            let Some(contract) = horoscope_request_contract_version(&service.service_code) else {
+                return false;
+            };
+            (contract, "natal_basic")
+        }
+        HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE
+        | HOROSCOPE_PREMIUM_NEXT_7_DAYS_NATAL_SERVICE_CODE => {
+            let Some(contract) = horoscope_request_contract_version(&service.service_code) else {
+                return false;
+            };
+            (contract, "natal_premium")
+        }
+        _ => return false,
+    };
+    service.payload_contract == contract
+        && service.profile_code == profile
+        && service.service_request_contract
+            == if service.is_from_payload() {
+                "integration_job_request_v1"
+            } else {
+                "integration_job_request_v2"
+            }
+}
 
 pub struct IntegrationJobValidator {
     envelope_validator: JSONSchema,
@@ -28,19 +75,18 @@ pub struct ValidatedIntegrationJob {
 
 impl IntegrationJobValidator {
     pub fn new() -> Self {
-        let envelope = load_schema(
-            "integration_job_request_v1.schema.json",
+        let compile = |filename, dir| compile_schema(load_schema(filename, dir));
+        let envelope_validator = compile(
+            "integration_job_request_v2.schema.json",
             contracts_llm_dir(),
         );
-        let envelope_validator =
-            JSONSchema::compile(&envelope).expect("integration_job_request_v1 compiles");
 
         let mut payload_validators = HashMap::new();
         for (contract, dir, filename) in [
             (
-                "astro_simplified_natal_request_v1",
+                "astro_simplified_natal_request_v2",
                 contracts_calculator_dir(),
-                "astro_simplified_natal_request_v1.schema.json",
+                "astro_simplified_natal_request_v2.schema.json",
             ),
             (
                 "generate_reading_request_v1",
@@ -48,35 +94,32 @@ impl IntegrationJobValidator {
                 "generate_reading_request_v1.schema.json",
             ),
             (
-                "astro_engine_request_v1",
+                "astro_engine_request_v2",
                 contracts_calculator_dir(),
-                "astro_engine_request_v1.schema.json",
+                "astro_engine_request_v2.schema.json",
             ),
             (
-                "horoscope_basic_daily_natal_request",
+                "horoscope_basic_daily_natal_request_v3",
                 contracts_llm_dir(),
-                "horoscope_basic_daily_natal_request.schema.json",
+                "horoscope_basic_daily_natal_request_v3.schema.json",
             ),
             (
-                "horoscope_daily_natal_request",
+                "horoscope_daily_natal_request_v3",
                 contracts_llm_dir(),
-                "horoscope_daily_natal_request.schema.json",
+                "horoscope_daily_natal_request_v3.schema.json",
             ),
             (
-                "horoscope_premium_daily_local_request",
+                "horoscope_premium_daily_local_request_v3",
                 contracts_llm_dir(),
-                "horoscope_premium_daily_local_request.schema.json",
+                "horoscope_premium_daily_local_request_v3.schema.json",
             ),
             (
-                "horoscope_period_natal_request",
+                "horoscope_period_natal_request_v3",
                 contracts_llm_dir(),
-                "horoscope_period_natal_request.schema.json",
+                "horoscope_period_natal_request_v3.schema.json",
             ),
         ] {
-            let schema = load_schema(filename, dir);
-            if let Ok(validator) = JSONSchema::compile(&schema) {
-                payload_validators.insert(contract.to_string(), validator);
-            }
+            payload_validators.insert(contract.to_string(), compile(filename, dir));
         }
 
         Self {
@@ -86,13 +129,7 @@ impl IntegrationJobValidator {
     }
 
     pub fn validate_envelope(&self, body: &Value) -> Result<Value, GenerationError> {
-        self.envelope_validator.validate(body).map_err(|errors| {
-            schema_error(
-                GenerationErrorCode::InvalidInput,
-                "integration job envelope validation failed",
-                errors.map(|e| e.to_string()),
-            )
-        })?;
+        validate_structure(&self.envelope_validator, body, "invalid job envelope")?;
         Ok(body.clone())
     }
 
@@ -112,20 +149,45 @@ impl IntegrationJobValidator {
         service: &IntegrationService,
         payload: &Value,
     ) -> Result<(), GenerationError> {
-        let Some(validator) = self.payload_validators.get(&service.payload_contract) else {
+        if !supports_service_contract(service) {
             return Err(GenerationError::with_details(
                 GenerationErrorCode::SchemaValidationFailed,
-                format!("unknown payload_contract: {}", service.payload_contract),
+                "service contract or profile mismatch",
                 Value::Null,
             ));
-        };
-        validator.validate(payload).map_err(|errors| {
-            schema_error(
+        }
+        if let Some(version) = payload
+            .get("request_contract_version")
+            .and_then(Value::as_str)
+        {
+            if version != service.payload_contract && !service.is_from_payload() {
+                return Err(GenerationError::new(
+                    GenerationErrorCode::SchemaValidationFailed,
+                    "unsupported payload contract version",
+                ));
+            }
+        }
+        let validator = &self.payload_validators[&service.payload_contract];
+        validate_structure(validator, payload, "invalid payload structure")?;
+        if matches!(
+            service.payload_contract.as_str(),
+            "astro_engine_request_v2" | "astro_simplified_natal_request_v2"
+        ) && payload.get("calculation_type").and_then(Value::as_str) != Some("natal")
+        {
+            return Err(GenerationError::new(
                 GenerationErrorCode::SchemaValidationFailed,
-                "payload validation failed",
-                errors.map(|e| e.to_string()),
-            )
-        })
+                "calculation type does not match service",
+            ));
+        }
+        if let Some(profile) = payload.pointer("/request/selection/interpretation_profile_code") {
+            if !profile.is_null() && profile.as_str() != Some(&service.profile_code) {
+                return Err(GenerationError::new(
+                    GenerationErrorCode::SchemaValidationFailed,
+                    "interpretation profile does not match service",
+                ));
+            }
+        }
+        Ok(())
     }
 
     pub fn validate_from_payload_profile_gate(
@@ -148,10 +210,7 @@ impl IntegrationJobValidator {
                 "interpretation_profile_code must be '{}' for service {}",
                 service.profile_code, service.service_code
             ),
-            serde_json::json!({
-                "expected_profile_code": service.profile_code,
-                "received_profile_code": profile,
-            }),
+            Value::Null,
         ))
     }
 
@@ -160,6 +219,19 @@ impl IntegrationJobValidator {
         body: &Value,
         service: &IntegrationService,
     ) -> Result<ValidatedIntegrationJob, GenerationError> {
+        Self::validate_service_available(service)?;
+        if body
+            .get("contract_version")
+            .and_then(Value::as_str)
+            .is_none()
+            && body.get("service_code").is_some()
+            && body.get("payload").is_some()
+        {
+            return Err(GenerationError::new(
+                GenerationErrorCode::SchemaValidationFailed,
+                "job envelope migration required",
+            ));
+        }
         let envelope = self.validate_envelope(body)?;
         let envelope_service_code = envelope
             .get("service_code")
@@ -168,18 +240,10 @@ impl IntegrationJobValidator {
         if envelope_service_code != service.service_code {
             return Err(GenerationError::with_details(
                 GenerationErrorCode::InvalidInput,
-                format!(
-                    "service_code mismatch: envelope declares '{envelope_service_code}', catalogue service is '{}'",
-                    service.service_code
-                ),
-                serde_json::json!({
-                    "expected_service_code": service.service_code,
-                    "received_service_code": envelope_service_code,
-                }),
+                "service_code does not match catalogue service",
+                Value::Null,
             ));
         }
-        Self::validate_service_available(service)?;
-
         let payload = envelope
             .get("payload")
             .cloned()
@@ -212,13 +276,34 @@ fn envelope_string(envelope: &Value, key: &str, default: &str) -> String {
         .to_string()
 }
 
-fn schema_error(
-    code: GenerationErrorCode,
+fn validate_structure(
+    schema: &JSONSchema,
+    value: &Value,
     message: &str,
-    errors: impl Iterator<Item = String>,
-) -> GenerationError {
-    let details: Vec<String> = errors.collect();
-    GenerationError::with_details(code, message, serde_json::json!({ "errors": details }))
+) -> Result<(), GenerationError> {
+    if schema.is_valid(value) {
+        return Ok(());
+    }
+    // Schema diagnostics can contain the submitted value. Keep them out of responses.
+    Err(GenerationError::new(
+        GenerationErrorCode::InvalidInput,
+        message,
+    ))
+}
+
+fn compile_schema(schema: Value) -> JSONSchema {
+    let mut options = JSONSchema::options();
+    options.with_draft(Draft::Draft202012);
+    options.should_validate_formats(true);
+    for filename in [
+        "location_common_v1.schema.json",
+        "birth_input_common_v2.schema.json",
+    ] {
+        let document = load_schema(filename, resolve_contracts_dir("common"));
+        let id = document["$id"].as_str().expect("common schema identifier");
+        options.with_document(id.to_owned(), document);
+    }
+    options.compile(&schema).expect("local job schema compiles")
 }
 
 fn load_schema(filename: &str, dir: PathBuf) -> Value {

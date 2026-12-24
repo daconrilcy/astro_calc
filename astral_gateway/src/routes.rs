@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use astral_contracts::{NatalVariant, ProductTier};
 use axum::{
+    body::Bytes,
     extract::State,
+    http::{HeaderMap, StatusCode, Uri},
     response::IntoResponse,
     routing::{get, post},
     Json, Router,
@@ -14,9 +16,11 @@ use tower_http::{timeout::TimeoutLayer, trace::TraceLayer};
 use crate::{
     clients::{HttpCalculatorClient, HttpLlmClient},
     config::AppConfig,
-    contracts::NatalReadingRequestV2,
+    contracts::NatalReadingRequestV3,
+    error::GatewayError,
     horoscope::{GenerateHoroscopeDailyReadingUseCase, GenerateHoroscopePeriodReadingUseCase},
     natal::NatalGatewayPolicy,
+    ports::CalculationAccess,
     state::AppState,
 };
 
@@ -34,45 +38,24 @@ pub fn router_with_timeout(state: AppState, request_timeout: std::time::Duration
         .route("/health", get(health))
         .route("/health/live", get(health))
         .route("/health/ready", get(health_ready))
-        .route("/v2/natal/simplified/free", post(natal_simplified_free))
-        .route(
-            "/v2/natal/simplified/free/inspect",
-            post(natal_simplified_free_inspect),
-        )
-        .route("/v2/natal/simplified/basic", post(natal_simplified_basic))
-        .route(
-            "/v2/natal/simplified/basic/inspect",
-            post(natal_simplified_basic_inspect),
-        )
-        .route(
-            "/v2/natal/simplified/premium",
-            post(natal_simplified_premium),
-        )
-        .route(
-            "/v2/natal/simplified/premium/inspect",
-            post(natal_simplified_premium_inspect),
-        )
-        .route("/v2/natal/full/free", post(natal_full_free))
-        .route("/v2/natal/full/free/inspect", post(natal_full_free_inspect))
-        .route("/v2/natal/full/basic", post(natal_full_basic))
-        .route(
-            "/v2/natal/full/basic/inspect",
-            post(natal_full_basic_inspect),
-        )
-        .route("/v2/natal/full/premium", post(natal_full_premium))
-        .route(
-            "/v2/natal/full/premium/inspect",
-            post(natal_full_premium_inspect),
-        )
-        .route("/v2/horoscope/daily/free", post(horoscope_daily_free))
-        .route("/v2/horoscope/daily/basic", post(horoscope_daily_basic))
-        .route("/v2/horoscope/daily/premium", post(horoscope_daily_premium))
-        .route("/v2/horoscope/period/free", post(horoscope_period_free))
-        .route("/v2/horoscope/period/basic", post(horoscope_period_basic))
-        .route(
-            "/v2/horoscope/period/premium",
-            post(horoscope_period_premium),
-        )
+        .route("/v2/natal/simplified/free", post(natal_route))
+        .route("/v2/natal/simplified/free/inspect", post(natal_route))
+        .route("/v2/natal/simplified/basic", post(natal_route))
+        .route("/v2/natal/simplified/basic/inspect", post(natal_route))
+        .route("/v2/natal/simplified/premium", post(natal_route))
+        .route("/v2/natal/simplified/premium/inspect", post(natal_route))
+        .route("/v2/natal/full/free", post(natal_route))
+        .route("/v2/natal/full/free/inspect", post(natal_route))
+        .route("/v2/natal/full/basic", post(natal_route))
+        .route("/v2/natal/full/basic/inspect", post(natal_route))
+        .route("/v2/natal/full/premium", post(natal_route))
+        .route("/v2/natal/full/premium/inspect", post(natal_route))
+        .route("/v2/horoscope/daily/free", post(horoscope_route))
+        .route("/v2/horoscope/daily/basic", post(horoscope_route))
+        .route("/v2/horoscope/daily/premium", post(horoscope_route))
+        .route("/v2/horoscope/period/free", post(horoscope_route))
+        .route("/v2/horoscope/period/basic", post(horoscope_route))
+        .route("/v2/horoscope/period/premium", post(horoscope_route))
         .with_state(state)
         .layer(TraceLayer::new_for_http())
         .layer(TimeoutLayer::with_status_code(
@@ -89,234 +72,139 @@ async fn health_ready() -> impl IntoResponse {
     Json(json!({ "status": "ready", "service": "astral_gateway" }))
 }
 
-async fn natal_simplified_free(
+async fn natal_route(
     State(state): State<AppState>,
-    Json(request): Json<NatalReadingRequestV2>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    natal_handler(state, NatalVariant::Simplified, ProductTier::Free, request).await
-}
-
-async fn natal_simplified_free_inspect(
-    State(state): State<AppState>,
-    Json(request): Json<NatalReadingRequestV2>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    natal_inspect_handler(state, NatalVariant::Simplified, ProductTier::Free, request).await
-}
-
-async fn natal_simplified_basic(
-    State(state): State<AppState>,
-    Json(request): Json<NatalReadingRequestV2>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    natal_handler(state, NatalVariant::Simplified, ProductTier::Basic, request).await
-}
-
-async fn natal_simplified_basic_inspect(
-    State(state): State<AppState>,
-    Json(request): Json<NatalReadingRequestV2>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    natal_inspect_handler(state, NatalVariant::Simplified, ProductTier::Basic, request).await
-}
-
-async fn natal_simplified_premium(
-    State(state): State<AppState>,
-    Json(request): Json<NatalReadingRequestV2>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    natal_handler(
-        state,
-        NatalVariant::Simplified,
-        ProductTier::Premium,
-        request,
-    )
-    .await
-}
-
-async fn natal_simplified_premium_inspect(
-    State(state): State<AppState>,
-    Json(request): Json<NatalReadingRequestV2>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    natal_inspect_handler(
-        state,
-        NatalVariant::Simplified,
-        ProductTier::Premium,
-        request,
-    )
-    .await
-}
-
-async fn natal_full_free(
-    State(state): State<AppState>,
-    Json(request): Json<NatalReadingRequestV2>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    natal_handler(state, NatalVariant::Full, ProductTier::Free, request).await
-}
-
-async fn natal_full_free_inspect(
-    State(state): State<AppState>,
-    Json(request): Json<NatalReadingRequestV2>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    natal_inspect_handler(state, NatalVariant::Full, ProductTier::Free, request).await
-}
-
-async fn natal_full_basic(
-    State(state): State<AppState>,
-    Json(request): Json<NatalReadingRequestV2>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    natal_handler(state, NatalVariant::Full, ProductTier::Basic, request).await
-}
-
-async fn natal_full_basic_inspect(
-    State(state): State<AppState>,
-    Json(request): Json<NatalReadingRequestV2>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    natal_inspect_handler(state, NatalVariant::Full, ProductTier::Basic, request).await
-}
-
-async fn natal_full_premium(
-    State(state): State<AppState>,
-    Json(request): Json<NatalReadingRequestV2>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    natal_handler(state, NatalVariant::Full, ProductTier::Premium, request).await
-}
-
-async fn natal_full_premium_inspect(
-    State(state): State<AppState>,
-    Json(request): Json<NatalReadingRequestV2>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    natal_inspect_handler(state, NatalVariant::Full, ProductTier::Premium, request).await
-}
-
-async fn horoscope_daily_free(
-    State(state): State<AppState>,
-    Json(request): Json<serde_json::Value>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    horoscope_daily_handler(
-        state,
-        astral_contracts::HOROSCOPE_FREE_DAILY_SERVICE_CODE,
-        request,
-    )
-    .await
-}
-
-async fn horoscope_daily_basic(
-    State(state): State<AppState>,
-    Json(request): Json<serde_json::Value>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    horoscope_daily_handler(
-        state,
-        astral_contracts::HOROSCOPE_BASIC_DAILY_NATAL_SERVICE_CODE,
-        request,
-    )
-    .await
-}
-
-async fn horoscope_daily_premium(
-    State(state): State<AppState>,
-    Json(request): Json<serde_json::Value>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    horoscope_daily_handler(
-        state,
-        astral_contracts::HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE,
-        request,
-    )
-    .await
-}
-
-async fn horoscope_period_free(
-    State(state): State<AppState>,
-    Json(request): Json<serde_json::Value>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    horoscope_period_handler(
-        state,
-        astral_contracts::HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE,
-        request,
-    )
-    .await
-}
-
-async fn horoscope_period_basic(
-    State(state): State<AppState>,
-    Json(request): Json<serde_json::Value>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    horoscope_period_handler(
-        state,
-        astral_contracts::HOROSCOPE_BASIC_NEXT_7_DAYS_NATAL_SERVICE_CODE,
-        request,
-    )
-    .await
-}
-
-async fn horoscope_period_premium(
-    State(state): State<AppState>,
-    Json(request): Json<serde_json::Value>,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    horoscope_period_handler(
-        state,
-        astral_contracts::HOROSCOPE_PREMIUM_NEXT_7_DAYS_NATAL_SERVICE_CODE,
-        request,
-    )
-    .await
-}
-
-async fn natal_handler(
-    state: AppState,
-    variant: NatalVariant,
-    tier: ProductTier,
-    request: NatalReadingRequestV2,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    let response = state
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<impl IntoResponse, GatewayError> {
+    let path = uri.path();
+    let parts: Vec<_> = path.split('/').collect();
+    let variant = match parts.get(3) {
+        Some(&"full") => NatalVariant::Full,
+        Some(&"simplified") => NatalVariant::Simplified,
+        _ => return Err(GatewayError::bad_request("Invalid natal route.")),
+    };
+    let tier = match parts.get(4) {
+        Some(&"free") => ProductTier::Free,
+        Some(&"basic") => ProductTier::Basic,
+        Some(&"premium") => ProductTier::Premium,
+        _ => return Err(GatewayError::bad_request("Invalid natal route.")),
+    };
+    let value: serde_json::Value = serde_json::from_slice(&body)
+        .map_err(|_| GatewayError::bad_request("INVALID_REQUEST_STRUCTURE"))?;
+    let version = value
+        .get("request_contract_version")
+        .and_then(serde_json::Value::as_str);
+    if version.is_some_and(|v| v != "natal_reading_request_v3")
+        || (version.is_none()
+            && value.get("context").is_some()
+            && value.get("birth").is_some()
+            && value.get("astrology_profile").is_none())
+    {
+        return Err(GatewayError::MigrationRequired);
+    }
+    let request: NatalReadingRequestV3 = serde_json::from_value(value)
+        .map_err(|_| GatewayError::bad_request("INVALID_REQUEST_STRUCTURE"))?;
+    let access = calculation_access(&headers)?;
+    if access.resume
+        && matches!(
+            request.birth.precision,
+            astral_contracts::CivilPrecision::Exact { .. }
+        )
+    {
+        return Err(GatewayError::bad_request(
+            "Resume is only available for a calculation window.",
+        ));
+    }
+    let result = state
         .natal_use_case()
-        .execute(NatalGatewayPolicy { variant, tier }, request)
+        .run(
+            NatalGatewayPolicy { variant, tier },
+            request,
+            access,
+            path,
+            parts.get(5) == Some(&"inspect"),
+        )
         .await?;
-    let payload = serde_json::to_value(response).map_err(|err| {
-        crate::error::GatewayError::Internal(format!("serialization failed: {err}"))
-    })?;
-    Ok(Json(payload))
+    let status = if result["contract_version"] == "natal_calculation_progress_v1" {
+        StatusCode::ACCEPTED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(result)))
 }
 
-async fn natal_inspect_handler(
-    state: AppState,
-    variant: NatalVariant,
-    tier: ProductTier,
-    request: NatalReadingRequestV2,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    let response = state
-        .natal_use_case()
-        .inspect(NatalGatewayPolicy { variant, tier }, request)
-        .await?;
-    let payload = serde_json::to_value(response).map_err(|err| {
-        crate::error::GatewayError::Internal(format!("serialization failed: {err}"))
-    })?;
-    Ok(Json(payload))
+fn calculation_access(headers: &HeaderMap) -> Result<CalculationAccess, GatewayError> {
+    fn single<'a>(headers: &'a HeaderMap, name: &'static str) -> Option<&'a str> {
+        let mut values = headers.get_all(name).iter();
+        let value = values.next()?.to_str().ok()?;
+        values.next().is_none().then_some(value)
+    }
+    let key = single(headers, "idempotency-key")
+        .filter(|s| !s.is_empty() && s.len() <= 128 && s.bytes().all(|c| c.is_ascii_graphic()))
+        .ok_or_else(|| GatewayError::bad_request("Invalid idempotency-key."))?;
+    let secret = single(headers, "x-window-resume-secret")
+        .filter(|s| {
+            (32..=128).contains(&s.len())
+                && s.len() % 2 == 0
+                && s.bytes().all(|c| c.is_ascii_hexdigit())
+        })
+        .ok_or(GatewayError::Unauthorized)?;
+    let resume = if headers.contains_key("x-window-resume") {
+        if single(headers, "x-window-resume") != Some("true") {
+            return Err(GatewayError::bad_request("Invalid resume header."));
+        }
+        true
+    } else {
+        false
+    };
+    Ok(CalculationAccess {
+        idempotency_key: key.into(),
+        resume_secret: secret.into(),
+        resume,
+    })
 }
 
-async fn horoscope_daily_handler(
-    state: AppState,
-    service_code: &str,
-    request: serde_json::Value,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    let response =
-        GenerateHoroscopeDailyReadingUseCase::new(state.calculator.clone(), state.llm.clone())
-            .execute(service_code, request)
-            .await?;
-    let payload = serde_json::to_value(response).map_err(|err| {
-        crate::error::GatewayError::Internal(format!("serialization failed: {err}"))
-    })?;
-    Ok(Json(payload))
-}
-
-async fn horoscope_period_handler(
-    state: AppState,
-    service_code: &str,
-    request: serde_json::Value,
-) -> Result<Json<serde_json::Value>, crate::error::GatewayError> {
-    let response =
-        GenerateHoroscopePeriodReadingUseCase::new(state.calculator.clone(), state.llm.clone())
-            .execute(service_code, request)
-            .await?;
-    let payload = serde_json::to_value(response).map_err(|err| {
-        crate::error::GatewayError::Internal(format!("serialization failed: {err}"))
-    })?;
-    Ok(Json(payload))
+async fn horoscope_route(
+    State(state): State<AppState>,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<serde_json::Value>, GatewayError> {
+    use astral_contracts::*;
+    let (service, period) = match uri.path() {
+        "/v2/horoscope/daily/free" => (HOROSCOPE_FREE_DAILY_SERVICE_CODE, false),
+        "/v2/horoscope/daily/basic" => (HOROSCOPE_BASIC_DAILY_NATAL_SERVICE_CODE, false),
+        "/v2/horoscope/daily/premium" => {
+            (HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE, false)
+        }
+        "/v2/horoscope/period/free" => (HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE, true),
+        "/v2/horoscope/period/basic" => (HOROSCOPE_BASIC_NEXT_7_DAYS_NATAL_SERVICE_CODE, true),
+        "/v2/horoscope/period/premium" => (HOROSCOPE_PREMIUM_NEXT_7_DAYS_NATAL_SERVICE_CODE, true),
+        _ => return Err(GatewayError::bad_request("Invalid horoscope route.")),
+    };
+    let request = serde_json::from_slice(&body)
+        .map_err(|_| GatewayError::bad_request("INVALID_REQUEST_STRUCTURE"))?;
+    crate::horoscope::validate_public_request(service, &request)?;
+    let access = calculation_access(&headers)?;
+    if access.resume {
+        return Err(GatewayError::bad_request(
+            "Horoscopes do not support window resume.",
+        ));
+    }
+    let response = if period {
+        GenerateHoroscopePeriodReadingUseCase::new(state.calculator, state.llm)
+            .execute(service, request, &access)
+            .await?
+    } else {
+        GenerateHoroscopeDailyReadingUseCase::new(state.calculator, state.llm)
+            .execute(service, request, &access)
+            .await?
+    };
+    Ok(Json(serde_json::to_value(response).map_err(|_| {
+        GatewayError::Internal("serialization failed".into())
+    })?))
 }
 
 pub async fn serve(config: AppConfig) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {

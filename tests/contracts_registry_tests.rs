@@ -55,18 +55,18 @@ fn horoscope_descriptor_lookup_matches_expected_contracts() {
     );
     assert_eq!(
         daily.contracts.public_request_contract,
-        "horoscope_daily_request_v2"
+        "horoscope_daily_natal_request_v3"
     );
     assert_eq!(
         daily.contracts.calculator_request_contract,
-        "horoscope_calculation_request"
+        "horoscope_calculation_request_v2"
     );
 
     let period = horoscope_service_descriptor(HOROSCOPE_PREMIUM_NEXT_7_DAYS_NATAL_SERVICE_CODE)
         .expect("period");
     assert_eq!(
         period.contracts.public_request_contract,
-        "horoscope_period_request_v2"
+        "horoscope_period_natal_request_v3"
     );
     assert_eq!(
         period.contracts.llm_request_contract,
@@ -75,10 +75,12 @@ fn horoscope_descriptor_lookup_matches_expected_contracts() {
 }
 
 #[test]
-fn horoscope_registry_is_unique_and_complete_for_v2_contracts() {
+fn horoscope_registry_is_unique_and_complete_for_current_contracts() {
     let expected = [
-        "horoscope_daily_request_v2",
-        "horoscope_period_request_v2",
+        "horoscope_daily_natal_request_v3",
+        "horoscope_basic_daily_natal_request_v3",
+        "horoscope_premium_daily_local_request_v3",
+        "horoscope_period_natal_request_v3",
         "horoscope_response",
         "horoscope_period_response",
     ];
@@ -105,9 +107,14 @@ fn common_and_public_contract_files_exist_and_parse() {
     let files = [
         root.join("contracts/common/request_context_common_v1.schema.json"),
         root.join("contracts/common/location_common_v1.schema.json"),
-        root.join("contracts/common/birth_input_common_v1.schema.json"),
-        root.join("contracts/public/natal_reading_request_v2.schema.json"),
-        root.join("contracts/public/natal_reading_response_v2.schema.json"),
+        root.join("contracts/common/birth_input_common_v2.schema.json"),
+        root.join("contracts/public/natal_reading_request_v3.schema.json"),
+        root.join("contracts/public/natal_reading_response_v3.schema.json"),
+        root.join("contracts/public/natal_calculation_progress_v1.schema.json"),
+        root.join("contracts/llm/horoscope_daily_natal_request_v3.schema.json"),
+        root.join("contracts/llm/horoscope_basic_daily_natal_request_v3.schema.json"),
+        root.join("contracts/llm/horoscope_premium_daily_local_request_v3.schema.json"),
+        root.join("contracts/llm/horoscope_period_natal_request_v3.schema.json"),
     ];
 
     for path in files {

@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "horoscope_premium_daily_local_request_v3",
+  "type": "object",
+  "required": [
+    "request_contract_version",
+    "astrology_profile",
+    "reference_version_id",
+    "date",
+    "timezone",
+    "target_language",
+    "chart_calculation_id",
+    "location",
+    "house_system"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "date": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "timezone": {
+      "type": "string",
+      "minLength": 1,
+      "examples": [
+        "Europe/Paris"
+      ]
+    },
+    "target_language": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 8,
+      "examples": [
+        "fr"
+      ]
+    },
+    "chart_calculation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "location": {
+      "type": "object",
+      "required": [
+        "latitude",
+        "longitude"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "latitude": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "longitude": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "audience_level": {
+      "type": "string",
+      "enum": [
+        "general",
+        "beginner",
+        "intermediate",
+        "expert"
+      ],
+      "default": "general"
+    },
+    "detail_level": {
+      "type": "string",
+      "enum": [
+        "premium_rich"
+      ],
+      "default": "premium_rich"
+    },
+    "request_contract_version": {
+      "const": "horoscope_premium_daily_local_request_v3"
+    },
+    "astrology_profile": {
+      "enum": [
+        "traditional",
+        "modern"
+      ]
+    },
+    "reference_version_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "offsets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer"
+      }
+    },
+    "house_system": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "$id": "https://astral-calculation.local/contracts/llm/horoscope_premium_daily_local_request_v3.schema.json"
+}

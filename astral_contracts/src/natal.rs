@@ -3,6 +3,26 @@ use serde::{Deserialize, Serialize};
 
 use crate::ProductTier;
 
+pub const FULL_SCHEMA: &str =
+    include_str!("../../contracts/calculator/astro_engine_response_v2.schema.json");
+pub const SIMPLE_SCHEMA: &str =
+    include_str!("../../contracts/calculator/astro_simplified_natal_response_v2.schema.json");
+pub const FACTS_SCHEMA: &str =
+    include_str!("../../contracts/calculator/natal_facts_v1.schema.json");
+pub const STRUCTURED_SCHEMA: &str =
+    include_str!("../../contracts/calculator/natal_structured_v14.schema.json");
+pub const PROJECTION_SCHEMA: &str =
+    include_str!("../../contracts/calculator/llm_projection_natal_v1.schema.json");
+pub const READING_RESPONSE_SCHEMA: &str =
+    include_str!("../../contracts/llm/generate_reading_response_v1.schema.json");
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AstrologyProfile {
+    Traditional,
+    Modern,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum NatalVariant {
@@ -53,3 +73,5 @@ impl NatalProductCode {
         }
     }
 }
+
+pub mod identity;

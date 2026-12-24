@@ -84,6 +84,9 @@ fn integration_schemas_exist_and_parse() {
         "integration_job_request_v1.schema.json",
         "integration_job_response_v1.schema.json",
         "integration_job_status_v1.schema.json",
+        "integration_job_request_v2.schema.json",
+        "integration_job_response_v2.schema.json",
+        "integration_job_status_v2.schema.json",
         "integration_service_v1.schema.json",
         "integration_service_contract_v1.schema.json",
     ];
@@ -182,7 +185,7 @@ fn seed_integration_services_loads_natal_simplified_active() {
     assert!(simplified.supports_async);
     assert_eq!(
         simplified.payload_contract,
-        "astro_simplified_natal_request_v1"
+        "astro_simplified_natal_request_v2"
     );
 }
 
@@ -234,9 +237,58 @@ fn natal_premium_full_natal_beta_in_seed() {
 }
 
 #[test]
-fn natal_simplified_supports_mercure_in_seed() {
+fn calculation_services_require_private_jobs_in_seed() {
     let services = load_seed_services();
-    assert!(services.get("natal_simplified").unwrap().supports_mercure);
+    let protected: Vec<_> = services.values().filter(|s| !s.is_from_payload()).collect();
+    assert_eq!(protected.len(), 11);
+    for service in protected {
+        assert!(!service.supports_mercure, "{}", service.service_code);
+        assert_eq!(
+            service.service_request_contract,
+            "integration_job_request_v2"
+        );
+        assert_eq!(
+            service.service_response_contract,
+            "integration_job_status_v2"
+        );
+        assert!(service.sync_endpoint.is_none());
+        assert!(!service.supports_sync_legacy);
+    }
+}
+
+#[test]
+fn protected_catalog_examples_match_published_payload_versions() {
+    let services = load_seed_services();
+    for service in services.values().filter(|s| !s.is_from_payload()) {
+        let example = service.example_request_json.as_ref().expect("example");
+        assert_eq!(example["contract_version"], "integration_job_request_v2");
+        assert_eq!(example["service_code"], service.service_code);
+        assert!(example.get("idempotency_key").is_none());
+        let payload = &example["payload"];
+        assert_eq!(
+            payload["request_contract_version"],
+            service.payload_contract
+        );
+        let (directory, selection) = if service.service_code.starts_with("natal_") {
+            assert_eq!(payload["calculation_type"], "natal");
+            ("calculator", &payload["request"]["selection"])
+        } else {
+            ("llm", payload)
+        };
+        assert_eq!(selection["astrology_profile"], "traditional");
+        assert_eq!(selection["reference_version_id"], 2);
+        let path = repo_root().join(format!(
+            "contracts/{directory}/{}.schema.json",
+            service.payload_contract
+        ));
+        let schema: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(path).expect("payload schema")).expect("json");
+        assert_eq!(schema["title"], service.payload_contract);
+        assert_eq!(
+            schema["properties"]["request_contract_version"]["const"],
+            service.payload_contract
+        );
+    }
 }
 
 #[test]
@@ -247,7 +299,10 @@ fn premium_next_7_days_catalog_exposes_v2_ui_entry_without_contract_change() {
         .expect("horoscope_premium_next_7_days_natal in seed");
 
     assert_eq!(premium.label_fr, "Horoscope Premium 7 prochains jours V2");
-    assert_eq!(premium.payload_contract, "horoscope_period_natal_request");
+    assert_eq!(
+        premium.payload_contract,
+        "horoscope_period_natal_request_v3"
+    );
     assert_eq!(premium.reading_output_contract, "horoscope_period_response");
     assert_eq!(premium.availability, ServiceAvailability::Beta);
     assert_eq!(premium.sort_order, 240);

@@ -1,0 +1,19 @@
+[package]
+name = "calculation_support"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+astral_calculator = { path = "../../astral_calculator", features = ["swisseph-engine", "test-utils"] }
+astral_calculator_http = { path = "../../astral_calculator_http" }
+axum.workspace = true
+sqlx.workspace = true
+tokio = { workspace = true, features = ["net"] }
+astral_llm_application = { path = "../../astral_llm/crates/astral_llm_application" }
+astral_llm_providers = { path = "../../astral_llm/crates/astral_llm_providers" }
+astral_llm_domain = { path = "../../astral_llm/crates/astral_llm_domain" }
+async-trait.workspace = true
+serde_json.workspace = true
+astral_llm_api = { path = "../../astral_llm/crates/astral_llm_api" }
+astral_llm_infra = { path = "../../astral_llm/crates/astral_llm_infra" }

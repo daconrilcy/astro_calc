@@ -317,10 +317,33 @@ pub(crate) fn candidate_runtime_error(error: astral_calculator::runtime::Runtime
         E::RunningCalculationInProgress { .. } => StatusCode::CONFLICT,
         E::Json(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
-    error_response(
-        status,
-        code,
-        action,
-        Some(json!({"field": field, "action": action})),
-    )
+    let mut details = json!({"field": field, "action": action});
+    if let E::EphemerisUnavailable(message) = &error {
+        if let Some(filename) = missing_swiss_filename(message) {
+            details["source_file"] = json!(filename);
+        }
+    }
+    error_response(status, code, action, Some(details))
+}
+
+/// Accept only the native diagnostic format and a Swiss source basename.
+fn missing_swiss_filename(message: &str) -> Option<&str> {
+    let (name, flags) = message
+        .strip_prefix("required ")?
+        .split_once(" unavailable (native flags ")?;
+    flags
+        .strip_suffix("); check ephemeris files")?
+        .parse::<i32>()
+        .ok()?;
+    let stem = name.strip_suffix(".se1")?;
+    let (family, block) = stem.split_at_checked(5)?;
+    if !matches!(
+        family,
+        "sepl_" | "seplm" | "semo_" | "semom" | "seas_" | "seasm"
+    ) || block.len() != 2
+        || !block.bytes().all(|c| c.is_ascii_digit())
+    {
+        return None;
+    }
+    Some(name)
 }

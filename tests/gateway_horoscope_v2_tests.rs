@@ -1,301 +1,257 @@
-use std::{
-    fs,
-    path::PathBuf,
-    sync::{Arc, Mutex},
-};
+mod gateway_horoscope_setup;
 
-use astral_gateway::{
-    horoscope::{GenerateHoroscopeDailyReadingUseCase, GenerateHoroscopePeriodReadingUseCase},
-    ports::{CalculatorPort, LlmPort},
-};
-use async_trait::async_trait;
+use axum::http::StatusCode;
+use gateway_horoscope_setup::Harness;
 use serde_json::{json, Value};
 
-struct FixtureCalculator {
-    daily: Value,
-    period: Value,
-}
-
-#[async_trait]
-impl CalculatorPort for FixtureCalculator {
-    async fn calculate_simplified_natal(
-        &self,
-        _request: &Value,
-    ) -> Result<Value, astral_gateway::error::GatewayError> {
-        unreachable!()
-    }
-
-    async fn calculate_full_natal(
-        &self,
-        _request: &Value,
-    ) -> Result<Value, astral_gateway::error::GatewayError> {
-        unreachable!()
-    }
-
-    async fn calculate_horoscope_daily_natal(
-        &self,
-        _request: &Value,
-    ) -> Result<Value, astral_gateway::error::GatewayError> {
-        Ok(self.daily.clone())
-    }
-
-    async fn calculate_horoscope_period_natal(
-        &self,
-        _request: &Value,
-    ) -> Result<Value, astral_gateway::error::GatewayError> {
-        Ok(self.period.clone())
+fn service(variant: &str, tier: &str) -> &'static str {
+    match (variant, tier) {
+        ("daily", "free") => astral_contracts::HOROSCOPE_FREE_DAILY_SERVICE_CODE,
+        ("daily", "basic") => astral_contracts::HOROSCOPE_BASIC_DAILY_NATAL_SERVICE_CODE,
+        ("daily", "premium") => {
+            astral_contracts::HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE
+        }
+        ("period", "free") => astral_contracts::HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE,
+        ("period", "basic") => astral_contracts::HOROSCOPE_BASIC_NEXT_7_DAYS_NATAL_SERVICE_CODE,
+        ("period", "premium") => astral_contracts::HOROSCOPE_PREMIUM_NEXT_7_DAYS_NATAL_SERVICE_CODE,
+        _ => unreachable!(),
     }
 }
 
-struct FixtureLlm {
-    daily: Value,
-    period: Value,
-    captured_daily_request: Mutex<Option<Value>>,
-    captured_period_request: Mutex<Option<Value>>,
+fn instants(facts: &Value) -> Vec<&Value> {
+    facts["days"]
+        .as_object()
+        .expect("days by date")
+        .values()
+        .flat_map(|day| day.as_object().unwrap().values())
+        .flat_map(|instant| instant.as_object().unwrap().values())
+        .collect()
 }
 
-#[async_trait]
-impl LlmPort for FixtureLlm {
-    async fn generate_reading(
-        &self,
-        _request: &Value,
-    ) -> Result<Value, astral_gateway::error::GatewayError> {
-        unreachable!()
+fn assert_facts(response: &Value, request: &Value, variant: &str, tier: &str) {
+    let calculation = &response["calculation"];
+    assert_eq!(
+        calculation["contract_version"],
+        if variant == "daily" {
+            "horoscope_calculation_response_v2"
+        } else {
+            "horoscope_period_calculation_response_v2"
+        }
+    );
+    let facts = &calculation["facts"];
+    assert_eq!(facts["astrology_profile"], request["astrology_profile"]);
+    assert_eq!(
+        facts["reference_version_id"],
+        request["reference_version_id"]
+    );
+    assert_instants(facts, variant, tier);
+    if variant == "period" && tier == "basic" {
+        assert_mars_uranus_witness(facts);
     }
+    assert!(calculation["projection"].is_object());
+}
 
-    async fn build_horoscope_daily_calculation_request(
-        &self,
-        request: &Value,
-    ) -> Result<Value, astral_gateway::error::GatewayError> {
-        Ok(serde_json::json!({
-            "contract_version": "horoscope_calculation_request",
-            "service_code": request.get("service_code").cloned().unwrap_or(Value::Null),
-            "period": {
-                "date": request.pointer("/public_request/date").cloned().unwrap_or(Value::Null),
-                "timezone": request.pointer("/public_request/timezone").cloned().unwrap_or(Value::Null)
-            },
-            "chart_calculation_id": request.pointer("/public_request/chart_calculation_id").cloned().unwrap_or(Value::Null),
-            "slots": []
-        }))
-    }
-
-    async fn build_horoscope_period_calculation_request(
-        &self,
-        request: &Value,
-    ) -> Result<Value, astral_gateway::error::GatewayError> {
-        Ok(serde_json::json!({
-            "contract_version": "horoscope_period_calculation_request",
-            "service_code": request.get("service_code").cloned().unwrap_or(Value::Null),
-            "chart_calculation_id": request.pointer("/public_request/chart_calculation_id").cloned().unwrap_or(Value::Null),
-            "period_resolution": {},
-            "scan_plan": { "snapshots": [] }
-        }))
-    }
-
-    async fn render_horoscope_daily_gateway(
-        &self,
-        request: &Value,
-    ) -> Result<Value, astral_gateway::error::GatewayError> {
-        *self
-            .captured_daily_request
-            .lock()
-            .expect("daily request lock") = Some(request.clone());
-        Ok(json!({
-            "llm_request": request,
-            "reading": self.daily
-        }))
-    }
-
-    async fn render_horoscope_period_gateway(
-        &self,
-        request: &Value,
-    ) -> Result<Value, astral_gateway::error::GatewayError> {
-        *self
-            .captured_period_request
-            .lock()
-            .expect("period request lock") = Some(request.clone());
-        Ok(json!({
-            "llm_request": request,
-            "reading": self.period,
-            "period_editorial_audit": {
-                "warnings": []
+async fn exercise_routes(variant: &str) {
+    let harness = Harness::new().await;
+    for school in ["traditional", "modern"] {
+        let chart = harness.chart(school).await;
+        {
+            for tier in ["free", "basic", "premium"] {
+                let path = format!("/v2/horoscope/{variant}/{tier}");
+                let request = harness.request(school, &chart, variant, tier);
+                let before = harness.renders();
+                let (status, response) = harness.post(&path, &request).await;
+                assert_eq!(
+                    status,
+                    StatusCode::OK,
+                    "{path} {school}: {:?}",
+                    response.get("error")
+                );
+                assert_eq!(harness.renders(), before + 1);
+                assert_response(&response, &request, variant, tier);
             }
-        }))
+        }
+        let other = if school == "traditional" {
+            "modern"
+        } else {
+            "traditional"
+        };
+        let request = harness.request(other, &chart, "daily", "basic");
+        let before = harness.renders();
+        let (status, body) = harness.post("/v2/horoscope/daily/basic", &request).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(harness.renders(), before);
     }
+    assert_eq!(harness.leaks(), 0);
+}
 
-    async fn get_run_audit(
-        &self,
-        run_id: &str,
-    ) -> Result<Value, astral_gateway::error::GatewayError> {
-        Ok(serde_json::json!({
-            "run_id": run_id,
-            "token_usage": {
-                "summary": {
-                    "input_tokens": 42,
-                    "output_tokens": 314,
-                    "cache_tokens": 12,
-                    "reasoning_tokens": 8
-                },
-                "cost": {
-                    "currency": "USD",
-                    "estimated_total": 0.001234
-                }
-            },
-            "steps": [
-                {
-                    "step_type": "writer",
-                    "status": "completed",
-                    "provider": "openai",
-                    "model": "gpt-5-mini",
-                    "latency_ms": 1200,
-                    "token_usage": {
-                        "summary": {
-                            "input_tokens": 42,
-                            "output_tokens": 314,
-                            "cache_tokens": 12,
-                            "reasoning_tokens": 8
-                        }
-                    }
-                }
-            ]
-        }))
+#[tokio::test]
+async fn premium_local_geography_changes_houses_and_preserves_sky() {
+    let harness = Harness::new().await;
+    let chart = harness.chart("traditional").await;
+    let mut request = harness.request("traditional", &chart, "daily", "premium");
+    let (status, paris) = harness.post("/v2/horoscope/daily/premium", &request).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "error {:?}, renders {}",
+        paris.get("error"),
+        harness.renders()
+    );
+    request["location"] = json!({"latitude": -33.8688, "longitude": 151.2093, "label": "Sydney"});
+    let (status, sydney) = harness.post("/v2/horoscope/daily/premium", &request).await;
+    assert_eq!(status, StatusCode::OK, "{:?}", sydney.get("error"));
+    assert_facts(&sydney, &request, "daily", "premium");
+    let a = instants(&paris["calculation"]["facts"]);
+    let b = instants(&sydney["calculation"]["facts"]);
+    assert_eq!(a.len(), b.len());
+    for (left, right) in a.iter().zip(b.iter()) {
+        assert_eq!(left["instant_utc"], right["instant_utc"]);
+        assert_eq!(left["positions"], right["positions"]);
+        assert_eq!(left["sky_aspects"], right["sky_aspects"]);
+        assert_eq!(left["natal_transits"], right["natal_transits"]);
+        assert_ne!(left["local_chart"], right["local_chart"]);
+    }
+    assert_eq!(harness.leaks(), 0);
+}
+
+#[tokio::test]
+async fn legacy_malformed_and_wrong_tier_are_refused_before_rendering() {
+    let harness = Harness::new().await;
+    let chart = harness.chart("traditional").await;
+    let request = harness.request("traditional", &chart, "daily", "basic");
+    let mut legacy = request.clone();
+    legacy["request_contract_version"] = json!("horoscope_basic_daily_natal_request_v2");
+    let mut malformed = request.clone();
+    malformed["reference_version_id"] = json!("invalid");
+    let before = harness.renders();
+    for (body, expected) in [
+        (legacy, StatusCode::UNPROCESSABLE_ENTITY),
+        (malformed, StatusCode::BAD_REQUEST),
+    ] {
+        let (status, result) = harness.post("/v2/horoscope/daily/basic", &body).await;
+        assert_eq!(status, expected, "{result}");
+        if expected == StatusCode::UNPROCESSABLE_ENTITY {
+            assert_eq!(result["error"]["code"], "CONTRACT_MIGRATION_REQUIRED");
+            let message = result["error"]["message"].as_str().unwrap();
+            assert!(message.contains("horoscope_basic_daily_natal_request_v3"));
+            assert!(!message.contains("natal_reading_request_v3"));
+        }
+    }
+    let (status, result) = harness.post("/v2/horoscope/daily/free", &request).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{result}");
+    assert_eq!(harness.renders(), before);
+    assert_eq!(harness.leaks(), 0);
+}
+
+fn assert_instants(facts: &Value, variant: &str, tier: &str) {
+    let instants = instants(facts);
+    let expected = match (variant, tier) {
+        ("daily", "premium") => 12,
+        ("daily", "basic") => 3,
+        ("daily", _) => 1,
+        ("period", "premium") => 28,
+        ("period", _) => 7,
+        _ => unreachable!(),
+    };
+    assert_eq!(instants.len(), expected, "{variant} {tier}");
+    for instant in instants {
+        assert_transit_bodies(instant);
+        assert_eq!(instant["natal_targets"].as_array().unwrap().len(), 14);
+        assert!(instant["sky_aspects"].is_array());
+        assert!(instant["natal_transits"].is_array());
+        assert!(instant["instant_utc"].as_str().unwrap().ends_with('Z'));
+        if variant == "daily" && tier == "premium" {
+            let local = &instant["local_chart"];
+            assert_eq!(local["angles"].as_array().unwrap().len(), 4);
+            assert_eq!(local["house_cusps"].as_array().unwrap().len(), 12);
+            assert!(!instant["local_house_placements"]
+                .as_array()
+                .unwrap()
+                .is_empty());
+        }
     }
 }
 
 #[tokio::test]
-async fn gateway_daily_basic_uses_calculator_then_llm() {
-    let calculator = Arc::new(FixtureCalculator {
-        daily: read_golden("horoscope_calculation_response_basic_daily_paris_1990.json"),
-        period: Value::Null,
-    });
-    let llm = Arc::new(FixtureLlm {
-        daily: read_golden("horoscope_response_basic_daily_fake.json"),
-        period: Value::Null,
-        captured_daily_request: Mutex::new(None),
-        captured_period_request: Mutex::new(None),
-    });
-    let use_case = GenerateHoroscopeDailyReadingUseCase::new(calculator, llm.clone());
-
-    let response = use_case
-        .execute(
-            astral_contracts::HOROSCOPE_BASIC_DAILY_NATAL_SERVICE_CODE,
-            json!({
-                "date": "1990-06-15",
-                "timezone": "Europe/Paris",
-                "target_language": "fr",
-                "chart_calculation_id": "123",
-                "audience_level": "general"
-            }),
+async fn another_secret_cannot_read_the_same_chart() {
+    let harness = Harness::new().await;
+    let chart = harness.chart("traditional").await;
+    let request = harness.request("traditional", &chart, "daily", "basic");
+    let before = harness.renders();
+    let (status, body) = harness
+        .post_with_secret(
+            "/v2/horoscope/daily/basic",
+            &request,
+            "fedcba9876543210fedcba9876543210",
         )
-        .await
-        .expect("daily response");
-
-    assert_eq!(response.metadata.variant, "daily");
-    assert_eq!(
-        response.metadata.product_code,
-        astral_contracts::HOROSCOPE_BASIC_DAILY_NATAL_SERVICE_CODE
-    );
-    let debug_run_id = response
-        .debug
-        .as_ref()
-        .and_then(|value| value.get("run_id"))
-        .and_then(Value::as_str)
-        .expect("debug run id");
-    uuid::Uuid::parse_str(debug_run_id).expect("valid uuid");
-    let captured_daily_request = llm
-        .captured_daily_request
-        .lock()
-        .expect("daily request lock");
-    let captured_run_id = captured_daily_request
-        .as_ref()
-        .and_then(|value| value.get("debug_run_id"))
-        .and_then(Value::as_str)
-        .expect("captured debug_run_id");
-    assert_eq!(captured_run_id, debug_run_id);
-    let embedded_audit = response
-        .debug
-        .as_ref()
-        .and_then(|value| value.get("audit"))
-        .and_then(Value::as_object)
-        .expect("embedded audit");
-    assert_eq!(
-        embedded_audit.get("run_id").and_then(Value::as_str),
-        Some(debug_run_id)
-    );
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{:?}", body.get("error"));
+    assert_eq!(harness.renders(), before);
+    assert_eq!(harness.leaks(), 0);
 }
 
 #[tokio::test]
-async fn gateway_period_free_uses_calculator_then_llm() {
-    let calculator = Arc::new(FixtureCalculator {
-        daily: Value::Null,
-        period: read_golden(
-            "horoscope_period_calculation_response_free_next_7_days_paris_1990.json",
-        ),
-    });
-    let llm = Arc::new(FixtureLlm {
-        daily: Value::Null,
-        period: read_golden("horoscope_period_response_free_next_7_days_fake.json"),
-        captured_daily_request: Mutex::new(None),
-        captured_period_request: Mutex::new(None),
-    });
-    let use_case = GenerateHoroscopePeriodReadingUseCase::new(calculator, llm.clone());
-
-    let response = use_case
-        .execute(
-            astral_contracts::HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE,
-            json!({
-                "anchor_date": "1990-06-15",
-                "timezone": "Europe/Paris",
-                "target_language": "fr",
-                "chart_calculation_id": "123",
-                "audience_level": "general"
-            }),
-        )
-        .await
-        .expect("period response");
-
-    assert_eq!(response.metadata.variant, "period");
-    assert_eq!(
-        response.metadata.product_code,
-        astral_contracts::HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE
-    );
-    let debug_run_id = response
-        .debug
-        .as_ref()
-        .and_then(|value| value.get("run_id"))
-        .and_then(Value::as_str)
-        .expect("debug run id");
-    uuid::Uuid::parse_str(debug_run_id).expect("valid uuid");
-    let captured_period_request = llm
-        .captured_period_request
-        .lock()
-        .expect("period request lock");
-    let captured_run_id = captured_period_request
-        .as_ref()
-        .and_then(|value| value.get("debug_run_id"))
-        .and_then(Value::as_str)
-        .expect("captured debug_run_id");
-    assert_eq!(captured_run_id, debug_run_id);
-    let embedded_audit = response
-        .debug
-        .as_ref()
-        .and_then(|value| value.get("audit"))
-        .and_then(Value::as_object)
-        .expect("embedded audit");
-    assert_eq!(
-        embedded_audit.get("run_id").and_then(Value::as_str),
-        Some(debug_run_id)
-    );
+async fn daily_routes_preserve_both_schools() {
+    exercise_routes("daily").await;
 }
 
-fn read_golden(name: &str) -> Value {
-    let path = repo_root().join("tests").join("golden").join(name);
-    serde_json::from_str(&fs::read_to_string(path).expect("read golden")).expect("json")
+#[tokio::test]
+async fn period_routes_preserve_both_schools() {
+    exercise_routes("period").await;
 }
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .canonicalize()
-        .expect("repo root")
+fn assert_mars_uranus_witness(facts: &Value) {
+    let first = instants(facts).into_iter().next().unwrap();
+    assert_eq!(first["instant_utc"], "2026-06-07T10:00:00Z");
+    let position_id = |field: &str, code: &str| {
+        first[field]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|position| position["position"]["object_code"] == code)
+            .unwrap()["position"]["chart_object_id"]
+            .clone()
+    };
+    let mars = position_id("positions", "mars");
+    let uranus = position_id("natal_targets", "uranus");
+    let square = first["natal_transits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|aspect| {
+            let id = aspect["aspect_id"].as_i64().unwrap().to_string();
+            aspect["source_id"] == mars
+                && aspect["target_id"] == uranus
+                && facts["aspect_codes"][id] == "square"
+        })
+        .expect("Mars square natal Uranus");
+    assert!((square["orb_deg"].as_f64().unwrap() - 0.312512).abs() < 0.00001);
+}
+
+fn assert_transit_bodies(instant: &Value) {
+    let mut codes = instant["positions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["position"]["object_code"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    codes.sort_unstable();
+    assert_eq!(codes, ["mars", "moon", "venus"]);
+}
+
+fn assert_response(response: &Value, request: &Value, variant: &str, tier: &str) {
+    assert_eq!(
+        response["metadata"]["contract_version"],
+        "horoscope_reading_response_v3"
+    );
+    assert_eq!(response["metadata"]["product_code"], service(variant, tier));
+    assert_eq!(response["metadata"]["variant"], variant);
+    assert!(response["llm_request"].is_object());
+    assert_eq!(
+        response["llm_request"]["service_code"],
+        service(variant, tier)
+    );
+    assert_eq!(response["reading"]["service_code"], service(variant, tier));
+    assert_facts(response, request, variant, tier);
 }

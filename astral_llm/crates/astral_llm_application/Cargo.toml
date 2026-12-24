@@ -9,7 +9,7 @@ astral_calculator.workspace = true
 astral_llm_domain.workspace = true
 astral_llm_providers.workspace = true
 async-trait.workspace = true
-jsonschema.workspace = true
+jsonschema = { workspace = true, features = ["draft202012"] }
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

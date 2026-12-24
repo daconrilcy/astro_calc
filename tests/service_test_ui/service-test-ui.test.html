@@ -22,7 +22,7 @@
       logs.push(`PASS ${name}`);
     }
 
-    function run() {
+    async function run() {
       const api = window.AstralServiceTestUi;
       const input = {
         birthDate: "1990-06-15",
@@ -31,6 +31,8 @@
         targetDate: "2026-06-09",
         language: "fr",
         audience: "general",
+        astrologyProfile: "traditional",
+        referenceVersionId: 7,
         autoLocation: false,
         location: {
           latitude: 48.8566,
@@ -41,21 +43,24 @@
       };
 
       const natal = api.buildGatewayNatalRequest(input);
+      assert("version natal", natal.request_contract_version === "natal_reading_request_v3");
+      assert("école et référence natales", natal.astrology_profile === "traditional" && natal.reference_version_id === 7);
       assert("payload natal context", natal.context.target_language_code === "fr");
       assert("payload natal birth location", natal.birth.location.latitude === 48.8566);
       assert("payload natal audience general", natal.context.audience_level === "general");
 
-      const calculatorNatal = api.buildCalculatorNatalPayload(input);
-      assert("payload calculator natal contract", calculatorNatal.request_contract_version === "astro_engine_request_v1");
-      assert("payload calculator natal projection", calculatorNatal.projection.level === "compact");
-      assert("payload calculator natal langue", calculatorNatal.projection.language_code === "fr");
-      assert("payload calculator natal heure", calculatorNatal.birth.time === "14:30:00");
+      assert("heure natale exacte", natal.birth.precision.precision === "exact" && natal.birth.precision.time === "14:30:00");
+      assert("heure inconnue", api.buildGatewayNatalRequest({ ...input, birthTime: "" }).birth.precision.precision === "unknown");
+      let missingSelectionRejected = false;
+      try { api.buildGatewayNatalRequest({ ...input, astrologyProfile: "" }); } catch (_) { missingSelectionRejected = true; }
+      assert("sélection obligatoire", missingSelectionRejected);
 
       const daily = api.buildGatewayHoroscopeDailyRequest(input, 123, { tier: "premium" });
       assert("payload horoscope daily id", daily.chart_calculation_id === "123");
       assert("payload horoscope daily date", daily.date === "2026-06-09");
       assert("payload horoscope daily premium location", daily.location.label === "Paris, France");
       assert("payload horoscope daily premium detail", daily.detail_level === "premium_rich");
+      assert("version horoscope premium", daily.request_contract_version === "horoscope_premium_daily_local_request_v3" && daily.house_system === "placidus");
 
       const freeDaily = api.buildGatewayHoroscopeDailyRequest(input, 123, { tier: "free" });
       assert("payload horoscope daily free no location", !Object.prototype.hasOwnProperty.call(freeDaily, "location"));
@@ -65,6 +70,58 @@
       assert("payload horoscope period langue", period.target_language === "fr");
       assert("payload horoscope period code", period.target_language_code === "fr");
       assert("payload horoscope period audience", period.audience_level === "general");
+      assert("version horoscope période", period.request_contract_version === "horoscope_period_natal_request_v3");
+
+      const endpoints = [];
+      for (const service of api.PUBLIC_SERVICES) {
+        endpoints.push(service.endpoint);
+        if (service.frame === "natal") endpoints.push(api.natalInspectorEndpoint(service));
+        if (service.kind === "horoscope_daily") {
+          const request = api.buildGatewayHoroscopeDailyRequest(input, 123, service);
+          assert("sélection quotidienne " + service.tier, request.astrology_profile === "traditional" && request.reference_version_id === 7);
+        }
+      }
+      assert("18 routes et inspections distinctes", new Set(endpoints).size === 18);
+
+      const calls = [];
+      const originalFetch = window.fetch;
+      try {
+        window.fetch = async (path, options) => {
+          calls.push({ path, options });
+          const body = calls.length <= 300 ? {
+            contract_version: "natal_calculation_progress_v1", status: "progress",
+            cursor: calls.length, total: 301, resume: true,
+            resume_instruction: {
+              method: "POST", path: "/v2/natal/full/free", body: "unchanged",
+              headers: ["idempotency-key", "x-window-resume-secret", "x-window-resume"],
+              resume_header_value: "true"
+            }
+          } : { reading_status: "unavailable", calculation: {
+            status: "complete", result: { facts: { observed_seconds: 301 } }
+          } };
+          return {
+            ok: true, status: calls.length <= 300 ? 202 : 200,
+            headers: { get: () => "application/json" }, text: async () => JSON.stringify(body)
+          };
+        };
+        const response = await api.postGateway("/api/gateway/v2/natal/full/free", natal);
+        assert("reprise sans lecture inventée", response.reading_status === "unavailable" && !response.reading);
+        assert("reprise corps identique", calls[0].options.body === calls[1].options.body);
+        assert("reprise conserve clé", calls[0].options.headers["Idempotency-Key"] === calls[1].options.headers["Idempotency-Key"]);
+        assert("reprise conserve secret", calls[0].options.headers["X-Window-Resume-Secret"] === calls[1].options.headers["X-Window-Resume-Secret"]);
+        assert("reprise explicite", calls[1].options.headers["X-Window-Resume"] === "true");
+        assert("plus de 256 blocs", calls.length === 301);
+        assert("tous les blocs conservent la requete", calls.every((call, index) =>
+          call.options.body === calls[0].options.body &&
+          call.options.headers["Idempotency-Key"] === calls[0].options.headers["Idempotency-Key"] &&
+          call.options.headers["X-Window-Resume-Secret"] === calls[0].options.headers["X-Window-Resume-Secret"] &&
+          (index === 0 || call.options.headers["X-Window-Resume"] === "true")));
+        await api.postGateway("/api/gateway/v2/natal/full/free", natal);
+        assert("nouvelle opération", calls[301].options.headers["Idempotency-Key"] !== calls[0].options.headers["Idempotency-Key"]);
+        assert("secret de session", calls[301].options.headers["X-Window-Resume-Secret"] === calls[0].options.headers["X-Window-Resume-Secret"]);
+      } finally {
+        window.fetch = originalFetch;
+      }
 
       assert("code langue supporte", api.supportedTargetLanguageCode("de") === "de");
       assert("code langue non supporte", api.supportedTargetLanguageCode("it") === null);
@@ -210,10 +267,10 @@
           ]
         }
       });
-      assert("usage input", usage.inputTokens === 120);
-      assert("usage output", usage.outputTokens === 450);
-      assert("usage cache", usage.cacheTokens === 30);
-      assert("usage reasoning", usage.reasoningTokens === 12);
+      assert("usage input", usage.inputTokens === "120");
+      assert("usage output", usage.outputTokens === "450");
+      assert("usage cache", usage.cacheTokens === "30");
+      assert("usage reasoning", usage.reasoningTokens === "12");
       assert("usage cost available", usage.costLabel !== "indisponible");
       assert("usage steps detail", usage.steps.length === 1);
 
@@ -342,13 +399,11 @@
       output.textContent = logs.join("\n");
     }
 
-    try {
-      run();
-    } catch (err) {
+    run().catch((err) => {
       output.className = "fail";
       output.textContent = `${logs.join("\n")}\nFAIL ${err.message}`;
       throw err;
-    }
+    });
   </script>
 </body>
 </html>

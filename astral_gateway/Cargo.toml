@@ -38,6 +38,7 @@ path = "../tests/gateway_llm_client_timeout_tests.rs"
 
 [dependencies]
 astral_contracts.workspace = true
+jsonschema = { workspace = true, features = ["draft202012"] }
 async-trait.workspace = true
 axum.workspace = true
 dotenvy.workspace = true
@@ -53,6 +54,8 @@ tracing-subscriber.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+calculation_support = { path = "../tests/calculation_support" }
+sqlx.workspace = true
 tokio.workspace = true
 serde_json.workspace = true
 tower = "0.5"

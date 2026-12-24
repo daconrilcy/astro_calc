@@ -1,6 +1,10 @@
 use std::process::{Command, Output};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod calculation_admission_migration_fixture;
+mod calculation_bootstrap_transport;
+mod calculation_job_lease_migration_fixture;
+mod calculation_job_scope_migration_fixture;
 mod calculation_phase_migration_fixture;
 mod calculation_profile_fixture;
 mod calculation_replay_migration_fixture;
@@ -30,6 +34,14 @@ fn success(output: Output) -> String {
 }
 
 fn isolated_container() -> String {
+    if std::env::var_os("ASTRAL_CALCULATION_BOOTSTRAP_TEST_HOST").is_some() {
+        let container = calculation_bootstrap_transport::DIRECT;
+        let identity = success(run(calculation_bootstrap_transport::psql(container, "postgres").args([
+            "-c", "SELECT current_database() || '|' || current_schema() || '|' || current_user || '|' || current_setting('port')",
+        ])));
+        assert_eq!(identity, "postgres|public|postgres|5432");
+        return container.into();
+    }
     let container = std::env::var("ASTRAL_CALCULATION_BOOTSTRAP_CONTAINER")
         .expect("set ASTRAL_CALCULATION_BOOTSTRAP_CONTAINER");
     let port: u16 = std::env::var("ASTRAL_CALCULATION_BOOTSTRAP_PORT")
@@ -70,12 +82,10 @@ struct Database {
 impl Database {
     fn create(container: &str, suffix: &str, nonce: u128) -> Self {
         let name = format!("p1_test_{}_{}_{}", std::process::id(), nonce, suffix);
-        success(
-            Command::new("docker")
-                .args(["exec", container, "createdb", "-U", "postgres", &name])
-                .output()
-                .unwrap(),
-        );
+        success(run(calculation_bootstrap_transport::psql(
+            container, "postgres",
+        )
+        .args(["-c", &format!("CREATE DATABASE {name}")])));
         Self {
             container: container.to_owned(),
             name,
@@ -83,23 +93,7 @@ impl Database {
     }
 
     fn execute_sql(&self, sql: &str) -> Output {
-        run(Command::new("docker").args([
-            "exec",
-            &self.container,
-            "psql",
-            "-X",
-            "-q",
-            "-t",
-            "-A",
-            "-v",
-            "ON_ERROR_STOP=1",
-            "-U",
-            "postgres",
-            "-d",
-            &self.name,
-            "-c",
-            sql,
-        ]))
+        run(calculation_bootstrap_transport::psql(&self.container, &self.name).args(["-c", sql]))
     }
 
     fn sql(&self, sql: &str) -> String {
@@ -115,13 +109,14 @@ impl Database {
     }
 
     fn migrate(&self, revision: &str, options: &[&str]) -> Output {
-        if revision == "004" {
+        if revision != "009" {
             let script = r#"
 import sys
 sys.path.insert(0, 'scripts')
 import import_json_db_to_postgres as m
 files = m.migration_files()
-m.migration_files = lambda: files[:3]
+revision = sys.argv[sys.argv.index('--expected-revision') + 1]
+m.migration_files = lambda: files[:int(revision) - 1]
 sys.argv = ['import_json_db_to_postgres.py', *sys.argv[1:]]
 m.main()
 "#;
@@ -219,15 +214,8 @@ if sys.argv[3] == '002':
 
 impl Drop for Database {
     fn drop(&mut self) {
-        let _ = Command::new("docker")
-            .args([
-                "exec",
-                &self.container,
-                "dropdb",
-                "-U",
-                "postgres",
-                &self.name,
-            ])
+        let _ = calculation_bootstrap_transport::psql(&self.container, "postgres")
+            .args(["-c", &format!("DROP DATABASE {}", self.name)])
             .output();
     }
 }
@@ -521,6 +509,9 @@ fn bootstrap_and_upgrade_are_atomic_and_repeatable() {
     assert!(!missing_profile.status.success());
 
     verify_historical_upgrades(&container, nonce, &revision, &first);
+    calculation_job_scope_migration_fixture::verify(&container, nonce, &revision);
+    calculation_job_lease_migration_fixture::verify(&container, nonce, &revision);
+    calculation_admission_migration_fixture::verify(&container, nonce);
 
     assert_publication_guards(&second);
 

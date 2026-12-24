@@ -22,6 +22,7 @@ pub struct ReferenceStatus {
 /// Detaille les points de controle utilises pour declarer le service pret.
 #[derive(Debug, Clone, Serialize)]
 pub struct ReferenceChecks {
+    pub calculation_revision: bool,
     pub zodiac_signs: bool,
     pub planets: bool,
     pub houses: bool,
@@ -42,16 +43,18 @@ pub async fn check_reference_status(pool: &PgPool) -> ReferenceStatus {
         .await
         .unwrap_or_default();
     let planetary_ready = planetary_sources_ready(&capabilities);
+    let admission_ready = ProjectionRepository::new(pool.clone())
+        .projection_labels_ready()
+        .await
+        .unwrap_or(false);
     let mut checks = ReferenceChecks {
+        calculation_revision: admission_ready,
         zodiac_signs: false,
         planets: false,
         houses: false,
         aspects: false,
         rulesets: false,
-        projection_labels: ProjectionRepository::new(pool.clone())
-            .projection_labels_ready()
-            .await
-            .unwrap_or(false),
+        projection_labels: admission_ready,
         ephemeris_path: Some(planetary_ready),
         ephemeris_capabilities: capabilities,
     };
@@ -68,6 +71,28 @@ pub async fn check_reference_status(pool: &PgPool) -> ReferenceStatus {
         checks.aspects = !aspects.is_empty();
     }
 
+    check_versioned_references(&references, &catalogs, &mut checks).await;
+
+    let ready = checks.calculation_revision
+        && checks.zodiac_signs
+        && checks.planets
+        && checks.houses
+        && checks.aspects
+        && checks.rulesets
+        && checks.projection_labels
+        && checks.ephemeris_path.unwrap_or(false);
+
+    ReferenceStatus {
+        status: if ready { "ready" } else { "degraded" }.to_string(),
+        checks,
+    }
+}
+
+async fn check_versioned_references(
+    references: &ReferenceRepository,
+    catalogs: &CatalogRepository,
+    checks: &mut ReferenceChecks,
+) {
     if let Ok(reference_version_id) = references.default_reference_version_id().await {
         if let Ok(objects) = references.active_chart_objects(reference_version_id).await {
             checks.planets = !objects.is_empty();
@@ -87,19 +112,6 @@ pub async fn check_reference_status(pool: &PgPool) -> ReferenceStatus {
                 checks.rulesets = !rules.is_empty();
             }
         }
-    }
-
-    let ready = checks.zodiac_signs
-        && checks.planets
-        && checks.houses
-        && checks.aspects
-        && checks.rulesets
-        && checks.projection_labels
-        && checks.ephemeris_path.unwrap_or(false);
-
-    ReferenceStatus {
-        status: if ready { "ready" } else { "degraded" }.to_string(),
-        checks,
     }
 }
 
@@ -151,6 +163,7 @@ pub async fn database_ready(pool: &PgPool) -> bool {
 /// Construit le sous-ensemble de verifications expose dans les reponses HTTP.
 pub fn reference_check_details(status: &ReferenceStatus) -> Value {
     json!({
+        "calculation_revision": status.checks.calculation_revision,
         "zodiac_signs": status.checks.zodiac_signs,
         "planets": status.checks.planets,
         "houses": status.checks.houses,

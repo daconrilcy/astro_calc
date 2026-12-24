@@ -1,7 +1,7 @@
 //! Module astral_calculator\src\runtime\mod.rs du moteur astral_calculator.
 
 pub use crate::engine::application::EngineFacadeService;
-pub use crate::engine::{AstroEngineRequest, AstroEngineResponse};
+
 pub use crate::shared::error::RuntimeError;
 
 use std::sync::Arc;
@@ -27,7 +27,7 @@ pub use windows::{build_window_service, WindowService};
 /// Service runtime concret câblé sur PostgreSQL.
 pub type ChartCalculationRuntimeService<E> = EngineFacadeService<
     NatalCalculationService<CalculationRepository, CatalogRepository, ReferenceRepository, E>,
-    SimplifiedNatalService<ReferenceRepository, SimplifiedCatalogRepository, E>,
+    SimplifiedNatalService<SimplifiedCatalogRepository>,
     HoroscopeService<CalculationRepository, HoroscopeRepository, ReferenceRepository, E>,
     ProjectionRepository,
     ReferenceRepository,
@@ -40,7 +40,7 @@ pub fn build_runtime_service<E>(
     options: RuntimeOptions,
 ) -> ChartCalculationRuntimeService<E>
 where
-    E: EphemerisEngine + Send + Sync,
+    E: EphemerisEngine + Send + Sync + 'static,
 {
     let ephemeris = Arc::new(ephemeris);
     let natal = NatalCalculationService::new(
@@ -50,11 +50,7 @@ where
         ephemeris.clone(),
         options,
     );
-    let simplified = SimplifiedNatalService::new(
-        ReferenceRepository::new(pool.clone()),
-        SimplifiedCatalogRepository::new(pool.clone()),
-        ephemeris.clone(),
-    );
+    let simplified = SimplifiedNatalService::new(SimplifiedCatalogRepository::new(pool.clone()));
     let horoscope = HoroscopeService::new(
         CalculationRepository::new(pool.clone()),
         HoroscopeRepository::new(pool.clone()),

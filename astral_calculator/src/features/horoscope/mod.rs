@@ -31,14 +31,4 @@ pub use contracts::{
     HoroscopeScanPlan, HoroscopeSignalThemeMapping, HoroscopeSnapshotRequest,
     HoroscopeSupportedObject, HoroscopeTransitFact,
 };
-pub use daily::{
-    calculate_horoscope_daily, calculate_horoscope_daily_from_transits,
-    calculate_horoscope_daily_natal,
-};
-pub use period::{
-    calculate_horoscope_period, calculate_horoscope_period_from_positions,
-    calculate_horoscope_period_from_transits, calculate_horoscope_period_natal,
-    calculate_horoscope_period_natal_from_positions,
-    calculate_horoscope_period_natal_from_transits, normalize_horoscope_period_request_utc,
-    try_calculate_horoscope_period_from_transits_with_aspects,
-};
+pub use period::normalize_horoscope_period_request_utc;

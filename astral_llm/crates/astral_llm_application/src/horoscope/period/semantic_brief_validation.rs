@@ -40,6 +40,7 @@ pub fn validate_semantic_brief_references_only(value: &Value) -> Result<(), Gene
             ));
         }
     }
+    validate_daily_signal_evidence(value, evidence_items)?;
     validate_semantic_brief_references(
         semantic,
         "",
@@ -119,6 +120,96 @@ pub(crate) fn validate_semantic_brief_references(
             }
         }
         _ => {}
+    }
+    Ok(())
+}
+
+fn validate_daily_signal_evidence(
+    value: &Value,
+    evidence: &[Value],
+) -> Result<(), GenerationError> {
+    let dates = value["period_resolution"]["included_dates"].as_array();
+    let days = value["semantic_brief"]["daily_signal_summary"].as_array();
+    let invalid = || {
+        period_v2_request_error(
+            "HOROSCOPE_PERIOD_WRITER_REQUEST_V2_INVALID_DAILY_SIGNAL",
+            json!({ "field": "semantic_brief.daily_signal_summary" }),
+        )
+    };
+    let (Some(dates), Some(days)) = (dates, days) else {
+        return Err(invalid());
+    };
+    if dates.len() != days.len() {
+        return Err(invalid());
+    }
+    let profile = value["detail_profile_code"].as_str().ok_or_else(invalid)?;
+    if evidence.len() > period_detail_profile(profile)?.max_evidence {
+        return Err(invalid());
+    }
+    for (date, day) in dates.iter().zip(days) {
+        if day["date"] != *date {
+            return Err(invalid());
+        }
+        let keys = day["evidence_keys"].as_array().ok_or_else(invalid)?;
+        let available: Vec<_> = evidence
+            .iter()
+            .filter(|item| item["date"] == *date)
+            .collect();
+        if keys.is_empty() != available.is_empty() {
+            return Err(invalid());
+        }
+        let referenced: Vec<_> = keys
+            .iter()
+            .map(|key| {
+                available
+                    .iter()
+                    .copied()
+                    .find(|item| item["evidence_key"] == *key)
+                    .ok_or_else(invalid)
+            })
+            .collect::<Result<_, _>>()?;
+        for (field, source) in [("theme_codes", "theme_code"), ("tone_codes", "tone_code")] {
+            let codes = day[field].as_array().ok_or_else(invalid)?;
+            if codes.is_empty() != referenced.is_empty()
+                || codes
+                    .iter()
+                    .any(|code| !referenced.iter().any(|item| item[source] == *code))
+            {
+                return Err(invalid());
+            }
+        }
+        if referenced.is_empty() != day["intensity"].is_null() {
+            return Err(invalid());
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_free_period_key_dates(
+    request: &Value,
+    response: &Value,
+) -> Result<(), GenerationError> {
+    for day in response["key_days"].as_array().into_iter().flatten() {
+        let date = day["date"]
+            .as_str()
+            .ok_or_else(|| horoscope_error("HOROSCOPE_PERIOD_EVIDENCE_MISSING"))?;
+        let keys = day["evidence_keys"]
+            .as_array()
+            .ok_or_else(|| horoscope_error("HOROSCOPE_PERIOD_EVIDENCE_MISSING"))?;
+        if keys.is_empty()
+            || keys.iter().any(|key| {
+                !request["evidence"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|item| item["date"] == date && item["evidence_key"] == *key)
+            })
+        {
+            return Err(quality_error(
+                "HOROSCOPE_PERIOD_EVIDENCE_MISSING",
+                json!({ "date": date }),
+            ));
+        }
     }
     Ok(())
 }

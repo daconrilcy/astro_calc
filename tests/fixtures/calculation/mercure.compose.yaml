@@ -1,0 +1,15 @@
+services:
+  mercure:
+    image: dunglas/mercure:v0.16
+    environment:
+      SERVER_NAME: ':80'
+      MERCURE_PUBLISHER_JWT_KEY: p9-t3-recette-publisher-key-0123456789abcdef
+      MERCURE_SUBSCRIBER_JWT_KEY: p9-t3-recette-subscriber-key-abcdef0123456789
+      MERCURE_EXTRA_DIRECTIVES: |
+        cors_origins *
+        anonymous
+    ports:
+      - '127.0.0.1:56209:80'
+    tmpfs:
+      - /data
+      - /config

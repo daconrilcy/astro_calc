@@ -118,9 +118,28 @@ pub(crate) fn window_headers(
         Some("true") => true,
         Some(_) => return Err(error::bad_window_request()),
     };
+    let technical = hash_window_credential("technical-client", expected);
+    let owner = if headers.contains_key("x-window-requester-secret") {
+        Some(valid_secret(headers, "x-window-requester-secret").ok_or_else(error::unauthorized)?)
+    } else {
+        None
+    };
+    let scope_hash = owner.map_or_else(
+        || technical.clone(),
+        |owner| {
+            hash_window_credential(
+                "technical-requester",
+                &format!(
+                    "{technical}:{}",
+                    hash_window_credential("requester-secret", owner)
+                ),
+            )
+        },
+    );
     Ok(WindowHeaders {
         access: astral_calculator::application::ports::WindowAccess {
-            scope_hash: hash_window_credential("technical-client", expected),
+            scope_hash,
+            quota_by_secret: owner.is_none(),
             key_hash: hash_window_credential("idempotency-key", key),
             secret_hash: Some(hash_window_credential("resume-secret", secret)),
         },
@@ -165,10 +184,20 @@ pub(crate) async fn candidate_auth(
     if !token.is_some_and(|token| constant_time_eq(token, expected)) {
         return error::unauthorized();
     }
-    let scope = astral_calculator::application::window_calculation::hash_window_credential(
-        "technical-client",
-        expected,
-    );
+    let hash = astral_calculator::application::window_calculation::hash_window_credential;
+    let technical_scope = hash("technical-client", expected);
+    let scope = if request.headers().contains_key("x-window-resume-secret") {
+        let Some(secret) = valid_secret(request.headers(), "x-window-resume-secret") else {
+            return error::unauthorized();
+        };
+        let secret_hash = hash("resume-secret", secret);
+        hash(
+            "technical-client-with-resume-secret",
+            &format!("{technical_scope}:{secret_hash}"),
+        )
+    } else {
+        technical_scope
+    };
     request.extensions_mut().insert(CandidateAuth { scope });
     next.run(request).await
 }
@@ -185,4 +214,12 @@ pub(crate) fn candidate_idempotency_key(
         })
         .map(|key| Some(key.to_owned()))
         .ok_or_else(error::bad_window_request)
+}
+
+fn valid_secret<'a>(headers: &'a axum::http::HeaderMap, name: &'static str) -> Option<&'a str> {
+    single_header(headers, name).filter(|secret| {
+        (32..=128).contains(&secret.len())
+            && secret.len() % 2 == 0
+            && secret.bytes().all(|c| c.is_ascii_hexdigit())
+    })
 }

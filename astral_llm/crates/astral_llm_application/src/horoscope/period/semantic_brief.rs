@@ -28,10 +28,10 @@ pub fn build_period_writer_request(
         .get("snapshots")
         .and_then(Value::as_array)
         .ok_or_else(|| horoscope_error("HOROSCOPE_PERIOD_CALCULATION_FAILED"))?;
-    let raw_evidence = period_evidence_from_snapshots(snapshots)?
-        .into_iter()
-        .take(detail.max_evidence)
-        .collect::<Vec<_>>();
+    let raw_evidence = select_period_evidence(
+        period_evidence_from_snapshots(snapshots)?,
+        detail.max_evidence,
+    );
     if raw_evidence.is_empty() {
         return Err(horoscope_error("HOROSCOPE_PERIOD_EVIDENCE_MISSING"));
     }
@@ -195,7 +195,15 @@ pub(crate) fn build_period_editorial_arc_v2(included_dates: &[&str]) -> Value {
 }
 pub(crate) fn build_period_editorial_angles_v2(daily_signal_summary: &[Value]) -> Vec<Value> {
     let mut used_angles = HashSet::<String>::new();
-    daily_signal_summary        .iter()        .enumerate()        .map(|(index, day)| {            let theme = day["theme_codes"]                .as_array()                .and_then(|items| items.first())                .and_then(Value::as_str)                .unwrap_or("organization");            let angle = period_editorial_angle_v2(theme, index, &mut used_angles);            json!({                "date": day["date"],                "angle_code": angle.0,                "angle_hint": angle.1,                "avoid_repetition_hint": period_editorial_repetition_hint_v2(theme)            })        })        .collect()
+    daily_signal_summary        .iter()        .enumerate()        .map(|(index, day)| {            if day["evidence_keys"].as_array().is_some_and(Vec::is_empty) {
+                return json!({
+                    "date": day["date"],
+                    "angle_code": "no_signal",
+                    "angle_hint": "Aucun transit retenu pour cette date.",
+                    "avoid_repetition_hint": "Éviter toute affirmation astrologique pour cette date."
+                });
+            }
+            let theme = day["theme_codes"]                .as_array()                .and_then(|items| items.first())                .and_then(Value::as_str)                .unwrap_or("organization");            let angle = period_editorial_angle_v2(theme, index, &mut used_angles);            json!({                "date": day["date"],                "angle_code": angle.0,                "angle_hint": angle.1,                "avoid_repetition_hint": period_editorial_repetition_hint_v2(theme)            })        })        .collect()
 }
 pub(crate) fn period_editorial_angle_v2(
     theme: &str,
@@ -271,6 +279,15 @@ pub(crate) fn build_daily_signal_summary_v2(date: &str, index: usize, events: &[
         .take(4)
         .cloned()
         .collect::<Vec<_>>();
+    if day_events.is_empty() {
+        return json!({
+            "date": date, "day_index": index, "main_event_keys": [],
+            "evidence_keys": [], "theme_codes": [], "tone_codes": [],
+            "intensity": null, "role_hint": period_role_hint(index),
+            "keywords": [], "opportunity_keywords": [], "risk_keywords": [],
+            "avoid_keywords": ["overpromise", "overinterpretation"]
+        });
+    }
     let evidence_keys = day_events
         .iter()
         .flat_map(|event| event["evidence_keys"].as_array().into_iter().flatten())
@@ -304,7 +321,7 @@ pub(crate) fn build_daily_signal_summary_v2(date: &str, index: usize, events: &[
             .collect::<Vec<_>>(),
         &keywords,
     );
-    json!({        "date": date,        "day_index": index,        "main_event_keys": day_events.iter().filter_map(|event| event["event_key"].as_str()).take(3).collect::<Vec<_>>(),        "evidence_keys": evidence_keys,        "theme_codes": theme_codes,        "tone_codes": tone_codes,        "intensity": day_events.first().and_then(|event| event["intensity"].as_str()).unwrap_or("medium"),        "role_hint": period_role_hint(index),        "keywords": non_empty_keywords(keywords, &["daily_signal".to_string()]),        "opportunity_keywords": opportunity_keywords,        "risk_keywords": risk_keywords,        "avoid_keywords": ["overpromise", "overinterpretation"]    })
+    json!({        "date": date,        "day_index": index,        "main_event_keys": day_events.iter().filter_map(|event| event["event_key"].as_str()).take(3).collect::<Vec<_>>(),        "evidence_keys": evidence_keys,        "theme_codes": theme_codes,        "tone_codes": tone_codes,        "intensity": if day_events.is_empty() { None } else { Some(week_intensity_v2(&day_events)) },        "role_hint": period_role_hint(index),        "keywords": non_empty_keywords(keywords, &["daily_signal".to_string()]),        "opportunity_keywords": opportunity_keywords,        "risk_keywords": risk_keywords,        "avoid_keywords": ["overpromise", "overinterpretation"]    })
 }
 pub(crate) fn non_empty_keywords(mut values: Vec<String>, fallback: &[String]) -> Vec<String> {
     values.retain(|value| !value.trim().is_empty());

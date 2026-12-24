@@ -267,7 +267,6 @@ fn rejects_leap_seconds_and_fractional_civil_instants() {
             json!({"precision":"exact","time":time,"timezone":"UTC"}),
         );
         assert!(resolve_candidate_birth(&input, 180000).is_err());
-        assert!(astral_calculator::engine::local_birth_to_utc("2000-01-01", time, "UTC").is_err());
     }
 }
 

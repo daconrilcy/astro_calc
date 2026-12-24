@@ -149,150 +149,74 @@ function Get-SimplifiedReadingContent {
 }
 
 function Assert-SimplifiedCalculatorResponse {
-    param(
-        $Response,
-        $Case
-    )
-
+    param($Response, $Case)
     $failures = [System.Collections.Generic.List[string]]::new()
-
-    if ($null -eq $Response) {
-        $failures.Add("Reponse calculateur vide.")
+    if (-not $Response) { $failures.Add("Réponse vide."); return ,$failures }
+    if ($Response.response_contract_version -ne "astro_simplified_natal_response_v2") {
+        $failures.Add("Contrat de réponse inattendu.")
+    }
+    if ($Response.status -eq "complete") {
+        if (-not $Response.result) { $failures.Add("Résultat de fenêtre absent.") }
+        if ($Response.reading) { $failures.Add("Lecture inattendue dans le calcul.") }
+        $window = $Response.result
+        $expectedPrecision = if ($Case.WindowSeconds) { "approximate" } else { "unknown" }
+        if ($window.precision.precision -ne $expectedPrecision -or $window.resolution_seconds -ne 1 -or -not $window.window -or -not $window.simplified) {
+            $failures.Add("Fenêtre simplifiée ou résolution à la seconde absente.")
+            return ,$failures
+        }
+        [long]$seconds = 0
+        $previousEnd = $null
+        foreach ($segment in $window.window) {
+            $start = ([DateTimeOffset]$segment.start).ToUnixTimeSeconds()
+            $end = ([DateTimeOffset]$segment.end).ToUnixTimeSeconds()
+            if ($end -le $start -or ($null -ne $previousEnd -and $start -le $previousEnd)) {
+                $failures.Add("Segments UTC invalides ou non disjoints.")
+            }
+            $seconds += $end - $start
+            $previousEnd = $end
+        }
+        if ($seconds -le 0 -or $window.facts.observed_seconds -ne $seconds) {
+            $failures.Add("Toutes les secondes admissibles doivent être observées.")
+        }
+        if ($Case.WindowSeconds -and $seconds -ne $Case.WindowSeconds) {
+            $failures.Add("Durée de fenêtre inattendue.")
+        }
+        if ($Case.Request.request.input.precision.timezone -eq "Europe/Paris" -and $seconds -ne 86400) {
+            $failures.Add("La journée locale de référence doit couvrir 86400 secondes.")
+        }
+        if ($window.facts.first_second -ne ([DateTimeOffset]$window.window[0].start).ToUnixTimeSeconds() -or
+            $window.facts.last_second -ne ($previousEnd - 1)) {
+            $failures.Add("Bornes des faits incohérentes avec la fenêtre.")
+        }
         return ,$failures
     }
-
-    if ($Response.response_contract_version -ne "astro_simplified_natal_response_v1") {
-        $failures.Add("response_contract_version=$($Response.response_contract_version)")
-    }
-    if ($Response.input_precision.level -ne $Case.ExpectedInputPrecision) {
-        $failures.Add("input_precision=$($Response.input_precision.level) attendu=$($Case.ExpectedInputPrecision)")
-    }
+    $payload = $Response.simplified_payload.payload
     if ($Response.computed_scope -ne $Case.ExpectedScope) {
-        $failures.Add("computed_scope=$($Response.computed_scope) attendu=$($Case.ExpectedScope)")
+        $failures.Add("Scope $($Response.computed_scope), attendu $($Case.ExpectedScope).")
     }
-    if ($Response.reading_hint.recommended_profile_code -ne "natal_simplified") {
-        $failures.Add("recommended_profile_code=$($Response.reading_hint.recommended_profile_code)")
+    if ($payload.input_precision_level -ne $Case.ExpectedInputPrecision) {
+        $failures.Add("Précision inattendue : $($payload.input_precision_level).")
     }
-    if ($Response.reading_hint.reading_completeness -ne "partial") {
-        $failures.Add("reading_completeness=$($Response.reading_hint.reading_completeness) attendu=partial")
-    }
-
-    $limitationCodes = @($Response.limitations | ForEach-Object { $_.code })
-    foreach ($code in $Case.ExpectedLimitations) {
-        if ($limitationCodes -notcontains $code) {
-            $failures.Add("limitation manquante: $code")
-        }
-    }
-
-    $actualExcluded = @($Response.excluded_features)
-    foreach ($feature in $Case.ExpectedExcluded) {
-        if ($actualExcluded -notcontains $feature) {
-            $failures.Add("excluded_features manque: $feature")
-        }
-    }
-    foreach ($feature in $actualExcluded) {
-        if ($Case.ExpectedExcluded -notcontains $feature) {
-            $failures.Add("excluded_features inattendu: $feature")
-        }
-    }
-
     if ($Response.simplified_payload.payload_contract -ne "natal_simplified_structured_v1") {
-        $failures.Add("payload_contract=$($Response.simplified_payload.payload_contract)")
+        $failures.Add("Contrat de contenu simplifié inattendu.")
     }
-
-    if ($Response.llm_payload.profile_code -ne "natal_simplified") {
-        $failures.Add("llm_payload.profile_code=$($Response.llm_payload.profile_code)")
+    foreach ($feature in $Case.ExpectedExcluded) {
+        if ($payload.excluded_features -notcontains $feature) { $failures.Add("Exclusion absente : $feature.") }
     }
-
-    if ($null -eq $Response.llm_payload.forbidden_interpretation_topics) {
-        $failures.Add("llm_payload.forbidden_interpretation_topics absent (rebuild astral_calculator_http)")
-    }
-    if ($null -eq $Response.llm_payload.forbidden_topics) {
-        $failures.Add("llm_payload.forbidden_topics mirror absent")
-    }
-    if ($null -ne $Response.llm_payload.forbidden_interpretation_topics -and $null -ne $Response.llm_payload.forbidden_topics) {
-        $canonical = @($Response.llm_payload.forbidden_interpretation_topics) | Sort-Object
-        $legacy = @($Response.llm_payload.forbidden_topics) | Sort-Object
-        if (($canonical -join ",") -ne ($legacy -join ",")) {
-            $failures.Add("forbidden_interpretation_topics != forbidden_topics mirror")
+    foreach ($code in $Case.ExpectedLimitations) {
+        if (@($Response.limitations | ForEach-Object { $_.code }) -notcontains $code) {
+            $failures.Add("Limitation absente : $code.")
         }
     }
-
-    foreach ($fact in @($Response.facts)) {
-        $code = "$($fact.object_code).sign"
-        $basis = "placement:$($fact.object_code)"
-        if ($Response.llm_payload.allowed_fact_codes -notcontains $code) {
-            $failures.Add("allowed_fact_codes manque stable: $code")
-        }
-        if ($Response.llm_payload.allowed_astro_basis_fact_ids -notcontains $basis) {
-            $failures.Add("allowed_astro_basis_fact_ids manque: $basis")
-        }
-        $planet = $Response.simplified_payload.payload.planets.($fact.object_code)
-        if ($null -eq $planet -or -not $planet.sign) {
-            $failures.Add("planets mirror manque signe stable: $($fact.object_code)")
+    if ($Response.llm_payload.profile_code -ne "natal_simplified") { $failures.Add("Profil simplifié absent.") }
+    foreach ($ambiguous in @($Response.ambiguous_facts)) {
+        if ($ambiguous -and $Response.llm_payload.allowed_fact_codes -contains "$($ambiguous.object_code).sign") {
+            $failures.Add("Signe ambigu autorisé à tort : $($ambiguous.object_code).")
         }
     }
-
-    foreach ($ambig in @($Response.ambiguous_facts)) {
-        $code = "$($ambig.object_code).sign"
-        if ($Response.llm_payload.blocked_interpretation_fact_codes -notcontains $code) {
-            $failures.Add("blocked_interpretation_fact_codes manque: $code")
-        }
-        if ($Response.llm_payload.allowed_fact_codes -contains $code) {
-            $failures.Add("allowed_fact_codes contient un fait ambigu: $code")
-        }
-        if ($Response.llm_payload.allowed_astro_basis_fact_ids -contains "placement:$($ambig.object_code)") {
-            $failures.Add("allowed_astro_basis_fact_ids contient un fait ambigu: $($ambig.object_code)")
-        }
-        $planet = $Response.simplified_payload.payload.planets.($ambig.object_code)
-        if ($null -ne $planet -and $planet.sign) {
-            $failures.Add("planets mirror ne doit pas affirmer ambigu: $($ambig.object_code)")
-        }
+    if ($Case.MinPositionCount -and @($Response.sign_facts).Count -lt $Case.MinPositionCount) {
+        $failures.Add("Positions stables insuffisantes.")
     }
-
-    if ($Case.ExpectCounts) {
-        $payload = $Response.simplified_payload.payload
-        if ($Case.MinPositionCount -gt 0 -and [int]$payload.position_count -lt $Case.MinPositionCount) {
-            $failures.Add("position_count=$($payload.position_count)")
-        }
-        if ($Case.MinHouseCuspCount -gt 0 -and [int]$payload.house_cusp_count -lt $Case.MinHouseCuspCount) {
-            $failures.Add("house_cusp_count=$($payload.house_cusp_count)")
-        }
-        if ($null -ne $Case.MinAspectCount -and [int]$payload.aspect_count -lt $Case.MinAspectCount) {
-            $failures.Add("aspect_count=$($payload.aspect_count)")
-        }
-    }
-
-    if ($Case.AssertMoonAmbiguity) {
-        $moonAmbig = @($Response.ambiguous_facts) | Where-Object { $_.object_code -eq "moon" }
-        if ($moonAmbig.Count -gt 0) {
-            if ($Response.llm_payload.blocked_interpretation_fact_codes -notcontains "moon.sign") {
-                $failures.Add("moon ambigu mais moon.sign non bloque")
-            }
-        }
-    }
-
-    if (@($Response.llm_payload.profile_excluded_feature_codes).Count -lt 1) {
-        $failures.Add("profile_excluded_feature_codes vide")
-    }
-
-    if ($Case.ExpectedScope -eq "angular_chart" -and @($Response.excluded_features).Count -eq 0) {
-        if (@($Response.llm_payload.excluded_feature_codes).Count -ne 0) {
-            $failures.Add("excluded_feature_codes doit etre vide pour angular_chart")
-        }
-        foreach ($feature in @("ascendant", "houses")) {
-            if ($Response.llm_payload.profile_excluded_feature_codes -notcontains $feature) {
-                $failures.Add("profile_excluded_feature_codes manque: $feature")
-            }
-        }
-    }
-
-    if ($Case.Label -eq "date_with_location_without_timezone") {
-        if ($Response.llm_payload.allowed_limitation_mentions -notcontains "location_provided_without_usable_timezone") {
-            $failures.Add("allowed_limitation_mentions manque location_provided_without_usable_timezone")
-        }
-    }
-
     return ,$failures
 }
 
@@ -665,33 +589,9 @@ function Assert-SimplifiedStrictOpenAiQuality {
 }
 
 function Test-SimplifiedCatalogReady {
-    param(
-        [string]$CalculatorBase,
-        [hashtable]$Headers
-    )
-
-    $probe = [ordered]@{
-        request_contract_version = "astro_simplified_natal_request_v1"
-        birth                    = [ordered]@{ date = "1990-06-15" }
-    }
-    $uri = "$($CalculatorBase.TrimEnd('/'))/v1/internal/calculations/natal/simplified"
-    $result = Invoke-AstralHttpWithStatus -Method Post -Uri $uri -Headers $Headers -Body $probe -TimeoutSec 30
-
-    if ($result.Ok) { return $null }
-
-    $message = if ($result.Body.error.message) { [string]$result.Body.error.message } else { $result.Raw }
-    $code = if ($result.Body.error.code) { [string]$result.Body.error.code } else { "HTTP $($result.StatusCode)" }
-
-    if ($code -eq "REFERENCE_DATA_MISSING" -or $message -match "does not exist|import_json_db") {
-        return @"
-Catalogue natal simplifie absent en base PostgreSQL.
-  python scripts/import_json_db_to_postgres.py
-  ou : .\scripts\docker_bootstrap.ps1
-"@
-    }
-    if ($code -eq "SERVICE_NOT_READY" -or $result.StatusCode -eq 503) {
-        return "Calculateur non pret (reference ou ephemerides). Lancez .\scripts\docker_bootstrap.ps1"
-    }
+    param([string]$CalculatorBase, [hashtable]$Headers)
+    $ready = Invoke-RestMethod -Method Get -Uri "$($CalculatorBase.TrimEnd('/'))/health/ready" -Headers $Headers
+    if ($ready.status -ne "ready") { return "Calculateur non prêt." }
     return $null
 }
 

@@ -12,7 +12,9 @@ use astral_llm_domain::{
 use crate::run_audit_view::{
     RunAuditPromptTraceView, RunAuditRow, RunAuditStepView, RunAuditView, TokenUsageItemView,
 };
-use crate::sql_script::execute_sql_script;
+use crate::transaction::TransactionConnection;
+mod records;
+mod schema;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunStatus {
@@ -183,64 +185,6 @@ impl RunPersistence {
         &self.pool
     }
 
-    pub async fn ensure_schema(&self) -> Result<(), sqlx::Error> {
-        execute_sql_script(&self.pool, include_str!("../sql/llm_generation_runs.sql")).await?;
-        execute_sql_script(&self.pool, include_str!("../sql/llm_canonical.sql")).await?;
-        execute_sql_script(&self.pool, include_str!("../sql/llm_provider_catalog.sql")).await?;
-        execute_sql_script(&self.pool, include_str!("../sql/llm_i18n_canonical.sql")).await?;
-        execute_sql_script(&self.pool, include_str!("../sql/llm_audit_extensions.sql")).await?;
-        execute_sql_script(
-            &self.pool,
-            include_str!("../sql/llm_interpretation_profiles.sql"),
-        )
-        .await?;
-        execute_sql_script(
-            &self.pool,
-            include_str!("../sql/llm_integration_services.sql"),
-        )
-        .await?;
-        execute_sql_script(&self.pool, include_str!("../sql/llm_jobs.sql")).await?;
-        Ok(())
-    }
-
-    /// Verifie que les tables attendues existent (production sans auto-migrate).
-    pub async fn verify_schema(&self) -> Result<(), sqlx::Error> {
-        sqlx::query("SELECT 1 FROM llm_generation_runs LIMIT 0")
-            .execute(&self.pool)
-            .await?;
-        sqlx::query("SELECT 1 FROM llm_idempotency_records LIMIT 0")
-            .execute(&self.pool)
-            .await?;
-        sqlx::query("SELECT 1 FROM llm_generation_steps LIMIT 0")
-            .execute(&self.pool)
-            .await?;
-        sqlx::query("SELECT 1 FROM llm_integration_services LIMIT 0")
-            .execute(&self.pool)
-            .await?;
-        sqlx::query("SELECT 1 FROM llm_jobs LIMIT 0")
-            .execute(&self.pool)
-            .await?;
-        sqlx::query("SELECT 1 FROM llm_generation_prompt_traces LIMIT 0")
-            .execute(&self.pool)
-            .await?;
-        sqlx::query("SELECT 1 FROM llm_generation_run_token_usages LIMIT 0")
-            .execute(&self.pool)
-            .await?;
-        sqlx::query("SELECT 1 FROM llm_generation_step_token_usages LIMIT 0")
-            .execute(&self.pool)
-            .await?;
-        sqlx::query("SELECT 1 FROM llm_model_characteristics LIMIT 0")
-            .execute(&self.pool)
-            .await?;
-        sqlx::query("SELECT 1 FROM llm_natal_explanation_facts LIMIT 0")
-            .execute(&self.pool)
-            .await?;
-        sqlx::query("SELECT 1 FROM llm_natal_explanation_translations LIMIT 0")
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
     pub async fn lookup_natal_explanations(
         &self,
         keys: &[NatalExplanationCacheKey],
@@ -290,7 +234,8 @@ impl RunPersistence {
         if records.is_empty() {
             return Ok(());
         }
-        let mut tx = self.pool.begin().await?;
+        let mut connection = TransactionConnection::acquire(&self.pool).await?;
+        let mut tx = connection.begin().await?;
         for record in records {
             let fact_id: i64 = sqlx::query_scalar(
                 r#"
@@ -337,7 +282,9 @@ impl RunPersistence {
             .execute(&mut *tx)
             .await?;
         }
-        tx.commit().await
+        tx.commit().await?;
+        connection.confirm_finished();
+        Ok(())
     }
 
     pub async fn insert_payloads(
@@ -561,237 +508,6 @@ impl RunPersistence {
             .await?;
         }
         Ok(())
-    }
-
-    pub async fn claim_idempotency(
-        &self,
-        key: &str,
-        product_code: &str,
-        run_id: Uuid,
-        input_hash: &str,
-        ttl_hours: i64,
-    ) -> Result<IdempotencyClaim, sqlx::Error> {
-        let expires = Utc::now() + Duration::hours(ttl_hours);
-        let mut tx = self.pool.begin().await?;
-
-        let row = sqlx::query_as::<_, (Uuid, String, String, Option<serde_json::Value>)>(
-            "SELECT run_id, status, input_hash, response_json FROM llm_idempotency_records \
-             WHERE idempotency_key = $1 AND product_code = $2 AND expires_at > NOW() \
-             FOR UPDATE",
-        )
-        .bind(key)
-        .bind(product_code)
-        .fetch_optional(&mut *tx)
-        .await?;
-
-        if let Some((existing_run_id, status, existing_hash, response_json)) = row {
-            if existing_hash != input_hash {
-                tx.rollback().await?;
-                return Ok(IdempotencyClaim::PayloadMismatch);
-            }
-
-            let claim = match status.as_str() {
-                "completed" => {
-                    let response = response_json.and_then(|v| serde_json::from_value(v).ok());
-                    if let Some(response) = response {
-                        IdempotencyClaim::Replay(response)
-                    } else {
-                        IdempotencyClaim::InProgress {
-                            run_id: existing_run_id,
-                        }
-                    }
-                }
-                "pending" => IdempotencyClaim::InProgress {
-                    run_id: existing_run_id,
-                },
-                "failed" | "safety_rejected" => {
-                    sqlx::query(
-                        "UPDATE llm_idempotency_records SET status = 'pending', run_id = $3, \
-                         response_json = NULL, expires_at = $4 \
-                         WHERE idempotency_key = $1 AND product_code = $2",
-                    )
-                    .bind(key)
-                    .bind(product_code)
-                    .bind(run_id)
-                    .bind(expires)
-                    .execute(&mut *tx)
-                    .await?;
-                    IdempotencyClaim::Acquired { run_id }
-                }
-                _ => IdempotencyClaim::InProgress {
-                    run_id: existing_run_id,
-                },
-            };
-            tx.commit().await?;
-            return Ok(claim);
-        }
-
-        sqlx::query(
-            r#"
-            INSERT INTO llm_idempotency_records (
-                idempotency_key, product_code, run_id, input_hash, status, expires_at
-            ) VALUES ($1, $2, $3, $4, 'pending', $5)
-            "#,
-        )
-        .bind(key)
-        .bind(product_code)
-        .bind(run_id)
-        .bind(input_hash)
-        .bind(expires)
-        .execute(&mut *tx)
-        .await?;
-
-        tx.commit().await?;
-        Ok(IdempotencyClaim::Acquired { run_id })
-    }
-
-    pub async fn find_idempotency(
-        &self,
-        key: &str,
-        product_code: &str,
-    ) -> Result<Option<IdempotencyHit>, sqlx::Error> {
-        let row = sqlx::query_as::<_, (Uuid, String, String, Option<serde_json::Value>)>(
-            "SELECT run_id, status, input_hash, response_json FROM llm_idempotency_records \
-             WHERE idempotency_key = $1 AND product_code = $2 AND expires_at > NOW()",
-        )
-        .bind(key)
-        .bind(product_code)
-        .fetch_optional(&self.pool)
-        .await?;
-
-        Ok(row.map(|(run_id, status, input_hash, response_json)| {
-            let response = response_json.and_then(|v| serde_json::from_value(v).ok());
-            IdempotencyHit {
-                run_id,
-                status,
-                input_hash,
-                response,
-            }
-        }))
-    }
-
-    pub async fn delete_idempotency_record(
-        &self,
-        key: &str,
-        product_code: &str,
-    ) -> Result<(), sqlx::Error> {
-        sqlx::query(
-            "DELETE FROM llm_idempotency_records WHERE idempotency_key = $1 AND product_code = $2",
-        )
-        .bind(key)
-        .bind(product_code)
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
-    pub async fn finalize_idempotency(
-        &self,
-        key: &str,
-        product_code: &str,
-        status: &str,
-        response: Option<&GenerateReadingResponse>,
-    ) -> Result<(), sqlx::Error> {
-        let json = response.map(|r| serde_json::to_value(r).unwrap_or(serde_json::json!({})));
-        sqlx::query(
-            "UPDATE llm_idempotency_records SET status = $3, response_json = $4 \
-             WHERE idempotency_key = $1 AND product_code = $2",
-        )
-        .bind(key)
-        .bind(product_code)
-        .bind(status)
-        .bind(json)
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
-    pub async fn get_run_audit(&self, run_id: Uuid) -> Result<Option<RunAuditView>, sqlx::Error> {
-        let run = sqlx::query_as::<_, RunAuditRow>(
-            r#"
-            SELECT id, request_id, idempotency_key, product_code, user_language, generation_mode,
-                   provider_requested, provider_used, model_requested, model_used,
-                   status, safety_status, error_code, latency_ms, token_input, token_output,
-                   selected_domains, fallback_used, created_at
-            FROM llm_generation_runs
-            WHERE id = $1
-            "#,
-        )
-        .bind(run_id)
-        .fetch_optional(&self.pool)
-        .await?;
-
-        let Some(run) = run else {
-            return Ok(None);
-        };
-
-        let steps = sqlx::query_as::<_, RunAuditStepView>(
-            r#"
-            SELECT id, step_type, chapter_code, provider, model, status,
-                   input_tokens, output_tokens, latency_ms, error_code, created_at
-            FROM llm_generation_steps
-            WHERE run_id = $1
-            ORDER BY created_at ASC
-            "#,
-        )
-        .bind(run_id)
-        .fetch_all(&self.pool)
-        .await?;
-
-        let run_usage_rows = sqlx::query_as::<_, TokenUsageItemView>(
-            r#"
-            SELECT usage_type_code, usage_subtype, token_count,
-                   unit_price_usd_per_mtok, estimated_cost_usd, provider_metric_name
-            FROM llm_generation_run_token_usages
-            WHERE run_id = $1
-            ORDER BY id ASC
-            "#,
-        )
-        .bind(run_id)
-        .fetch_all(&self.pool)
-        .await?;
-
-        let mut steps = steps;
-        for step in &mut steps {
-            let rows = sqlx::query_as::<_, TokenUsageItemView>(
-                r#"
-                SELECT usage_type_code, usage_subtype, token_count,
-                       unit_price_usd_per_mtok, estimated_cost_usd, provider_metric_name
-                FROM llm_generation_step_token_usages
-                WHERE step_id = $1
-                ORDER BY id ASC
-                "#,
-            )
-            .bind(step.id)
-            .fetch_all(&self.pool)
-            .await?;
-            step.token_usage = build_public_usage(&step.provider, &step.model, None, rows);
-        }
-
-        let prompt_traces = sqlx::query_as::<_, RunAuditPromptTraceView>(
-            r#"
-            SELECT chapter_code, step_type, attempt, prompt_family, prompt_version,
-                   message_count, compiled_prompt, messages_json, created_at
-            FROM llm_generation_prompt_traces
-            WHERE run_id = $1
-            ORDER BY created_at ASC, id ASC
-            "#,
-        )
-        .bind(run_id)
-        .fetch_all(&self.pool)
-        .await?;
-
-        let run_provider = run
-            .provider_used
-            .clone()
-            .unwrap_or_else(|| run.provider_requested.clone());
-        let run_model = run
-            .model_used
-            .clone()
-            .unwrap_or_else(|| run.model_requested.clone());
-        let token_usage = build_public_usage(&run_provider, &run_model, None, run_usage_rows);
-
-        Ok(Some(run.into_view(steps, prompt_traces, token_usage)))
     }
 }
 

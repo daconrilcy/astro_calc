@@ -210,3 +210,36 @@ function Wait-AstralCalculationJobsDrained {
     } while ((Get-Date) -lt $deadline)
     throw "Jobs encore en attente ou en cours. Admission fermée, worker conservé pour drainage."
 }
+
+function Get-AstralCalculationIdHighWater {
+    param([Parameter(Mandatory = $true)][string]$Container,
+          [Parameter(Mandatory = $true)][string]$Database,
+          [Parameter(Mandatory = $true)][string]$RepoRoot)
+    if ($Container -notmatch '^[a-f0-9]{64}$' -or $Database -notmatch '^[A-Za-z0-9_][A-Za-z0-9_.-]*$') {
+        throw "Cible de réservation invalide."
+    }
+    $arguments = @((Join-Path $RepoRoot "scripts/import_json_db_to_postgres.py"),
+        "--container", $Container, "--database", $Database, "--user", $env:POSTGRES_USER,
+        "--read-chart-id-high-water", "--admission-closed")
+    $value = & python @arguments
+    if ($LASTEXITCODE -ne 0 -or $value -notmatch '^[0-9]+$' -or [long]$value -ge 2147483647) {
+        throw "Borne de réservation non vérifiable ou épuisée."
+    }
+    return [long]$value
+}
+
+function Invoke-AstralCalculationIdReservation {
+    param([Parameter(Mandatory = $true)][string]$RetiredContainer,
+          [Parameter(Mandatory = $true)][string]$RetiredDatabase,
+          [Parameter(Mandatory = $true)][string]$RestoredContainer,
+          [Parameter(Mandatory = $true)][string]$RestoredDatabase,
+          [Parameter(Mandatory = $true)][string]$RepoRoot)
+    $retired = Get-AstralCalculationIdHighWater -Container $RetiredContainer -Database $RetiredDatabase -RepoRoot $RepoRoot
+    $restored = Get-AstralCalculationIdHighWater -Container $RestoredContainer -Database $RestoredDatabase -RepoRoot $RepoRoot
+    $highWater = [Math]::Max($retired, $restored)
+    $arguments = @((Join-Path $RepoRoot "scripts/import_json_db_to_postgres.py"),
+        "--container", $RestoredContainer, "--database", $RestoredDatabase, "--user", $env:POSTGRES_USER,
+        "--reserve-chart-ids", $highWater, "--admission-closed")
+    & python @arguments
+    if ($LASTEXITCODE -ne 0) { throw "Réservation impossible, admission maintenue fermée." }
+}

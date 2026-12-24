@@ -477,3 +477,5 @@ async fn premium_e2e_succeeds_with_rich_payload_and_summary() {
         other => panic!("expected success with placements, got {other:?}"),
     }
 }
+
+mod fake_provider_chapter;

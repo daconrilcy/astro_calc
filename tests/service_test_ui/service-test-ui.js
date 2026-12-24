@@ -193,6 +193,8 @@
     gatewayServices: PUBLIC_SERVICES.slice().sort((a, b) => a.sort_order - b.sort_order),
     diagnosticServices: [],
     natalChartByFingerprint: null,
+    calculationProfiles: [],
+    requesterSecret: null,
     natalInspector: {
       simplified: { tier: "free", result: null },
       full: { tier: "free", result: null },
@@ -237,6 +239,7 @@
   }
 
   function readForm() {
+    const selection = state.calculationProfiles.find((profile) => profile.key === valueOf("calculationProfile"));
     return {
       birthDate: valueOf("birthDate"),
       birthTime: normalizeTime(valueOf("birthTime")),
@@ -250,6 +253,8 @@
       calculatorApiKey: valueOf("calculatorApiKey"),
       location: state.location,
       autoLocation: state.locationAuto,
+      astrologyProfile: selection ? selection.profile_code : "",
+      referenceVersionId: selection ? selection.reference_version_id : null,
     };
   }
 
@@ -273,6 +278,12 @@
       err.status = response.status;
       err.body = body;
       throw err;
+    }
+    if (path.startsWith("/api/gateway/") && options && options.method === "POST") {
+      const progress = body && body.contract_version === "natal_calculation_progress_v1";
+      if ((response.status === 202) !== Boolean(progress)) {
+        throw new Error("Statut de progression inattendu.");
+      }
     }
     return body;
   }
@@ -317,6 +328,10 @@
   }
 
   function serviceCanRun(service, input) {
+    if (!["traditional", "modern"].includes(input.astrologyProfile) ||
+        !Number.isInteger(input.referenceVersionId) || input.referenceVersionId < 1) {
+      return "Choisir une école et une version de référence publiées.";
+    }
     if (!input.birthDate) return "Date de naissance requise.";
     if (serviceNeedsLocation(service) && !input.location) {
       return input.autoLocation ? "Localisation automatique en attente ou echouee." : "Resoudre le lieu avant execution.";
@@ -339,20 +354,28 @@
   }
 
   function buildGatewayNatalRequest(input) {
+    const selection = requiredSelection(input);
     const birth = {
       date: input.birthDate,
-      timezone: input.timezone,
+      precision: input.birthTime
+        ? { precision: "exact", time: input.birthTime, timezone: input.timezone }
+        : { precision: "unknown", timezone: input.timezone },
       location: {
         latitude: input.location.latitude,
         longitude: input.location.longitude,
         label: input.location.label,
       },
+      systems: {
+        zodiacal_reference_system: "tropical",
+        coordinate_reference_system: "geocentric",
+        house_system: "placidus",
+      },
     };
-    if (input.birthTime) birth.time = input.birthTime;
     return {
+      request_contract_version: "natal_reading_request_v3",
+      ...selection,
       context: {
         request_id: `service-test-ui-${Date.now()}`,
-        idempotency_key: newClientId(),
         target_language_code: input.language,
         audience_level: normalizeGatewayAudience(input.audience),
       },
@@ -360,35 +383,23 @@
     };
   }
 
-  function buildCalculatorNatalPayload(input) {
+  function requiredSelection(input) {
+    if (!["traditional", "modern"].includes(input.astrologyProfile) ||
+        !Number.isInteger(input.referenceVersionId) || input.referenceVersionId < 1) {
+      throw new Error("Choisir une école et une version de référence publiées.");
+    }
     return {
-      request_contract_version: "astro_engine_request_v1",
-      request_id: `service-test-ui-chart-${Date.now()}`,
-      calculation: {
-        type: "natal",
-        zodiacal_reference_system: "tropical",
-        coordinate_reference_system: "geocentric",
-        house_system: "placidus",
-      },
-      birth: {
-        date: input.birthDate,
-        time: input.birthTime,
-        timezone: input.timezone,
-        location: {
-          label: input.location.label,
-          latitude: input.location.latitude,
-          longitude: input.location.longitude,
-        },
-      },
-      projection: {
-        level: "compact",
-        language_code: supportedTargetLanguageCode(input.language),
-      },
+      astrology_profile: input.astrologyProfile,
+      reference_version_id: input.referenceVersionId,
     };
   }
 
   function buildGatewayHoroscopeDailyRequest(input, chartCalculationId, service) {
     const payload = {
+      request_contract_version: service.tier === "premium"
+        ? "horoscope_premium_daily_local_request_v3"
+        : service.tier === "basic" ? "horoscope_basic_daily_natal_request_v3" : "horoscope_daily_natal_request_v3",
+      ...requiredSelection(input),
       date: input.targetDate,
       timezone: input.timezone,
       target_language: input.language,
@@ -396,6 +407,7 @@
       audience_level: normalizeHoroscopeAudience(input.audience),
     };
     if (service.tier === "premium") {
+      payload.house_system = "placidus";
       payload.location = {
         latitude: input.location.latitude,
         longitude: input.location.longitude,
@@ -408,10 +420,13 @@
 
   function buildGatewayHoroscopePeriodRequest(input, chartCalculationId) {
     return {
+      request_contract_version: "horoscope_period_natal_request_v3",
+      ...requiredSelection(input),
       anchor_date: input.targetDate,
       timezone: input.timezone,
       target_language: input.language,
-      target_language_code: supportedTargetLanguageCode(input.language),
+      ...(supportedTargetLanguageCode(input.language)
+        ? { target_language_code: supportedTargetLanguageCode(input.language) } : {}),
       chart_calculation_id: String(chartCalculationId),
       audience_level: normalizeHoroscopeAudience(input.audience),
     };
@@ -439,7 +454,58 @@
   }
 
   function normalizeHoroscopeAudience(value) {
-    return value === "expert" ? "expert" : "general";
+    return normalizeGatewayAudience(value);
+  }
+
+  function requesterSecret() {
+    if (!state.requesterSecret) {
+      if (!window.crypto || !window.crypto.getRandomValues) {
+        throw new Error("Génération sécurisée du secret de session indisponible.");
+      }
+      const bytes = new Uint8Array(32);
+      window.crypto.getRandomValues(bytes);
+      state.requesterSecret = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    }
+    return state.requesterSecret;
+  }
+
+  async function postGateway(path, body) {
+    const headers = {
+      "Idempotency-Key": newClientId(),
+      "X-Window-Resume-Secret": requesterSecret(),
+    };
+    const serialized = JSON.stringify(body);
+    let cursor = 0;
+    let total = null;
+    while (true) {
+      const response = await apiFetch(path, {
+        method: "POST",
+        headers: cursor ? { ...headers, "X-Window-Resume": "true" } : headers,
+        body: serialized,
+      });
+      if (!response || response.contract_version !== "natal_calculation_progress_v1") {
+        if (total !== null && (!response || response.calculation?.status !== "complete" ||
+            response.calculation?.result?.facts?.observed_seconds !== total)) {
+          throw new Error("Resultat final de fenetre invalide.");
+        }
+        return response;
+      }
+      const instruction = response.resume_instruction;
+      const expectedHeaders = ["idempotency-key", "x-window-resume-secret", "x-window-resume"];
+      if (response.status !== "progress" || response.resume !== true ||
+          !Number.isSafeInteger(response.cursor) || !Number.isSafeInteger(response.total) ||
+          response.cursor <= cursor || response.cursor >= response.total ||
+          (total !== null && response.total !== total) || !instruction ||
+          instruction.method !== "POST" || instruction.body !== "unchanged" ||
+          instruction.resume_header_value !== "true" ||
+          instruction.path !== path.replace("/api/gateway", "") ||
+          !Array.isArray(instruction.headers) || instruction.headers.length !== 3 ||
+          !expectedHeaders.every((header) => instruction.headers.includes(header))) {
+        throw new Error("Progression de calcul invalide.");
+      }
+      cursor = response.cursor;
+      total = response.total;
+    }
   }
 
   async function ensureNatalChartCalculationId(input) {
@@ -448,15 +514,18 @@
       birthTime: input.birthTime,
       timezone: input.timezone,
       location: input.location,
+      astrologyProfile: input.astrologyProfile,
+      referenceVersionId: input.referenceVersionId,
     });
     if (state.natalChartByFingerprint && state.natalChartByFingerprint.fingerprint === fingerprint) {
       return state.natalChartByFingerprint.chartCalculationId;
     }
-    const response = await apiFetch("/api/calculator/v1/internal/calculations/natal", {
-      method: "POST",
-      body: JSON.stringify(buildCalculatorNatalPayload(input)),
-    });
-    const chartCalculationId = response && response.calculation_result && response.calculation_result.chart_calculation_id;
+    if (!input.birthTime) throw new Error("Une heure exacte est requise pour un thème lié.");
+    const response = await postGateway(
+      "/api/gateway/v2/natal/full/free/inspect", buildGatewayNatalRequest(input)
+    );
+    const chartCalculationId = response && response.calculation &&
+      response.calculation.calculation_result && response.calculation.calculation_result.chart_calculation_id;
     if (!chartCalculationId) throw new Error("Le calcul natal ne contient pas chart_calculation_id.");
     state.natalChartByFingerprint = { fingerprint, chartCalculationId };
     return chartCalculationId;
@@ -508,6 +577,57 @@
       setHealth("llmStatus", "/api/llm/health/ready"),
       setHealth("calculatorStatus", "/api/calculator/health/ready"),
     ]);
+  }
+
+  function installProfileSelector() {
+    const timezone = document.getElementById("timezone");
+    if (!timezone || document.getElementById("calculationProfile")) return;
+    const field = document.createElement("div");
+    field.className = "field";
+    const label = document.createElement("label");
+    label.htmlFor = "calculationProfile";
+    label.textContent = "École et référence astrologiques";
+    const select = document.createElement("select");
+    select.id = "calculationProfile";
+    select.required = true;
+    select.disabled = true;
+    select.addEventListener("change", () => {
+      state.natalChartByFingerprint = null;
+      renderServices();
+    });
+    const status = document.createElement("span");
+    status.id = "calculationProfileStatus";
+    status.textContent = "Chargement des références…";
+    field.append(label, select, status);
+    timezone.parentElement.insertAdjacentElement("afterend", field);
+  }
+
+  async function loadCalculationProfiles() {
+    const select = document.getElementById("calculationProfile");
+    const status = document.getElementById("calculationProfileStatus");
+    if (!select || !status) return;
+    const previous = select.value;
+    try {
+      const response = await apiFetch("/api/calculator/v1/reference/status", { method: "GET" });
+      const profiles = response.capabilities && response.capabilities.astrology_profiles;
+      state.calculationProfiles = (Array.isArray(profiles) ? profiles : [])
+        .filter((p) => ["traditional", "modern"].includes(p.profile_code) &&
+          Number.isInteger(p.reference_version_id) && p.reference_version_id > 0)
+        .map((p) => ({ ...p, key: `${p.profile_code}:${p.reference_version_id}` }));
+      select.replaceChildren(new Option("Choisir une école", ""));
+      for (const profile of state.calculationProfiles) {
+        select.add(new Option(`${profile.profile_code} · référence ${profile.reference_version_id}`, profile.key));
+      }
+      if (state.calculationProfiles.some((p) => p.key === previous)) select.value = previous;
+      select.disabled = !state.calculationProfiles.length;
+      status.textContent = select.disabled ? "Aucune référence publiée disponible." : "Sélection obligatoire.";
+    } catch (err) {
+      state.calculationProfiles = [];
+      select.replaceChildren(new Option("Références indisponibles", ""));
+      select.disabled = true;
+      status.textContent = `Références indisponibles : ${err.message}`;
+    }
+    renderServices();
   }
 
   async function setHealth(id, path) {
@@ -1038,10 +1158,7 @@
     renderServices();
 
     try {
-      const response = await apiFetch(natalInspectorEndpoint(service), {
-        method: "POST",
-        body: JSON.stringify(buildGatewayNatalRequest(input)),
-      });
+      const response = await postGateway(natalInspectorEndpoint(service), buildGatewayNatalRequest(input));
       state.natalInspector[variant].result = {
         status: "completed",
         errorMessage: "",
@@ -1120,10 +1237,7 @@
 
       markLatestStep(service.service_code, "done");
       addProgressStep(service.service_code, `Appel ${service.endpoint.replace("/api/gateway", "")}`, "active");
-      const response = await apiFetch(service.endpoint, {
-        method: "POST",
-        body: JSON.stringify(requestBody),
-      });
+      const response = await postGateway(service.endpoint, requestBody);
       markLatestStep(service.service_code, "done");
       addProgressStep(service.service_code, "Traitement de la reponse", "active");
       await finalizeServiceResult(service, response, Date.now() - started);
@@ -1630,6 +1744,11 @@
     if (!payload || typeof payload !== "object") return [];
     const reading = extractReadingPayload(payload);
     const sections = [];
+    if (payload.reading_status === "unavailable") {
+      sections.push({ title: "Lecture indisponible", paragraphs: [
+        "Le calcul structuré reste disponible dans la réponse JSON."
+      ] });
+    }
 
     if (payload.metadata) {
       sections.push({
@@ -1941,6 +2060,8 @@
   }
 
   function boot() {
+    installProfileSelector();
+    loadCalculationProfiles().catch(() => {});
     const targetDate = document.getElementById("targetDate");
     if (targetDate && !targetDate.value) targetDate.value = todayIso();
     const locationAuto = document.getElementById("locationAuto");
@@ -1966,6 +2087,7 @@
       });
     }
     document.getElementById("reloadServices").addEventListener("click", () => {
+      loadCalculationProfiles().catch(() => {});
       loadDiagnosticServices().catch((err) => {
         const count = document.getElementById("diagnosticCount");
         if (count) count.textContent = err.message;
@@ -2012,11 +2134,13 @@
     buildGatewayNatalRequest,
     buildGatewayHoroscopeDailyRequest,
     buildGatewayHoroscopePeriodRequest,
-    buildCalculatorNatalPayload,
+    natalInspectorEndpoint,
+    postGateway,
     buildServiceGroups,
     composeCopiedReading,
     combineHoroscopeMode,
     extractRunId,
+    extractInlineAudit,
     extractNatalLlmRequest,
     extractPromptPayload,
     extractNatalExplanations,

@@ -67,7 +67,6 @@ pub(crate) struct ReferenceData {
 }
 #[derive(Clone)]
 pub(crate) struct ServiceProfile {
-    pub(crate) house_system_code: Option<String>,
     pub(crate) time_slot_profile_code: Option<String>,
     pub(crate) period_profile_code: Option<String>,
     pub(crate) detail_profile_code: Option<String>,
@@ -303,10 +302,6 @@ pub(crate) fn service_profile(service_code: &str) -> Result<ServiceProfile, Gene
         .find(|row| row.get("service_code").and_then(|v| v.as_str()) == Some(service_code))
         .ok_or_else(|| horoscope_error("HOROSCOPE_SERVICE_NOT_IMPLEMENTED"))?;
     Ok(ServiceProfile {
-        house_system_code: row
-            .get("house_system_code")
-            .and_then(|v| v.as_str())
-            .map(str::to_string),
         time_slot_profile_code: row
             .get("time_slot_profile_code")
             .and_then(|v| v.as_str())

@@ -3,35 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const SIMPLIFIED_RESPONSE_CONTRACT_VERSION: &str = "astro_simplified_natal_response_v1";
 pub const SIMPLIFIED_PAYLOAD_CONTRACT: &str = "natal_simplified_structured_v1";
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-/// Structure AstroSimplifiedNatalResponse.
-pub struct AstroSimplifiedNatalResponse {
-    pub response_contract_version: String,
-    pub input_precision: InputPrecisionResponse,
-    pub computed_scope: String,
-    pub limitations: Vec<LimitationResponse>,
-    pub facts: Vec<SignFactResponse>,
-    pub ambiguous_facts: Vec<AmbiguousSignFactResponse>,
-    pub excluded_features: Vec<String>,
-    #[serde(default)]
-    pub cusp_warnings: Vec<CuspWarningResponse>,
-    pub simplified_payload: SimplifiedPayloadEnvelope,
-    pub llm_payload: LlmPayloadControls,
-    pub reading_hint: ReadingHintResponse,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-/// Structure InputPrecisionResponse.
-pub struct InputPrecisionResponse {
-    pub level: String,
-    pub date_provided: bool,
-    pub time_provided: bool,
-    pub timezone_provided: bool,
-    pub location_provided: bool,
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 /// Structure LimitationResponse.
@@ -101,16 +73,6 @@ pub struct LlmPayloadControls {
     )]
     pub forbidden_topics: Option<Vec<String>>,
 }
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-/// Structure ReadingHintResponse.
-pub struct ReadingHintResponse {
-    pub recommended_profile_code: String,
-    pub reading_completeness: String,
-}
-
-pub const RECOMMENDED_SIMPLIFIED_PROFILE_CODE: &str = "natal_simplified";
-pub const READING_COMPLETENESS_V1: &str = "partial";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "scope", content = "data", rename_all = "snake_case")]

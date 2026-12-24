@@ -10,7 +10,7 @@ function Get-SimplifiedNatalParisLocation {
 
 function Get-SimplifiedNatalPositiveCases {
     $paris = Get-SimplifiedNatalParisLocation
-    $contract = "astro_simplified_natal_request_v1"
+    $contract = "astro_simplified_natal_request_v2"
     $excludedStable = @("ascendant", "houses", "sect", "house_placements")
 
     return @(
@@ -131,40 +131,47 @@ function Get-SimplifiedNatalPositiveCases {
             AssertMoonAmbiguity    = $true
             AssertSunAmbiguity     = $true
             ExpectAmbiguousChapter = $true
+        },
+        [ordered]@{
+            Label              = "bounded_approximate_window"
+            Description        = "Fenêtre approximative de trois secondes"
+            Request            = [ordered]@{
+                request_contract_version = $contract
+                birth = [ordered]@{ date = "2000-01-01"; time = "12:00:01"; timezone = "UTC" }
+            }
+            WindowSeconds      = 3
         }
     )
 }
 
 function Get-SimplifiedNatalNegativeCases {
-    $contract = "astro_simplified_natal_request_v1"
+    $contract = "astro_simplified_natal_request_v2"
     $paris = Get-SimplifiedNatalParisLocation
 
     return @(
         [ordered]@{
             Label                       = "invalid_date"
-            Description                 = "Format date invalide — 422 calculateur / 400 orchestration"
+            Description                 = "Format date invalide"
             Request                     = [ordered]@{
                 request_contract_version = $contract
                 birth                    = [ordered]@{ date = "not-a-date" }
             }
-            ExpectedStatus              = 422
-            ExpectedOrchestrationStatus = 400
-            ExpectedErrorCode           = "INVALID_INPUT"
+            ExpectedStatus              = 400
+            ExpectedErrorCode           = "WINDOW_BAD_REQUEST"
         },
         [ordered]@{
             Label                       = "invalid_calendar_date"
-            Description                 = "Date calendaire impossible — 422 calculateur / 400 orchestration"
+            Description                 = "Date calendaire impossible"
             Request                     = [ordered]@{
                 request_contract_version = $contract
                 birth                    = [ordered]@{ date = "2024-02-30" }
             }
-            ExpectedStatus              = 422
-            ExpectedOrchestrationStatus = 400
-            ExpectedErrorCode           = "INVALID_INPUT"
+            ExpectedStatus              = 400
+            ExpectedErrorCode           = "WINDOW_BAD_REQUEST"
         },
         [ordered]@{
             Label                       = "time_without_timezone"
-            Description                 = "Heure sans timezone — 422 calculateur / 400 orchestration"
+            Description                 = "Heure sans timezone, structure invalide"
             Request                     = [ordered]@{
                 request_contract_version = $contract
                 birth                    = [ordered]@{
@@ -172,13 +179,12 @@ function Get-SimplifiedNatalNegativeCases {
                     time = "14:30:00"
                 }
             }
-            ExpectedStatus              = 422
-            ExpectedOrchestrationStatus = 400
-            ExpectedErrorCode           = "INVALID_INPUT"
+            ExpectedStatus              = 400
+            ExpectedErrorCode           = "INVALID_REQUEST_STRUCTURE"
         },
         [ordered]@{
             Label                       = "invalid_latitude"
-            Description                 = "Latitude hors bornes — 422 calculateur / 400 orchestration"
+            Description                 = "Latitude hors bornes"
             Request                     = [ordered]@{
                 request_contract_version = $contract
                 birth                    = [ordered]@{
@@ -187,19 +193,17 @@ function Get-SimplifiedNatalNegativeCases {
                 }
             }
             ExpectedStatus              = 422
-            ExpectedOrchestrationStatus = 400
-            ExpectedErrorCode           = "INVALID_INPUT"
+            ExpectedErrorCode           = "WINDOW_INVALID_LOCATION"
         },
         [ordered]@{
             Label                       = "wrong_contract_version"
-            Description                 = "Contrat request obsolete — 422 calculateur / 400 orchestration"
+            Description                 = "Version du contrat inconnue"
             Request                     = [ordered]@{
                 request_contract_version = "astro_simplified_natal_request_v0"
                 birth                    = [ordered]@{ date = "1990-06-15" }
             }
-            ExpectedStatus              = 422
-            ExpectedOrchestrationStatus = 400
-            ExpectedErrorCode           = "INVALID_INPUT"
+            ExpectedStatus              = 400
+            ExpectedErrorCode           = "INVALID_REQUEST_STRUCTURE"
         }
     )
 }
@@ -230,10 +234,22 @@ function Select-SimplifiedNatalCases {
         $cases += Get-SimplifiedNatalNegativeCases
     }
     if ($Labels.Count -gt 0) {
-        $cases = $cases | Where-Object { $_.Label -in $Labels }
+        $cases = @($cases | Where-Object { $_.Label -in $Labels })
     }
     if ($cases.Count -eq 0) {
         throw "Aucun cas selectionne (Labels=$($Labels -join ','), Kind=$Kind)"
+    }
+    foreach ($case in $cases) {
+        $version = if ($case.Request.request_contract_version -eq "astro_simplified_natal_request_v0") {
+            "astro_simplified_natal_request_v0"
+        } else { "astro_simplified_natal_request_v2" }
+        $case.Request = New-AstralRecipeSimplifiedRequest -Birth $case.Request.birth -Version $version
+        if ($case.WindowSeconds) {
+            $case.Request.request.input.precision = @{
+                precision = "approximate"; time = "12:00:01"; timezone = "UTC"
+                interval = @{ start = "2000-01-01T12:00:00"; end = "2000-01-01T12:00:03" }
+            }
+        }
     }
     return $cases
 }

@@ -9,6 +9,12 @@ CREATE TABLE IF NOT EXISTS llm_jobs (
     tenant_id                 TEXT NOT NULL DEFAULT 'default',
     api_key_id                TEXT NOT NULL,
     user_id                   TEXT NULL,
+    resume_secret_hash        TEXT NULL,
+    job_contract_version      TEXT NULL,
+    lease_token               BIGINT NOT NULL DEFAULT 0,
+    lease_owner               TEXT NULL,
+    lease_run_id              UUID NULL,
+    progress_json             JSONB NULL,
 
     idempotency_key           TEXT NOT NULL,
     idempotency_payload_hash  TEXT NOT NULL,
@@ -42,7 +48,42 @@ CREATE TABLE IF NOT EXISTS llm_jobs (
     stale_after               TIMESTAMPTZ NULL,
     expires_at                TIMESTAMPTZ NULL,
 
-    UNIQUE (tenant_id, idempotency_key)
+    CONSTRAINT chk_llm_jobs_scope CHECK (
+        (job_contract_version IS NULL AND resume_secret_hash IS NULL)
+        OR (job_contract_version IS NOT NULL
+            AND job_contract_version = 'integration_job_request_v2'
+            AND resume_secret_hash IS NOT NULL
+            AND resume_secret_hash ~ '^[0-9a-f]{64}$')
+    ),
+    CONSTRAINT chk_llm_jobs_lease_token CHECK (lease_token >= 0),
+    CONSTRAINT chk_llm_jobs_lease CHECK (
+        (status = 'running' AND lease_token > 0 AND lease_owner IS NOT NULL
+            AND btrim(lease_owner) <> '' AND lease_run_id IS NOT NULL AND stale_after IS NOT NULL)
+        OR (status <> 'running' AND lease_owner IS NULL AND lease_run_id IS NULL)
+    ),
+    CONSTRAINT chk_llm_jobs_progress CHECK (
+        progress_json IS NULL OR
+        CASE WHEN status IN ('queued', 'running') AND jsonb_typeof(progress_json) = 'object'
+            AND progress_json - 'cursor' - 'total' = '{}'::jsonb
+            AND jsonb_typeof(progress_json->'cursor') = 'number'
+            AND jsonb_typeof(progress_json->'total') = 'number'
+            AND progress_json->>'cursor' ~ '^[0-9]+$'
+            AND progress_json->>'total' ~ '^[0-9]+$'
+        THEN (progress_json->>'cursor')::numeric > 0
+            AND (progress_json->>'cursor')::numeric < (progress_json->>'total')::numeric
+        ELSE false END
+    )
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_llm_jobs_legacy_scope
+    ON llm_jobs (tenant_id, idempotency_key) WHERE job_contract_version IS NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_llm_jobs_protected_scope
+    ON llm_jobs (tenant_id, api_key_id, resume_secret_hash, idempotency_key)
+    WHERE job_contract_version IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS llm_protected_run_ids (
+    run_id UUID PRIMARY KEY
 );
 
 CREATE INDEX IF NOT EXISTS idx_llm_jobs_worker_queue

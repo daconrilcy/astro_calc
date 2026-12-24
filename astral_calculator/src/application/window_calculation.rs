@@ -271,7 +271,7 @@ where
             return Err(WindowError::Closed);
         }
         let prepared = Arc::new(prepared);
-        let provenance = match self.probe(prepared.clone(), &access.scope_hash).await? {
+        let provenance = match self.probe(prepared.clone(), &access.quota_scope()).await? {
             Ok(value) => value,
             Err(error) => {
                 self.invalidate_if_present(&access, previous.as_ref())
@@ -480,7 +480,7 @@ where
         if snapshot.state == WindowState::Completed {
             return render_complete(progress, &prepared, &request, product, &identity);
         }
-        let permit = self.acquire(&access.scope_hash)?;
+        let permit = self.acquire(&access.quota_scope())?;
         let engine = self.engine.clone();
         let block_deadline = Instant::now() + self.policy.timeout / 4;
         let max_block_seconds = self.policy.max_block_seconds;
@@ -524,7 +524,7 @@ where
             return Err(WindowError::VersionChanged);
         }
         let fresh = Arc::new(fresh);
-        let provenance = match self.probe(fresh.clone(), &access.scope_hash).await? {
+        let provenance = match self.probe(fresh.clone(), &access.quota_scope()).await? {
             Ok(value) => value,
             Err(_) => {
                 self.invalidate_if_present(&access, Some(&snapshot)).await?;

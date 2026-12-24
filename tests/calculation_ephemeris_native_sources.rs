@@ -217,7 +217,11 @@ fn source_replay_in_new_processes() {
 async fn source_replay_child() {
     let key = std::env::var("P3_SOURCE_KEY").unwrap();
     use astral_calculator::bootstrap::db::connect_from_env;
-    use astral_calculator::domain::{NatalChartInput, RuntimeOptions};
+    use astral_calculator::domain::{
+        AstrologyProfile, CandidateBirth, CandidateLocation, CandidateRequest, CandidateSelection,
+        CandidateSystems, CivilPrecision, RuntimeOptions,
+    };
+    use astral_calculator::features::natal::application::natal_calculation_service::CandidateProjectionOptions;
     use astral_calculator::features::natal::application::NatalCalculationService;
     use astral_calculator::infra::db::{
         calculation_repository::CalculationRepository, catalog_repository::CatalogRepository,
@@ -226,24 +230,41 @@ async fn source_replay_child() {
     use std::sync::Arc;
     let pool = connect_from_env().await.unwrap();
     let version: i32 = sqlx::query_scalar(
-        "SELECT id FROM astral_reference_versions WHERE version = 'draft_2026_06_01'",
+        "SELECT id FROM astral_reference_versions WHERE version = 'calculation_2026_v1'",
     )
     .fetch_one(&pool)
     .await
     .unwrap();
-    let input = NatalChartInput {
+    let input = CandidateRequest {
         subject_label: Some("P3 source".into()),
-        birth_datetime_utc: instant(2000, 1, 1),
-        latitude_deg: 48.8566,
-        longitude_deg: 2.3522,
-        altitude_m: None,
-        reference_version_id: version,
-        calculation_profile_id: None,
-        zodiacal_reference_system_id: 1,
-        coordinate_reference_system_id: 1,
-        house_system_id: 1,
-        product_code: Some("basic".into()),
-        language_code: Some("en".into()),
+        selection: CandidateSelection {
+            astrology_profile: AstrologyProfile::Traditional,
+            reference_version_id: version,
+            interpretation_profile_code: None,
+            predictive_profile_code: None,
+        },
+        input: CandidateBirth {
+            date: instant(2000, 1, 1).date_naive(),
+            precision: CivilPrecision::Exact {
+                time: instant(2000, 1, 1).time(),
+                timezone: "UTC".into(),
+                utc_offset_seconds: Some(0),
+            },
+            location: Some(CandidateLocation {
+                latitude_deg: 48.8566,
+                longitude_deg: 2.3522,
+            }),
+            systems: CandidateSystems {
+                zodiacal_reference_system: "tropical".into(),
+                coordinate_reference_system: "geocentric".into(),
+                house_system: "placidus".into(),
+            },
+        },
+    };
+    let projection = CandidateProjectionOptions {
+        client_scope: "p3-source".into(),
+        product_code: "basic".into(),
+        language_code: "en".into(),
         client_idempotency_key: Some(key),
     };
     let service = NatalCalculationService::new(
@@ -253,7 +274,7 @@ async fn source_replay_child() {
         Arc::new(SwissEphemerisEngine::new(source_dir())),
         RuntimeOptions::default(),
     );
-    let result = service.calculate_basic(input).await;
+    let result = service.calculate_candidate(input, projection).await;
     let expected = std::env::var("P3_SOURCE_EXPECT").unwrap();
     if expected == "ok" {
         println!("P3_ID={}", result.unwrap().chart_calculation_id);
