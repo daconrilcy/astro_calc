@@ -7,6 +7,7 @@ use crate::shared::error::RuntimeError;
 #[derive(Debug, Clone)]
 pub struct HoroscopeServiceProfile {
     pub service_code: String,
+    pub time_slot_profile_code: Option<String>,
     pub house_system_code: Option<String>,
     pub period_profile_code: Option<String>,
     pub scan_profile_code: Option<String>,

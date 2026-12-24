@@ -12,10 +12,76 @@ use crate::domain::ObjectPositionFact;
 use crate::shared::error::RuntimeError;
 use crate::shared::time::{normalize_rfc3339_utc, parse_rfc3339};
 
+use super::application::horoscope_service::HoroscopeCandidateContext;
+use super::contracts::{HoroscopeFactsView, HoroscopeInstantPlan};
 use super::{
     HoroscopePeriodCalculationRequest, HoroscopePeriodCalculationResponse, HoroscopePeriodSnapshot,
     HoroscopeSignalThemeMapping, HoroscopeSnapshotRequest, HoroscopeTransitFact,
 };
+use crate::astrology::ephemeris::EphemerisEngine;
+
+impl<E: EphemerisEngine + Send + Sync + 'static> HoroscopeCandidateContext<E> {
+    /// Calculate the complete period before selecting its reading.
+    pub async fn calculate_period_facts(
+        &self,
+        request: &HoroscopePeriodCalculationRequest,
+    ) -> Result<HoroscopeFactsView, RuntimeError> {
+        let plan = self
+            .period_plan(request)
+            .map_err(RuntimeError::InvalidEngineRequest)?;
+        self.calculate_instant_plan(plan, HoroscopeFactsView::request_identity(request)?)
+            .await
+    }
+}
+
+impl HoroscopeFactsView {
+    /// Select a period reading from the facts of this exact request.
+    pub fn project_period(
+        &self,
+        request: &HoroscopePeriodCalculationRequest,
+    ) -> Result<HoroscopePeriodCalculationResponse, RuntimeError> {
+        self.check_request(request)?;
+        let plan =
+            HoroscopeInstantPlan::period(request).map_err(RuntimeError::InvalidEngineRequest)?;
+        let mut snapshots = Vec::new();
+        for instant in plan.instants() {
+            let facts = self.require_instant(instant)?;
+            let projected = self.project_instant(facts)?;
+            snapshots.push(HoroscopePeriodSnapshot {
+                snapshot_key: instant.key().into(),
+                date: instant.date().to_string(),
+                reference_datetime_utc: instant.utc().to_rfc3339(),
+                sky_snapshot: projected.sky,
+                moon_context: projected.moon,
+                transits_to_natal: projected.transits,
+                current_sky_aspects: projected.sky_aspects,
+                natal_house_activations: projected.houses,
+                calculation_warnings: Vec::new(),
+            });
+        }
+        let evidence_keys = snapshots
+            .iter()
+            .flat_map(|s| &s.transits_to_natal)
+            .map(|fact| fact.evidence_key.clone())
+            .collect();
+        let mut scan_plan = request.scan_plan.clone();
+        scan_plan.snapshots.sort_by_key(|snapshot| {
+            plan.instants()
+                .iter()
+                .position(|instant| instant.key() == snapshot.snapshot_key)
+        });
+        let identity = Self::request_identity(request)?;
+        Ok(HoroscopePeriodCalculationResponse {
+            contract_version: "horoscope_period_calculation_response".into(),
+            service_code: request.service_code.clone(),
+            period_resolution: identity["period_resolution"].clone(),
+            scan_plan,
+            snapshots,
+            calculation_warnings: Vec::new(),
+            evidence_keys,
+        })
+    }
+}
 
 const TROPICAL_ZODIACAL_REFERENCE_SYSTEM_CODE: &str = "tropical";
 
@@ -408,6 +474,7 @@ fn visible_objects(transit_positions: Option<&[ObjectPositionFact]>) -> Vec<Stri
 }
 
 /// Fonction period_theme_for.
+
 fn theme_for<'a>(
     object: &str,
     aspect: Option<&str>,

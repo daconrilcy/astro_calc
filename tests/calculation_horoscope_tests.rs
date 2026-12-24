@@ -1,0 +1,4 @@
+mod calculation_horoscope_instants;
+mod calculation_horoscope_local;
+mod calculation_horoscope_transits;
+mod calculation_horoscope_views;

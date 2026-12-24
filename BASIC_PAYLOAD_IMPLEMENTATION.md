@@ -1,3 +1,16 @@
+## Calcul astrologique · P7 · Horoscopes
+
+Avancée — Les sept signes lunaires et les 24 créneaux Premium sont vérifiés.
+Blocage — Aucun sur P7 après deux corrections et la revue CLEAN.
+Décision — Conserver séparément le ciel courant, les secteurs de naissance et le lieu demandé.
+
+Le [suivi des contrôles](docs/BASIC_PAYLOAD_IMPLEMENTATION.md) décrit
+les témoins sur le thème B, les trois corps et les deux lieux. Les 45
+contrôles V10 passent sur Windows et Linux. Les réponses Premium sont
+contrôlées sur l’adaptateur de recette avant le raccordement de P8.
+Voir les revues du [calcul](docs/reviews/astral_calculator_refactor/REV-CALCUL-P7.md)
+et des [frontières](docs/reviews/astral_calculator_refactor_feature_boundaries/REV-CALCUL-P7.md).
+
 ## Calcul astrologique · P6 · Heures incertaines
 
 Avancée — Les 180 000 secondes des fenêtres de 50 h sont traitées sur les deux plateformes.

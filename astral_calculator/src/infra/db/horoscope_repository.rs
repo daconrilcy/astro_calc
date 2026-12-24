@@ -68,6 +68,7 @@ impl HoroscopeBuilderCatalog for HoroscopeRepository {
             .into_iter()
             .map(|row| HoroscopeServiceProfile {
                 service_code: row.service_code,
+                time_slot_profile_code: row.time_slot_profile_code,
                 house_system_code: row.house_system_code,
                 period_profile_code: row.period_profile_code,
                 scan_profile_code: row.scan_profile_code,

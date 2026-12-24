@@ -26,18 +26,21 @@ impl FakeHoroscopeBuilderCatalog {
             services: vec![
                 HoroscopeServiceProfile {
                     service_code: HOROSCOPE_BASIC_DAILY_NATAL_SERVICE_CODE.to_string(),
+                    time_slot_profile_code: Some("daily_3_slots".into()),
                     house_system_code: None,
                     period_profile_code: None,
                     scan_profile_code: None,
                 },
                 HoroscopeServiceProfile {
                     service_code: HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE.to_string(),
+                    time_slot_profile_code: Some("daily_2h_slots".into()),
                     house_system_code: Some("placidus".to_string()),
                     period_profile_code: None,
                     scan_profile_code: None,
                 },
                 HoroscopeServiceProfile {
                     service_code: HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE.to_string(),
+                    time_slot_profile_code: None,
                     house_system_code: None,
                     period_profile_code: Some("next_7_days".to_string()),
                     scan_profile_code: Some("daily_noon_7_days".to_string()),
@@ -273,4 +276,202 @@ async fn period_builder_rejects_invalid_anchor_date() {
     .expect_err("anchor_date must fail");
 
     assert_eq!(err, "HOROSCOPE_PERIOD_ANCHOR_DATE_REQUIRED");
+}
+
+#[tokio::test]
+async fn daily_slot_profile_comes_from_catalog_and_requires_a_value() {
+    let mut repository = FakeHoroscopeBuilderCatalog::seeded();
+    let premium = repository
+        .services
+        .iter_mut()
+        .find(|p| p.service_code == HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE)
+        .unwrap();
+    premium.time_slot_profile_code = Some("alternate_slot_profile".into());
+    let payload = json!({"date":"2026-06-14","timezone":"Europe/Paris",
+        "chart_calculation_id":"chart-1","location":{"latitude":48.8566,"longitude":2.3522}});
+    let request = build_horoscope_daily_calculation_request_from_public(
+        &repository,
+        HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE,
+        &payload,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        request.slot_profile_code.as_deref(),
+        Some("alternate_slot_profile")
+    );
+    repository
+        .services
+        .iter_mut()
+        .find(|p| p.service_code == HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE)
+        .unwrap()
+        .time_slot_profile_code = None;
+    assert_eq!(
+        build_horoscope_daily_calculation_request_from_public(
+            &repository,
+            HOROSCOPE_PREMIUM_DAILY_LOCAL_2H_SLOTS_SERVICE_CODE,
+            &payload
+        )
+        .await
+        .unwrap_err(),
+        "HOROSCOPE_SLOT_PROFILE_MISMATCH"
+    );
+}
+
+#[tokio::test]
+async fn basic_daily_requires_a_catalogue_profile_but_omits_it_from_the_request() {
+    let mut repository = FakeHoroscopeBuilderCatalog::seeded();
+    let payload =
+        json!({"date":"2026-06-14","timezone":"Europe/Paris","chart_calculation_id":"chart-1"});
+    let request = build_horoscope_daily_calculation_request_from_public(
+        &repository,
+        HOROSCOPE_BASIC_DAILY_NATAL_SERVICE_CODE,
+        &payload,
+    )
+    .await
+    .unwrap();
+    assert_eq!(request.slot_profile_code, None);
+    repository
+        .services
+        .iter_mut()
+        .find(|p| p.service_code == HOROSCOPE_BASIC_DAILY_NATAL_SERVICE_CODE)
+        .unwrap()
+        .time_slot_profile_code = None;
+    assert_eq!(
+        build_horoscope_daily_calculation_request_from_public(
+            &repository,
+            HOROSCOPE_BASIC_DAILY_NATAL_SERVICE_CODE,
+            &payload
+        )
+        .await
+        .unwrap_err(),
+        "HOROSCOPE_SLOT_PROFILE_MISMATCH"
+    );
+}
+
+#[tokio::test]
+async fn civil_week_boundaries_and_missing_scan_times() {
+    use astral_calculator::features::horoscope::application::horoscope_service::HoroscopeInstantPlan;
+    let repository = FakeHoroscopeBuilderCatalog::seeded();
+    let payload = json!({"anchor_date":"2018-11-04","timezone":"America/Sao_Paulo","chart_calculation_id":"7"});
+    let request = build_horoscope_period_calculation_request_from_public(
+        &repository,
+        HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE,
+        &payload,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        request.period_resolution["start_datetime_utc"],
+        "2018-11-04T03:00:00+00:00"
+    );
+    assert_eq!(
+        request.period_resolution["start_datetime_local"],
+        "2018-11-04T01:00:00"
+    );
+    assert_eq!(
+        request.period_resolution["end_datetime_local"],
+        "2018-11-11T00:00:00"
+    );
+    assert_eq!(
+        HoroscopeInstantPlan::period(&request)
+            .unwrap()
+            .instants()
+            .len(),
+        7
+    );
+
+    let skipped =
+        json!({"anchor_date":"2011-12-30","timezone":"Pacific/Apia","chart_calculation_id":"7"});
+    assert!(build_horoscope_period_calculation_request_from_public(
+        &repository,
+        HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE,
+        &skipped,
+    )
+    .await
+    .is_err());
+    let mut invalid_scan = repository.clone();
+    invalid_scan.scan_profiles[0].reference_time_local = "00:30".into();
+    assert!(build_horoscope_period_calculation_request_from_public(
+        &invalid_scan,
+        HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE,
+        &payload,
+    )
+    .await
+    .is_err());
+}
+
+#[tokio::test]
+async fn repeated_midnight_requires_a_matching_explicit_offset() {
+    use astral_calculator::features::horoscope::application::horoscope_service::HoroscopeInstantPlan;
+    let repository = FakeHoroscopeBuilderCatalog::seeded();
+    let mut request = build_horoscope_period_calculation_request_from_public(
+        &repository,
+        HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE,
+        &json!({"anchor_date":"2026-11-01","timezone":"America/Havana","chart_calculation_id":"7"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        request.period_resolution["start_datetime_utc"],
+        "2026-11-01T04:00:00+00:00"
+    );
+    request.scan_plan.snapshots[0].reference_time_local = "00:00".into();
+    request.scan_plan.snapshots[0].reference_datetime_local = "2026-11-01T00:00:00".into();
+    for hour in ["04", "05"] {
+        request.scan_plan.snapshots[0].reference_datetime_utc =
+            format!("2026-11-01T{hour}:00:00+00:00");
+        assert!(HoroscopeInstantPlan::period(&request).is_err());
+    }
+    for (offset, hour) in [("-04:00", "04"), ("-05:00", "05")] {
+        request.scan_plan.snapshots[0].reference_datetime_local =
+            format!("2026-11-01T00:00:00{offset}");
+        request.scan_plan.snapshots[0].reference_datetime_utc =
+            format!("2026-11-01T{hour}:00:00+00:00");
+        assert!(HoroscopeInstantPlan::period(&request).is_ok());
+    }
+    request.scan_plan.snapshots[0].reference_datetime_local = "2026-11-01T00:00:00-03:00".into();
+    assert!(HoroscopeInstantPlan::period(&request).is_err());
+}
+
+#[tokio::test]
+async fn disjoint_civil_week_uses_the_last_admissible_second() {
+    use astral_calculator::features::horoscope::application::horoscope_service::HoroscopeInstantPlan;
+    let repository = FakeHoroscopeBuilderCatalog::seeded();
+    let mut request = build_horoscope_period_calculation_request_from_public(
+        &repository,
+        HOROSCOPE_FREE_NEXT_7_DAYS_NATAL_SERVICE_CODE,
+        &json!({"anchor_date":"1867-10-12","timezone":"America/Juneau","chart_calculation_id":"7"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        request.period_resolution["start_datetime_utc"],
+        "1867-10-11T08:57:41+00:00"
+    );
+    assert_eq!(
+        request.period_resolution["end_datetime_utc"],
+        "1867-10-19T08:57:41+00:00"
+    );
+    assert_eq!(
+        request.scan_plan.snapshots[0].reference_datetime_utc,
+        "1867-10-11T20:57:41+00:00"
+    );
+    assert_eq!(
+        request.scan_plan.snapshots[6].reference_datetime_utc,
+        "1867-10-17T20:57:41+00:00"
+    );
+    request.period_resolution["included_dates"]
+        .as_array_mut()
+        .unwrap()
+        .reverse();
+    assert_eq!(
+        HoroscopeInstantPlan::period(&request)
+            .unwrap()
+            .instants()
+            .len(),
+        7
+    );
+    request.period_resolution["end_datetime_utc"] = json!("1867-10-18T08:57:41+00:00");
+    assert!(HoroscopeInstantPlan::period(&request).is_err());
 }

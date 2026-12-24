@@ -54,3 +54,8 @@ reqwest = { workspace = true, features = ["json"] }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 hyper = { version = "1", features = ["full"] }
+
+[[test]]
+name = "calculation_horoscope_tests"
+path = "../tests/calculation_horoscope_tests.rs"
+harness = true

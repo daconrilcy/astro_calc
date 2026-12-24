@@ -1,3 +1,191 @@
+## Calcul astrologique · P7 · Horoscopes
+
+Avancée — Les deux réponses Premium de recette passent de 500 à 200.
+Blocage — Aucun sur P7 après deux corrections et la revue CLEAN.
+Décision — Évaluer les trois corps et les deux cadres de relations à chaque instant.
+
+V00 sur `main@25292d5` confirme l’arbre propre après P6, les seules
+compositions de recette et l’absence d’instance locale de développement.
+Les copies de PostgreSQL 18.7 sont en révision 006. `p7_baseline` reprend
+les 32 thèmes de `p6_c0r_hist`. Les copies `p7_plan`, `p7_transits`,
+`p7_vues`, `p7_local` et `p7_swiss` proviennent de `p6_c0r_a`.
+Les journaux temporaires sont rangés sous `tmp_target/p7-*`.
+
+### Avant modification des calculs
+
+Les trois scénarios HTTP de diagnostic reprennent le thème B de la base
+historique, identifiant 5 en Placidus, né à Paris le 1er janvier 2000
+à 12 h UTC (48,8566° N, 2,3522° E). Le 7 juin 2026 à 09 h, 15 h et
+21 h UTC, le quotidien annonce les maisons VII, V et II. À midi le
+profil gratuit annonce VI. Il s’agit à chaque fois du secteur local
+du moment. Le véritable secteur de naissance est XII. Deux créneaux
+de même code à 04 h et 12 h reçoivent HTTP 200 et le deuxième reprend
+le premier instant.
+
+La semaine du 7 au 13 juin à midi à Paris annonce sept fois Taureau,
+soit deux signes lunaires justes. Le 7, l’ordre inverse des instantanés
+fait passer le secteur du carré Mars–Uranus de IX à I. Les deux demandes
+Premium à Paris et Sydney renvoient 500, la réponse produite étant
+incompatible avec le schéma qui exige `local_chart`.
+
+### Données et calcul témoin
+
+Les six services et seize créneaux sont présents dans le catalogue.
+Les deux profils de balayage prévoient un midi ou quatre instants par
+jour. Les trois corps actifs sont la Lune, Vénus et Mars. Chaque école
+dispose pour les cinq aspects majeurs de cinq règles entre objets du
+ciel et de quinze règles orientées du ciel au natal.
+
+Une énumération distincte du calculateur interroge Swiss Ephemeris
+2.10.03 avec les fichiers de recette et contrôle le drapeau de source.
+Elle convertit chaque instant par `utc_to_jd`, utilise UT1 et mesure les
+arcs semi-ouverts des cuspides Placidus de B. Elle teste séparément les
+trois paires du ciel et les 42 paires orientées vers les quatorze cibles
+natales. Elle retient la règle applicable de priorité maximale du jeu
+chargé pour chaque aspect. Ce contrôle est indépendant du code de
+sélection Rust et partage ses éphémérides.
+
+| Date de juin 2026 à 10 h UTC | Lune en degrés | Signe | Aspects vers le natal | Paires du ciel en aspect |
+|---|---:|---|---:|---:|
+| 7 | 334,855792 | Poissons | 2 | 0 |
+| 8 | 347,634938 | Poissons | 3 | 0 |
+| 9 | 0,804363 | Bélier | 7 | 0 |
+| 10 | 14,423380 | Bélier | 4 | 0 |
+| 11 | 28,522405 | Bélier | 5 | 1 |
+| 12 | 43,086892 | Taureau | 3 | 0 |
+| 13 | 58,045008 | Taureau | 1 | 0 |
+
+Le 7 à 10 h UTC, Mars à 44,496675° transite la I et forme un carré
+avec Uranus natal à 314,809187° en XI. L’écart à 90° vaut 0,312512°.
+Les deux écoles donnent les mêmes comptes sur cette semaine, soit
+25 relations orientées et une relation entre corps du ciel.
+
+Sur les 28 passages du profil Premium, le même témoin indépendant
+compte 97 relations orientées et trois aspects du ciel par école.
+En heure de Paris, Mars et la Lune sont en sextile le 8 à 06 h. La
+Lune et Vénus sont en trigone le 9 à 00 h puis en carré le 11 à 12 h.
+Le 12 à 18 h et le 13 à 00 h et 06 h, les deux collections sont vides.
+
+Les douze instants du profil local du 7 juin sont les heures impaires
+en UTC. Pour Paris et Sydney (33,8688° S, 151,2093° E), le témoin
+dénombre 42 aspects au natal par lieu et aucune paire du ciel en aspect.
+La comparaison des trois corps aux quatre angles locaux donne onze
+activations à Paris et neuf à Sydney.
+
+### Construction et comparaison des instants
+
+Le service vérifie la portée, l’école, la révision, le thème stocké et
+les éphémérides avant de charger le catalogue. Le plan civil vérifie
+les lignes de créneau, dates, références locales, décalages et instants
+UTC. Les heures de la lacune de mars à Paris sont rejetées. Les deux
+occurrences de 02 h 30 en octobre exigent un décalage explicite et
+désignent deux instants distincts. Inverser les instantanés et les dates
+du profil de quatre passages par jour préserve les 28 instants.
+
+`astrology/transits.rs` indexe les positions, vérifie la partition
+natale et calcule les deux collections avec les règles de P4. Les quatre
+tests de relations sur `p7_transits` comparent les deux ensembles dans
+les deux sens à une énumération indépendante. Ils vérifient également
+les lignes manquantes, les doublons et l’effet d’une limite resserrée.
+La règle de sélection d’un texte n’intervient pas dans ces opérations.
+
+Les contrôles complets disposent des bases de recette `p7_validation_c0`,
+`p7_linux_c0`, `p7_fix_c1` et `p7_local_http`, copies isolées de
+`p6_c0r_a` dans le même conteneur. Les tests de calendrier, de transits,
+de vues et de géométrie locale relèvent de la cible V10 commune.
+
+### Résultats des vues
+
+Sur `p7_vues`, le test des deux écoles retrouve la Lune en XII à
+09 h, 15 h, 21 h et au midi gratuit. Les sept signes à midi Paris,
+les 25 transits, la paire du ciel et le carré Mars I vers Uranus XI
+correspondent au témoin. La semaine de 28 passages rend 97 transits
+et trois relations du ciel. Les positions et les deux ensembles de
+relations sont comparés avant la sélection. L’inversion des créneaux
+et des instantanés ne change pas les faits sérialisés.
+
+La projection conserve les deux sens de la maison. Pour le carré,
+`natal_house` sur la relation désigne le secteur XI de la cible Uranus.
+Le secteur I de Mars apparaît dans les positions du ciel rapportées
+aux cuspides natales et dans les activations de maisons. Le champ
+`moon_context` ne prend ses valeurs que sur la position de la Lune.
+Une éventuelle tonalité de lecture ne crée aucune relation.
+
+### Géométrie locale de référence
+
+La [fixture Swiss](../tests/fixtures/calculation/horoscope_local_swiss.json)
+utilise les douze heures impaires du 7 juin en UTC. Une seconde extraction
+avec la même bibliothèque vérifie 228 valeurs par lieu et système,
+soit douze cuspides, quatre angles et trois longitudes sur chacun des
+douze créneaux. L’écart maximal entre les deux extractions est nul
+sur les 684 valeurs. Il s’agit du contrôle de la fixture. La preuve
+d’intégration porte sur les résultats du calculateur confrontés à ces
+valeurs et à l’énumération distincte des relations.
+
+| Lieu et système | Activations attendues de 01 h à 23 h UTC | Total |
+|---|---|---:|
+| Paris, Placidus | 0, 0, 4, 0, 1, 2, 0, 2, 2, 0, 0, 0 | 11 |
+| Sydney, Placidus | 0, 2, 2, 0, 0, 1, 2, 0, 0, 0, 0, 2 | 9 |
+| Paris, signes entiers | 0, 0, 4, 0, 1, 2, 0, 2, 2, 0, 0, 0 | 11 |
+
+Les dix tests candidats de `calculation_horoscope_tests` passent sur
+Windows. L’adaptateur Axum de recette transmet les deux requêtes
+Placidus au calculateur réel et les réponses HTTP 200 respectent le
+schéma des créneaux. Le test exige moins de 10⁻⁷ degré d’écart pour
+chaque coordonnée comparée à Swiss, avec égalité des secteurs et des
+relations. Il vérifie les 42 aspects au natal par lieu et l’invariance
+de l’ensemble natal et géocentrique. La domification en signes entiers
+est exercée directement. Le lieu absent, le système inconnu et Placidus
+à la latitude de Tromsø sont refusés. Ces essais utilisent le candidat
+avant son raccordement au routeur de P8.
+
+Rejouer les blocs 1 et 10 du [plan](cadrage/plan-corrections-calcul-astrologique.md)
+depuis la racine. Définir `DATABASE_URL` vers une copie 006 isolée,
+`ASTRAL_CALCULATION_TEST_DATABASE` au nom exact de cette copie,
+`ASTRAL_CALCULATOR_SCHEMAS_DIR` sur `contracts/calculator` et
+`ASTRAL_EPHEMERIS_PATH` sur les copies des fichiers Swiss. Les
+[constats de revue](reviews/astral_calculator_refactor/REV-CALCUL-P7.md)
+et les [frontières](reviews/astral_calculator_refactor_feature_boundaries/REV-CALCUL-P7.md)
+portent sur la même vague.
+
+### Contrôles de la première révision
+
+Sur `4b871ae`, le validateur Windows exécute la compilation de toutes
+les cibles en 23,17 s, les 57 tests de gouvernance en 34,40 s et les
+deux commandes V10 en 4,46 s et 66,77 s, compilation et attentes Cargo
+comprises. Les quatre cibles V10 comptent 7, 1, 22 et 10 succès.
+Une archive de cet arbre donne les mêmes 40 succès sous Linux x86_64,
+Rust 1.95 Bookworm en mode release. Les deux suites HTTP prennent
+32,50 s et 4,59 s hors compilation. Les régressions Windows V06, V07,
+V08 et V09 courte donnent respectivement 26, 72, 21 et 26 succès sur
+`p7_regression`. Aucun saut. Ces contrôles ne couvrent pas encore
+les deux cas civils révélés par la revue.
+
+Les copies de correction et de validation `p7_fix_c1`,
+`p7_validation_c1` et `p7_linux_c1` reprennent la même base 006.
+Le conteneur éphémère Linux emploie les volumes de compilation de P3,
+la copie Swiss de P6 et le réseau isolé de P5. Les archives et journaux
+de ces exécutions sont dans `tmp_target/p3-p6-p7*`.
+
+La première correction `22aa39f` passe les 57 tests de gouvernance
+et 43 contrôles V10 sur Windows, puis les mêmes 43 contrôles sur Linux.
+Les deux commandes V10 sous Windows prennent 12,45 s et 68,51 s.
+Les deux suites HTTP sous Linux prennent 30,20 s et 4,54 s hors
+compilation. La revue demande un contrôle supplémentaire de la fin
+de semaine à Juneau en 1867. Les bases `p7_fix_c2`, `p7_validation_c2`
+et `p7_linux_c2` sont des copies 006 neuves pour cette deuxième correction.
+
+### Révision validée
+
+Sur `93c6451`, le cas de Juneau se ferme au 19 octobre 1867 à
+08 h 57 min 41 s UTC, après la reprise du 18. Le contrôle indépendant
+Windows confirme la compilation globale en 23,54 s et 57 tests de
+gouvernance en 5,75 s. Les commandes V10 prennent 11,76 s et 74,18 s
+avec 10, 1, 22 et 12 succès. L’archive Linux du même arbre donne les
+mêmes 45 succès. Les deux suites HTTP y prennent 30,68 s et 5,43 s
+hors compilation. Aucun test ignoré. La revue indépendante de cette
+révision rend **CLEAN**.
+
 ## Calcul astrologique · P6 · Fenêtres d’incertitude
 
 Avancée — Les fenêtres de 50 h aboutissent sur Windows et Linux.
