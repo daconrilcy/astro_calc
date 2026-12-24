@@ -1,3 +1,21 @@
+## Calcul astrologique · P1 · Restitution natale
+
+Avancée — Les thèmes C et E de l’audit sont à nouveau restituables.
+Blocage — La validation complète du calcul reste soumise aux lots suivants.
+Décision — Conserver le contrat natal actuel pendant P1.
+
+Le calculateur distingue l’absence de tonalité d’un effet d’intensité.
+Dans `llm_payload.dynamics.major_aspects`, `valence` reste un texte obligatoire.
+La conjonction Soleil–Lune du cas C rend « Aucune tonalité » en français et
+porte séparément le modificateur `intensity_modifier`. Les autres aspects
+conservent leur tonalité. Le [schéma de projection](contracts/calculator/llm_projection_natal_v1.schema.json)
+décrit le champ facultatif.
+
+La révision SQL 002 ajoute les libellés nécessaires sans réimporter les thèmes.
+Le [guide de démarrage](docs/GUIDE_DEBUTANT_DOCKER.md) et le
+[suivi de la recette](docs/BASIC_PAYLOAD_IMPLEMENTATION.md) précisent
+l’ordre des opérations et les contrôles de conservation.
+
 # 2026-06-25 - natal explanations localized title handoff
 
 Resume court:

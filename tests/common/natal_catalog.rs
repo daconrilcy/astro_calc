@@ -433,6 +433,18 @@ fn test_projection_label_definitions() -> Vec<ProjectionLabelDefinition> {
     }
 
     vec![
+        definition("tonal_absence", "fr", "Aucune tonalité", 10),
+        definition("tonal_absence", "en", "No tonal valence", 20),
+        definition("tonal_absence", "es", "Sin tonalidad", 30),
+        definition("tonal_absence", "de", "Keine Tonalität", 40),
+        definition("tonal_absence", "it", "Nessuna tonalità", 50),
+        definition("intensity_modifier", "amplifying", "Amplifying", 10),
+        definition(
+            "intensity_modifier",
+            "obsessive_focus",
+            "Obsessive focus",
+            20,
+        ),
         definition("angle_display", "ascendant", "Ascendant", 10),
         definition("angle_display", "descendant", "Descendant", 20),
         definition("angle_display", "mc", "The Midheaven", 30),

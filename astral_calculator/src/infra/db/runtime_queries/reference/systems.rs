@@ -95,10 +95,11 @@ impl RuntimeQueries {
             SELECT id,
                    key,
                    display_name,
-                   category_id,
+                   frame_family,
                    description,
                    usage_note
             FROM astral_coordinate_reference_systems
+            WHERE frame_family = 'observer_frame'
             ORDER BY id
             "#,
             )

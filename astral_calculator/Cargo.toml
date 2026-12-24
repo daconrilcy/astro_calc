@@ -125,3 +125,7 @@ path = "../tests/calculation_reference_loader_tests.rs"
 [[test]]
 name = "transient_chart_tests"
 path = "../tests/transient_chart_tests.rs"
+
+[[test]]
+name = "calculation_bootstrap_tests"
+path = "../tests/calculation_bootstrap_tests.rs"

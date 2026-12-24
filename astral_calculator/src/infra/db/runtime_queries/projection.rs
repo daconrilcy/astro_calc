@@ -3,6 +3,19 @@
 use super::*;
 
 impl RuntimeQueries {
+    /// Vérifie les libellés nécessaires aux rôles des effets et à la projection.
+    pub async fn projection_labels_ready(&self) -> Result<bool, RuntimeError> {
+        Ok(sqlx::query_scalar::<_, bool>(
+            r#"
+            SELECT (SELECT count(*) = 1 AND min(revision) = '002'
+                    FROM astral_calculation_schema_revisions)
+               AND astral_projection_catalog_ready()
+            "#,
+        )
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     pub async fn default_reference_version_id(&self) -> Result<i32, RuntimeError> {
         let id = sqlx::query_scalar::<_, i32>(
             r#"

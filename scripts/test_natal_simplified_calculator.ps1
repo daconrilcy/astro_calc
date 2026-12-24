@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Tests HTTP reels — POST /v1/internal/calculations/natal/simplified (tous les cas positifs + negatifs).
 
@@ -50,15 +50,14 @@ $cases = Select-SimplifiedNatalCases -Labels $Case -Kind $kind
 
 Write-SimplifiedTestBanner -Title "Test calculateur natal simplifie" -CalculatorBase $CalculatorBase
 
+if ($Bootstrap) {
+    . (Join-Path $PSScriptRoot "lib/calculation_migrations.ps1")
+    Invoke-CalculationMigrations -RepoRoot $repoRoot -VerifyOnly
+}
+
 $headers = New-AstralAuthHeaders -Service calculator
 Write-Host "Attente readiness calculateur..."
 Test-AstralServiceReady -BaseUrl $CalculatorBase -Headers $headers -TimeoutSec $WaitReadySec | Out-Null
-
-if ($Bootstrap) {
-    Write-Host "Bootstrap json_db (tables natal simplifie)..." -ForegroundColor Cyan
-    python (Join-Path $repoRoot "scripts\import_json_db_to_postgres.py")
-    if ($LASTEXITCODE -ne 0) { throw "import_json_db_to_postgres.py a echoue" }
-}
 
 $catalogIssue = Test-SimplifiedCatalogReady -CalculatorBase $CalculatorBase -Headers $headers
 if ($catalogIssue) {

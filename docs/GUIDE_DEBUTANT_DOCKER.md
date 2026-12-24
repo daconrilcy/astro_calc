@@ -140,44 +140,22 @@ Copy-Item .env.example .env
 
 Voir [section 6](#6-éphémérides-swiss-ephemeris). Sans fichiers `.se1`, le calculateur ne passera pas en état **ready**.
 
-### Étape 4 — Lancer PostgreSQL seul (optionnel, pour l'import)
+### Étapes 4 à 6 — Initialiser et démarrer
+
+PostgreSQL doit être prêt avant le chargement du référentiel. Le bootstrap démarre PostgreSQL, initialise ou vérifie la base, puis démarre les services. Construisez les images avant le premier démarrage.
 
 ```powershell
-docker compose up -d postgres
+docker compose build
+.\scripts\docker_bootstrap.ps1
 ```
 
-Attendez que le conteneur soit healthy :
-
-```powershell
-docker compose ps
-```
-
-### Étape 5 — Importer le référentiel en base
-
-```powershell
-python scripts/import_json_db_to_postgres.py
-```
-
-Ce script lit les fichiers JSON dans `json_db/` et crée/peuple les tables PostgreSQL.
-
-### Étape 6 — Lancer la stack complète
-
-```powershell
-docker compose up -d --build
-```
-
-Version avec coupure legacy active :
-
-```powershell
-docker compose -f docker-compose.yml -f docker-compose.legacy-cutover.yml up -d --build
-```
+Pour une base existante sans marqueur de révision, le bootstrap refuse l'import. Après sauvegarde et vérification de la base historique, utilisez `-FromRevision 001`. Le script arrête les lecteurs pendant la migration et les redémarre après réussite. En cas d'échec, l'admission reste fermée. Une base partielle doit être examinée avant toute reprise.
 
 Le premier build peut prendre **10 à 30 minutes** (compilation Rust). Si le transfert de contexte dépasse quelques centaines de Mo, vérifiez que `.dockerignore` exclut bien `**/target/` (artefacts Cargo locaux).
 
-### Étape 7 — Bootstrap et vérification
+### Étape 7 — Vérification
 
 ```powershell
-.\scripts\docker_bootstrap.ps1
 .\scripts\docker_compose_smoke.ps1
 ```
 
@@ -216,10 +194,10 @@ Les scripts `docker_bootstrap.ps1`, `manage_natal_interpretation_profiles.ps1` e
 
 | Situation | Valeur recommandée |
 |-----------|-------------------|
-| **`psql` absent** (cas le plus courant sous Windows) | N'importe quelle URL non vide suffit ; les scripts utilisent `docker compose exec -T postgres psql` |
-| **`psql` installé** sur l'hôte | `postgres://USER:PASS@localhost:5432/DB` + overlay `docker-compose.dev-db-port.yml` |
+| Bootstrap et tests depuis l'hôte | `postgres://USER:PASS@localhost:5432/DB` avec l'overlay `docker-compose.dev-db-port.yml` |
+| Bootstrap sans port publié | `postgres://USER:PASS@postgres:5432/DB` pour la cible interne Compose |
 
-**Ne pas** utiliser l'hôte `postgres` dans `DATABASE_URL` depuis l'hôte Windows — ce nom DNS n'existe que **dans** le réseau Docker.
+Le bootstrap épingle ses écritures au conteneur PostgreSQL vérifié. Les tests exécutés sur Windows nécessitent une URL locale et un port publié. Une URL interne utilise le nom DNS Compose uniquement dans le réseau Docker.
 
 Exemple (hôte avec port DB exposé) :
 
@@ -325,39 +303,36 @@ curl http://localhost:8080/v1/reference/status -H "Authorization: Bearer ma-cle-
 
 Le champ `checks.ephemeris_path` doit être `true` et `status` doit être `"ready"`.
 
+### Diagnostic CLI Swiss
+
+Depuis la racine, configurez `DATABASE_URL`, `ASTRAL_EPHEMERIS_PATH` et les
+variables de naissance. Lancez `cargo run -p astral_calculator --features swisseph-engine -- --engine`.
+Sans la fonctionnalité `swisseph-engine`, le binaire ne dispose pas du moteur
+Swiss. Un repère inconnu, une famille de coordonnées incompatible ou des
+identifiants contradictoires provoquent une erreur. Consultez stderr et le code
+de sortie avant d’utiliser le résultat. Le calcul actuel prend en charge le
+repère géocentrique.
+
 ---
 
 ## 7. Référentiel PostgreSQL
 
 Les **données canoniques** (signes, planètes, maisons, règles métier, profils LLM…) vivent en base. Le code Rust **lit** ces données ; il ne les duplique pas en dur.
 
-### Import initial
+### Initialisation et mise à niveau
 
-Avec PostgreSQL démarré :
+`docker_bootstrap.ps1` et `docker_update_integration_stack.ps1` utilisent le même exécuteur. Sur une base vide, il installe le schéma des profils LLM, charge les cinq profils, puis crée le référentiel et ses contraintes. Une base peuplée sans marqueur est refusée sauf adoption explicite d'une base historique complète avec `-FromRevision 001`.
 
-```powershell
-docker compose up -d postgres
-python scripts/import_json_db_to_postgres.py
-```
+Les migrations SQL sont appliquées sous verrou et dans une transaction. Avant une mise à niveau, la passerelle et l’API ferment l’admission. Le worker termine les jobs en attente ou en cours avant l’arrêt des lecteurs. Après 120 secondes sans drainage, la migration est refusée et le worker reste en service. L'exécuteur refuse aussi les connexions restantes et les jobs actifs. Une erreur annule la transaction. Un rejeu de la révision courante vérifie le référentiel sans réimporter les données.
 
-Le script exécute **`docker compose exec -T postgres psql`** (conteneur `postgres` doit être **up**). Il lit `POSTGRES_USER` et `POSTGRES_DB` depuis `.env` — **`DATABASE_URL` n'est pas utilisé** pour la connexion.
-
-Prérequis : Python 3.10+, stack `docker compose up -d postgres`.
-
-### Après import
-
-Relancez le bootstrap :
+Pour une vérification seule, sélectionnez explicitement le conteneur et la base :
 
 ```powershell
-.\scripts\docker_bootstrap.ps1
+python scripts/import_json_db_to_postgres.py --print-revision
+python scripts/import_json_db_to_postgres.py --container <conteneur> --database <base> --user <utilisateur> --expected-revision <revision> --verify-only
 ```
 
-Le bootstrap (prérequis : stack `up`, import référentiel fait, **`DATABASE_URL` défini**, éphémérides présentes) :
-1. Vérifie PostgreSQL et les healthchecks HTTP ;
-2. Soumet les **profils d'interprétation** (`config/natal_interpretation_profiles/*.json`) ;
-3. Applique les **modèles LLM par produit** (`config/llm_product_models.conf`) ;
-4. Redémarre `astral_llm_api` pour recharger le catalogue en mémoire ;
-5. Contrôle le référentiel calculateur via `/v1/reference/status`.
+Le bootstrap requiert `DATABASE_URL`, `POSTGRES_USER` et `POSTGRES_DB` dans la configuration locale. Les profils et modèles LLM sont synchronisés après l'initialisation du référentiel.
 
 ---
 
@@ -366,7 +341,8 @@ Le bootstrap (prérequis : stack `up`, import référentiel fait, **`DATABASE_UR
 ### Démarrer
 
 ```powershell
-docker compose up -d --build
+docker compose build
+.\scripts\docker_bootstrap.ps1
 ```
 
 ### Voir l'état
@@ -395,7 +371,7 @@ docker compose down -v
 
 ### Bootstrap — `scripts/docker_bootstrap.ps1`
 
-À lancer **après** chaque `docker compose up` ou changement de profils/modèles :
+À lancer pour initialiser le référentiel avant les services ou après un changement de profils et modèles :
 
 ```powershell
 .\scripts\docker_bootstrap.ps1
@@ -467,8 +443,7 @@ Validation client : [`scripts/test_natal_premium_profile.ps1`](../scripts/test_n
 #### Étape 0 — Prérequis (une seule fois)
 
 ```powershell
-docker compose up -d --build
-python scripts/import_json_db_to_postgres.py   # tables simplified + référentiel (incl. astral_simplified_profile_feature_exclusions)
+docker compose build
 .\scripts\docker_bootstrap.ps1               # profils LLM dont natal_simplified
 ```
 
@@ -804,7 +779,6 @@ Header optionnel : `Idempotency-Key: <uuid>`
 ```powershell
 # Stack complète
 docker compose up -d --build
-.\scripts\docker_bootstrap.ps1
 .\scripts\docker_compose_smoke.ps1
 
 # Natal simplifié
@@ -843,7 +817,6 @@ cargo run -p astral_llm_api          # :8081
 
 ```powershell
 docker compose up -d postgres
-python scripts/import_json_db_to_postgres.py
 .\scripts\docker_bootstrap.ps1
 ```
 
@@ -893,7 +866,6 @@ Redémarrez : `docker compose restart astral_gateway astral_calculator_http astr
 **Action** :
 
 ```powershell
-python scripts/import_json_db_to_postgres.py
 docker compose restart astral_calculator_http astral_llm_api
 .\scripts\test_natal_simplified_calculator.ps1 -Case date_only
 ```
@@ -929,9 +901,9 @@ DATABASE_URL=postgres://postgres:change-me@localhost:5432/astral
 
 ### `psql` + host `postgres` introuvable depuis l'hôte
 
-**Cause** : `DATABASE_URL` pointe vers `@postgres:5432` alors que `psql` est installé localement.
+**Cause**. Une commande exécutée sur l’hôte tente de résoudre le nom DNS interne `postgres`.
 
-**Action** : remplacer par `@localhost:5432` et utiliser `docker-compose.dev-db-port.yml`, **ou** désinstaller/retirer `psql` du PATH pour forcer `docker compose exec`.
+**Action**. Utilisez `@localhost:5432` avec `docker-compose.dev-db-port.yml` pour les tests locaux. Le bootstrap utilise le conteneur vérifié pour ses écritures.
 
 ---
 

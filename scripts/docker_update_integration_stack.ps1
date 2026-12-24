@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Met a jour le stack Docker Astral et lance les verifications refactorees.
 
@@ -26,6 +26,7 @@ param(
     [switch]$SkipSmoke,
     [switch]$SkipRustChecks,
     [switch]$SkipHostDbPort,
+    [string]$FromRevision = "",
     [switch]$LegacyCutover
 )
 
@@ -35,6 +36,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "lib\simplified_e2e_llm_provider.ps1")
 . (Join-Path $PSScriptRoot "lib\horoscope_e2e_fake_provider.ps1")
 . (Join-Path $PSScriptRoot "lib\sync_llm_catalog.ps1")
+. (Join-Path $PSScriptRoot "lib/calculation_migrations.ps1")
 Import-AstralDotEnv -RepoRoot $repoRoot
 
 $calculatorHeaders = New-AstralAuthHeaders -Service calculator
@@ -67,22 +69,22 @@ function Assert-RequiredEnv {
     }
 }
 
-function Invoke-DockerCompose {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string[]]$ComposeArgs
-    )
-
-    $composeFiles = @("-f", "docker-compose.yml")
+function Get-AstralComposeFiles {
+    $composeFiles = @("-f", (Join-Path $repoRoot "docker-compose.yml"))
     $hostDbPortComposeFile = Join-Path $repoRoot "docker-compose.dev-db-port.yml"
     if (-not $SkipHostDbPort -and (Test-Path -LiteralPath $hostDbPortComposeFile)) {
-        $composeFiles += @("-f", "docker-compose.dev-db-port.yml")
+        $composeFiles += @("-f", $hostDbPortComposeFile)
     }
     if ($LegacyCutover) {
-        $composeFiles += @("-f", "docker-compose.legacy-cutover.yml")
+        $composeFiles += @("-f", (Join-Path $repoRoot "docker-compose.legacy-cutover.yml"))
     }
+    return $composeFiles
+}
 
-    & docker compose @composeFiles @ComposeArgs
+function Invoke-DockerCompose {
+    param([Parameter(Mandatory = $true)][string[]]$ComposeArgs)
+    $composeFiles = Get-AstralComposeFiles
+    & docker compose --project-directory $repoRoot @composeFiles @ComposeArgs
 }
 
 function Invoke-DockerComposeChecked {
@@ -167,37 +169,8 @@ function Invoke-CommandChecked {
 }
 
 function Assert-HostDatabaseEndpoint {
-    if ($SkipHostDbPort -or [string]::IsNullOrWhiteSpace($env:DATABASE_URL)) {
-        return
-    }
-
-    $match = [regex]::Match($env:DATABASE_URL, '^[^:]+://[^@/]+@(?<host>[^:/]+)(:(?<port>\d+))?/')
-    if (-not $match.Success) {
-        return
-    }
-
-    $hostName = $match.Groups["host"].Value
-    if ($hostName -notin @("localhost", "127.0.0.1", "::1")) {
-        return
-    }
-
-    $port = 5432
-    if ($match.Groups["port"].Success) {
-        $port = [int]$match.Groups["port"].Value
-    } elseif (-not [string]::IsNullOrWhiteSpace($env:POSTGRES_PORT)) {
-        $port = [int]$env:POSTGRES_PORT
-    }
-
-    $client = [System.Net.Sockets.TcpClient]::new()
-    try {
-        $connect = $client.BeginConnect($hostName, $port, $null, $null)
-        if (-not $connect.AsyncWaitHandle.WaitOne(3000)) {
-            throw "PostgreSQL host endpoint is not reachable at ${hostName}:${port}. docker-compose.dev-db-port.yml must publish this port for host cargo tests."
-        }
-        $client.EndConnect($connect)
-    } finally {
-        $client.Close()
-    }
+    if ($SkipRustChecks) { return }
+    Get-AstralCalculationPublishedUrl -RepoRoot $repoRoot -ComposeFiles (Get-AstralComposeFiles) | Out-Null
 }
 
 function Invoke-RustTest {
@@ -208,9 +181,15 @@ function Invoke-RustTest {
 
     $cargoArgs = @($CargoArgs)
     Invoke-Step $Name {
-        & cargo @cargoArgs
-        if ($LASTEXITCODE -ne 0) {
-            throw "Command failed: cargo $($cargoArgs -join ' ')"
+        $previousUrl = $env:DATABASE_URL
+        try {
+            $env:DATABASE_URL = Get-AstralCalculationPublishedUrl -RepoRoot $repoRoot -ComposeFiles (Get-AstralComposeFiles)
+            & cargo @cargoArgs
+            if ($LASTEXITCODE -ne 0) {
+                throw "Command failed: cargo $($cargoArgs -join ' ')"
+            }
+        } finally {
+            $env:DATABASE_URL = $previousUrl
         }
         $executedSuites.Add("cargo $($cargoArgs -join ' ')") | Out-Null
     }
@@ -323,6 +302,15 @@ try {
     Write-Host "== Docker integration stack update ==" -ForegroundColor Cyan
     Assert-RequiredEnv
 
+    Invoke-Step "Start PostgreSQL before reference migration" {
+        Invoke-DockerComposeChecked -Description "postgres up" -ComposeArgs @("up", "-d", "--wait", "--wait-timeout", "180", "postgres")
+        Invoke-DockerComposeChecked -Description "postgres ready" -ComposeArgs @("exec", "-T", "postgres", "env", "-i", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "pg_isready", "-h", "/var/run/postgresql", "-p", "5432", "-U", $env:POSTGRES_USER, "-d", $env:POSTGRES_DB)
+    }
+    Invoke-Step "Migrate or verify calculator reference" {
+        Invoke-CalculationMigrations -RepoRoot $repoRoot -ComposeFiles (Get-AstralComposeFiles) -FromRevision $FromRevision -VerifyOnly:$SkipImport
+        $executedSuites.Add("Calculator reference migrations") | Out-Null
+    }
+
     if (-not $SkipBuild) {
         Invoke-Step "Build and start containers" {
             Invoke-DockerComposeChecked -Description "docker compose up --build" -ComposeArgs @("up", "-d", "--build")
@@ -345,26 +333,18 @@ try {
     }
 
     Invoke-Step "PostgreSQL readiness" {
-        Invoke-DockerComposeChecked -Description "postgres pg_isready" -ComposeArgs @("exec", "-T", "postgres", "pg_isready", "-U", $env:POSTGRES_USER, "-d", $env:POSTGRES_DB)
+        Invoke-DockerComposeChecked -Description "postgres pg_isready" -ComposeArgs @("exec", "-T", "postgres", "env", "-i", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "pg_isready", "-h", "/var/run/postgresql", "-p", "5432", "-U", $env:POSTGRES_USER, "-d", $env:POSTGRES_DB)
     }
 
     Invoke-Step "Host PostgreSQL endpoint" {
         Assert-HostDatabaseEndpoint
     }
 
-    if (-not $SkipImport) {
-        Invoke-Step "Import json_db into PostgreSQL" {
-            python (Join-Path $repoRoot "scripts\import_json_db_to_postgres.py")
-            if ($LASTEXITCODE -ne 0) {
-                throw "Command failed: python scripts/import_json_db_to_postgres.py"
-            }
-            $executedSuites.Add("python scripts/import_json_db_to_postgres.py") | Out-Null
-        }
-    }
-
     if (-not $SkipCatalogueSubmit) {
         Invoke-Step "Submit integration services catalogue" {
-            & (Join-Path $repoRoot "scripts\manage_integration_services.ps1") -Submit
+            Invoke-AstralCalculationDatabaseAction -Container $script:AstralCalculationContainer -Action {
+                & (Join-Path $repoRoot "scripts\manage_integration_services.ps1") -Submit
+            }
             if ($LASTEXITCODE -ne 0) {
                 throw "Command failed: scripts/manage_integration_services.ps1 -Submit"
             }
@@ -374,7 +354,9 @@ try {
 
     if (-not $SkipLlmSync) {
         Invoke-Step "Sync LLM catalog (interpretation profiles + product models)" {
-            Sync-AstralLlmCatalog -RepoRoot $repoRoot
+            Invoke-AstralCalculationDatabaseAction -Container $script:AstralCalculationContainer -Action {
+                Sync-AstralLlmCatalog -RepoRoot $repoRoot
+            }
             if ($LASTEXITCODE -ne 0) {
                 throw "Command failed: Sync-AstralLlmCatalog"
             }
@@ -416,9 +398,13 @@ try {
             $fakeProviderArmed = $false
             $horoscopeFakeProviderArmed = $false
             try {
-                Enable-SimplifiedE2eFakeLlmProvider -RepoRoot $repoRoot
+                Invoke-AstralCalculationDatabaseAction -Container $script:AstralCalculationContainer -Action {
+                    Enable-SimplifiedE2eFakeLlmProvider -RepoRoot $repoRoot
+                }
                 $fakeProviderArmed = $true
-                Enable-HoroscopeE2eFakeLlmProvider -RepoRoot $repoRoot
+                Invoke-AstralCalculationDatabaseAction -Container $script:AstralCalculationContainer -Action {
+                    Enable-HoroscopeE2eFakeLlmProvider -RepoRoot $repoRoot
+                }
                 $horoscopeFakeProviderArmed = $true
                 Wait-HttpReady -Url "$LlmUrl/health/ready" -TimeoutSec $ReadyTimeoutSec
                 Wait-HttpReady -Url "$GatewayUrl/health/ready" -TimeoutSec $ReadyTimeoutSec
@@ -474,10 +460,14 @@ try {
                 $executedSuites.Add("Gateway V2 live smokes on /v2/natal/* and /v2/horoscope/*") | Out-Null
             } finally {
                 if ($horoscopeFakeProviderArmed) {
-                    Restore-HoroscopeE2eLlmProvider -RepoRoot $repoRoot
+                    Invoke-AstralCalculationDatabaseAction -Container $script:AstralCalculationContainer -Action {
+                        Restore-HoroscopeE2eLlmProvider -RepoRoot $repoRoot
+                    }
                 }
                 if ($fakeProviderArmed) {
-                    Restore-SimplifiedE2eLlmProvider -RepoRoot $repoRoot
+                    Invoke-AstralCalculationDatabaseAction -Container $script:AstralCalculationContainer -Action {
+                        Restore-SimplifiedE2eLlmProvider -RepoRoot $repoRoot
+                    }
                 }
                 if ($horoscopeFakeProviderArmed -or $fakeProviderArmed) {
                     Wait-HttpReady -Url "$LlmUrl/health/ready" -TimeoutSec $ReadyTimeoutSec

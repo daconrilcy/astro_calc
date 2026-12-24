@@ -91,6 +91,8 @@ fn projection_label_seed_contains_expected_family_minimums() {
         ("angle_display", 4usize),
         ("dynamic_quality", 7usize),
         ("valence", 13),
+        ("tonal_absence", 5),
+        ("intensity_modifier", 2),
         ("phase", 3),
         ("motion_display", 3),
         ("reading_slot", 5),
@@ -108,6 +110,18 @@ fn projection_label_seed_contains_expected_family_minimums() {
             "unexpected projection label family coverage for {family}"
         );
     }
+}
+
+#[test]
+fn projection_tonal_absence_and_intensity_have_distinct_catalog_roles() {
+    let rows = projection_label_seed_rows();
+    let has = |family: &str, code: &str| {
+        rows.iter()
+            .any(|row| row.label_family == family && row.label_code == code)
+    };
+    assert!(has("tonal_absence", "fr"));
+    assert!(has("intensity_modifier", "amplifying"));
+    assert!(!has("valence", "amplifying"));
 }
 
 #[test]

@@ -1,3 +1,226 @@
+## Calcul astrologique · P1 · Restitution natale
+
+Avancée — Les 32 demandes de la matrice aboutissent au premier appel et à la relecture.
+Blocage — Aucun pour P1. La conservation intégrale des faits relève de P5.
+Décision — P1 est clos après la quatrième revue de correction.
+
+### Suivi de recette
+
+Base Git `main@e87f97a`, sans instance Astral de développement détectée par Compose.
+Projet local hors Compose `astral-calcul-p1`, réseau `astral-calcul-p1-net`,
+conteneur `astral-calcul-p1-pg`, label `astral.recette=calcul-p1` sur les deux.
+Image de recette `postgres:18-bookworm` (18.7), port `127.0.0.1:56194` vers
+5432, stockage en mémoire `/var/lib/postgresql` de 3 Gio, aucun volume persistant.
+La base `historique` reproduit le protocole de l’audit, `recette` sert aux suites du
+candidat. Les bases `amorce`, `amorce_b`, `migration`, `reprise`, `incomplete`
+et `rollback_test` sont réservées aux essais d’installation et de reprise.
+La base `p1_copie` reproduit les 32 calculs de `historique` pour la montée de version.
+`p1_vierge` a été initialisée en 001 puis migrée en 002. `p1_relecture` a été
+initialisée directement en 002. Le test d’installation crée ses bases éphémères
+`p1_test_<processus>_<instant>_<cas>` dans le même conteneur, puis les retire.
+Les bases `p1_cli`, `p1_api`, `p1_cli_b`, `p1_api_b` et `p1_validation` séparent la parité sur B des
+contrôles croisés. Les sorties de comparaison locales et les sondes associées
+restent sous `tmp_target/` avec le préfixe `p1-`.
+Le projet Compose temporaire `astral-calcul-p1-wrapper` utilise
+`tmp_target/p1-compose.yaml`, le réseau `astral-calcul-p1-wrapper_default`,
+le même type d’image et le port `127.0.0.1:56196` pour la base `wrapper`.
+Les cinq conteneurs portent le nom du projet suivi de `-postgres-1`,
+`-astral_gateway-1`, `-astral_llm_api-1`, `-astral_llm_worker-1` et
+`-astral_calculator_http-1`. Stockage en mémoire uniquement. Les quatre
+derniers exécutent une attente pour observer les arrêts demandés par le script.
+Ce contrôle porte uniquement sur l’ordre de démarrage et le refus d’admission.
+Pour la première correction, les bases dédiées `p1_c1_hist`, `p1_c1_val`
+et `p1_c1_panne` reprennent respectivement l’historique, la validation et la
+panne provoquée. La seconde base `autre` du conteneur `wrapper` sert de témoin
+pour les erreurs de cible. Le projet `astral-calcul-p1-ops`, sous
+`tmp_target/p1-ops/`, ajoute le réseau `astral-calcul-p1-ops_default` et six
+conteneurs aux mêmes suffixes que le projet précédent, plus `-mercure-1`.
+La base `cible` y fonctionne sans port publié. La recette utilise la même image,
+un stockage en mémoire et une copie des scripts, configurations, seeds et SQL.
+Les réponses HTTP de ce test de routage sont simulées sur une adresse de boucle
+locale. Une commande `psql.cmd` témoin relie le processus hôte au vrai client
+PostgreSQL de la base secondaire et compte ses invocations.
+La base vide `astral` de ce projet détecte les écritures sur la cible par défaut.
+Le projet parallèle `astral-calcul-p1-published` sous `tmp_target/p1-published/`
+utilise les mêmes six suffixes, le réseau `astral-calcul-p1-published_default`,
+le même stockage en mémoire et la publication `127.0.0.1:56197` par le fichier
+`docker-compose.dev-db-port.yml`. Sa table témoin `p1_sentinel` sert à contrôler
+la conservation de la base `cible`.
+Le projet `astral-calcul-p1-transport` sous `tmp_target/p1-transport/`
+reprend cette composition sur `127.0.0.1:56199`, avec son propre réseau
+`astral-calcul-p1-transport_default`, les six mêmes suffixes et deux bases
+en mémoire, `cible` et `astral`. Les variables du client PostgreSQL indiquent
+volontairement un port erroné. Une sonde de connexion locale (`cargo.cmd`
+et `route.py`) contrôle la destination transmise aux sous-processus de test.
+Elle est réservée à cette copie isolée. Les vérifications Rust sont exécutées
+séparément avec le vrai Cargo.
+Le projet `astral-calcul-p1-health`, dossier `tmp_target/p1-health/`,
+réseau `astral-calcul-p1-health-net` et conteneur `astral-calcul-p1-health-postgres-1`,
+utilise l’image du projet `postgres:18-alpine` sur une base `cible` vierge.
+La surcharge change uniquement les noms, l’étiquette de recette, le redémarrage
+et le stockage en mémoire de 512 Mio. Aucun port publié ni volume persistant.
+Répertoires et fichiers temporaires dédiés dans `tmp_target/` pour Cargo
+(`cargo-home`, `debug`, `tmp`), compilation `build-p1.log`, sonde `p1-router.exe`
+et symboles, sonde de relecture `p1-002-router.exe`, ses symboles, diagnostic
+de types et journaux `p1-*.log`. Les six fichiers Swiss existants de
+`ephe/se-2026a` sont conservés.
+
+La sonde a utilisé `build_app` et le routeur réel en mémoire, avec les entrées de
+[`natal_matrix.json`](../tests/fixtures/calculation/natal_matrix.json).
+Le schéma historique a reçu les cinq profils, puis 155 tables, 1 599 lignes et
+218 clés étrangères, sans omission. Sur 32 calculs, 24 réponses HTTP 200 et
+8 erreurs `REFERENCE_DATA_MISSING` pour C et E avant correction.
+
+### Témoins de régression
+
+Sur les huit thèmes Placidus, les [aspects](../tests/fixtures/calculation/historical_aspect_cohort.json)
+comptent 93 paires de corps orientables, quatre exactes, 114 aspects aux angles
+sans vitesse hors seuil et deux aux angles dans le seuil. La comparaison de la
+vitesse relative et de l’orbe à ±60 s donne 45 aspects appliquants et 48 séparants.
+Les 16 inversions d’origine sont reproduites. La mesure utilise Swiss 2.10.03
+par une autre interface et ne constitue pas une référence astronomique indépendante.
+Les [96 maisons dominantes](../tests/fixtures/calculation/historical_house_cohort.json)
+sont identifiées par cas, domification et numéro. Leur signe dérivé de la cuspide
+diffère 18 fois de la sélection historique. Ces cohortes restent distinctes des
+ensembles que sélectionneront les nouveaux profils.
+
+Les requêtes [aspects](../tests/fixtures/calculation/historical_aspects.sql) et
+[maisons](../tests/fixtures/calculation/historical_houses.sql) s’appliquent à une
+copie contenant uniquement les 32 cas. Les identifiants techniques ne font pas
+partie des clés de comparaison.
+
+### Installation et projection
+
+L’importeur vérifie la cible et la révision. Sur base vide, il installe les cinq
+profils avant les tables qui les référencent. Sur une base connue, il applique les
+deltas dans une transaction sous verrou. Le [guide Docker](GUIDE_DEBUTANT_DOCKER.md)
+décrit l’adoption explicite d’une base sans marqueur et le démarrage des lecteurs.
+Le SQL reste dans l’infrastructure. Les valeurs de rendu sont issues du catalogue.
+La projection conserve le modificateur d’intensité dans son propre champ optionnel.
+Quand la tonalité manque, elle résout le texte associé à la langue demandée.
+
+En 002, les deux parcours donnent 155 tables de référence identiques ligne à ligne,
+1 606 lignes, 218 clés étrangères et cinq profils, hors table de révision.
+Les cinq textes d’absence de tonalité et deux modificateurs expliquent les sept
+ajouts. Sur la copie migrée, la comparaison avant relecture a confirmé la conservation
+intégrale de 32 calculs, 852 aspects, 448 positions, 384 cuspides, 32 charges utiles
+et 1 430 signaux. Les 32 demandes ont retrouvé les mêmes identifiants en HTTP 200.
+Sur base neuve, 32 premières réponses et 32 relectures ont également réussi.
+
+Le test de l’exécuteur PowerShell a initialisé puis vérifié la révision 002.
+Après désactivation du profil `natal_basic`, les quatre lecteurs de test sont
+restés arrêtés et PostgreSQL a conservé l’état antérieur à la tentative.
+
+La comparaison des 32 premières réponses avec leur relecture a confirmé
+l’égalité de `llm_payload.dynamics`. Une différence plus large reste à traiter en
+P5. Sur B, la mention `Angular house` disparaît de
+`llm_payload.core_identity.moon.conditions`. Deux relectures consécutives ont
+ensuite produit les mêmes réponses. Le succès de la projection ne valide donc
+pas encore la conservation de tous les faits.
+
+### Repères et contrôles P1
+
+La requête de repères utilise `frame_family` et ne propose que les cadres
+d’observation à la CLI. Le choix du système passe par la correspondance entre
+code et identifiant. Le cas B de V04 sur deux bases initialement vides donne
+deux JSON strictement égaux en CLI et HTTP, puis deux relectures strictement
+égales. Un code inexistant, une grille écliptique, deux cadres non pris en charge,
+un couple contradictoire et deux identifiants invalides ont tous produit le code
+de sortie 1.
+
+Rejouer les blocs 1 à 4 et 16 de la [matrice de vérification](cadrage/plan-corrections-calcul-astrologique.md#7-verification-matrix)
+avec `DATABASE_URL` réservé à la recette et `ASTRAL_EPHEMERIS_PATH` absolu.
+Pour V02 et V16, définir `ASTRAL_CALCULATION_BOOTSTRAP_CONTAINER` et
+`ASTRAL_CALCULATION_BOOTSTRAP_PORT` à partir du conteneur et du port publiés
+ci-dessus. Pour les contrôles HTTP locaux sans authentification, définir
+`ASTRAL_CALCULATOR_API_KEY` à la chaîne vide dans le processus de test.
+
+Voir la [revue générale](reviews/astral_calculator_refactor/REV-CALCUL-P1.md)
+et la [revue des frontières](reviews/astral_calculator_refactor_feature_boundaries/REV-CALCUL-P1.md).
+
+### Première correction de P1
+
+Sur l’arbre initial `c3e1d50d`, la validation Windows avait donné 416 tests
+réussis en 54,59 s. La revue a identifié quatre scénarios supplémentaires.
+
+- **P1-R01** — Désactiver `dynamic_quality/intensification` a fait échouer
+  `--verify-only` et produit HTTP 503 sur `/health/ready`. Après restauration,
+  la vérification SQL, la disponibilité et le calcul C ont réussi.
+- **P1-R02** — Avec une URL dirigée vers `autre`, le bootstrap et la mise à jour
+  ont refusé la cible. Avec `postgres:5432/cible`, les deux ont exécuté les
+  synchronisations SQL dans le conteneur sélectionné. Aucun appel supplémentaire
+  au client hôte après sa sonde de contrôle, et zéro table dans `autre`.
+- **P1-R03** — Avec un job synthétique dans la vraie table `llm_jobs`, la
+  passerelle et l’API de soumission ont été arrêtées, le worker et le calculateur
+  conservés en fonctionnement. La base est restée en 001 pendant le traitement.
+  Après simulation de sa fin en base, le script a arrêté les lecteurs restants
+  et migré en 002. Les huit scripts SQL du démarrage LLM passent sur une base
+  neuve et une copie historique. Les 16 services sont conservés et la clé
+  étrangère des jobs pointe vers `service_code`.
+- **P1-R04** — Les tests comparent les conjonctions de C et E à une vraie
+  tonalité et vérifient explicitement le témoin sans conjonction.
+
+### Deuxième correction de P1
+
+Sur `07c6cc3f`, 416 tests ont réussi en 34,73 s. La première relecture a
+clos R01, R03 et R04. R02 restait ouvert pour les bascules de fournisseur
+et R05 concernait la perte possible du port PostgreSQL au démarrage.
+
+- **P1-R02** — Avec le client hôte témoin puis sans client hôte, les deux
+  fournisseurs de `cible` passent en mode simulé. Après restauration, les
+  modèles et les cinq profils correspondent exactement aux valeurs initiales.
+  La base `astral` reste vide et le compteur de la commande hôte reste à une
+  invocation de contrôle. L’URL contenant `CIBLE` est rejetée.
+- **P1-R05** — Sur le projet avec publication, le démarrage conserve le même
+  conteneur PostgreSQL, son port 56197 et la valeur témoin 617.
+  Sur le second projet, le démarrage avec l’URL interne réussit également,
+  sans publier de port malgré la présence du fichier complémentaire sur disque.
+
+### Troisième correction de P1
+
+Sur `33233ef8`, 416 tests ont réussi en 33,87 s. Le relecteur a clos R05.
+Il a reproduit pour R02 une confusion entre publications IPv4 et IPv6,
+ainsi qu’une tentative de connexion à un autre port due à l’environnement
+du client PostgreSQL dans le conteneur.
+
+Douze combinaisons ont été contrôlées avec les hôtes `127.0.0.1`, `[::1]`
+et `localhost` face à quatre publications locales ou génériques. Les familles
+opposées sont refusées. Le contexte Docker distant simulé est refusé.
+Avec `PGHOST=127.0.0.1`, `PGHOSTADDR=127.0.0.1` et `PGPORT=1`, le client
+ordinaire échoue sur le port 1. Le client isolé sur le socket du conteneur
+réussit l’installation 002, la vérification, le drainage sans job actif,
+les écritures du catalogue et un aller-retour transactionnel via le client
+Python du catalogue fournisseur. La base témoin reste vide.
+
+Les scripts de démarrage et de mise à jour ont terminé sur ce projet.
+La sonde a ouvert sept connexions avec l’URL reçue par les sept commandes
+hôte. Elles utilisent toutes `127.0.0.1:56199` et retrouvent le même
+`system_identifier`, la même base, le même utilisateur et le même schéma
+que sur le socket. Cette vérification porte sur le routage uniquement.
+
+### Quatrième correction de P1
+
+Sur `b3c3468c`, les 416 tests ont réussi en 33,00 s. La relecture a relevé
+que le contrôle de santé de la recette précédente différait de celui du
+projet. Avec le fichier Compose livré avant correction, PostgreSQL 18.7 Alpine
+et `PGPORT=1` dans le fichier d’environnement, le serveur écoute sur 1 et
+le conteneur se déclare sain. Le socket 5432 est absent.
+
+Sur une base vierge avec le même environnement, le service impose maintenant
+le port interne 5432. Le contrôle livré sonde explicitement la boucle locale
+avec un environnement vide hormis le chemin des exécutables.
+`docker compose up -d --no-deps --wait postgres` réussit. La requête SQL
+confirme `cible|postgres|public|5432`, le port 1 ne répond plus. La même
+instance passe l’amorçage 002 puis la vérification seule avec cinq profils.
+
+Le relecteur indépendant a rendu **CLEAN** sur l’arbre
+`ec7c3e22f9cb527469cfbfb5b4a1db7ef3bcc064`. Sous Windows, V01 valide la
+compilation et 57 contrôles de gouvernance. V02 réussit sur PostgreSQL.
+V03 donne 6 tests de catalogue et 27 tests HTTP réussis. V04 confirme
+l’exécution Swiss et 8 tests sans Swiss. V16 donne 416 réussites en
+34,93 s, sans échec ni test ignoré. Les scores de complexité Clippy
+avant et après ne sont pas disponibles pour cette campagne.
+
 # 2026-07-03 - Cardinalite upstream des maisons significatives LLM
 
 Resume court:

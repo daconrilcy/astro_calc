@@ -73,7 +73,7 @@ pub fn build_llm_projection_natal_v1(
         ctx.accidental_condition_definitions,
         ctx.essential_dignity_rules,
     );
-    let dynamics = build_dynamics(payload, profile, &resolver)?;
+    let dynamics = build_dynamics(payload, profile, &resolver, ctx.language_code)?;
     let reading_order = build_reading_order(payload, profile, &dynamics, &resolver)?;
     let keywords = build_keywords(payload, profile, &dynamics, &resolver)?;
 

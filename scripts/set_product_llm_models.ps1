@@ -49,6 +49,11 @@ function Escape-SqlLiteral {
 function Invoke-ProjectPsql {
     param([string]$Sql)
 
+    if ($env:ASTRAL_CALCULATION_SQL_CONTAINER) {
+        . (Join-Path $PSScriptRoot "lib/calculation_migrations.ps1")
+        return Invoke-AstralPinnedPsql -Sql $Sql
+    }
+
     $url = $env:DATABASE_URL
     if ([string]::IsNullOrWhiteSpace($url)) {
         throw "DATABASE_URL absent (.env a la racine du depot)."

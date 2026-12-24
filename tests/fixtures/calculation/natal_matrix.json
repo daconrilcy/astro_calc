@@ -1,0 +1,17 @@
+{
+  "description": "Matrice historique de l'audit, heures UTC et longitudes est positives.",
+  "request_contract_version": "astro_engine_request_v1",
+  "time_precision": "exact",
+  "projection": {"level": "expert", "language_code": "fr"},
+  "house_systems": ["placidus", "whole_sign", "equal", "porphyry"],
+  "cases": [
+    {"case": "A", "date": "1990-06-15", "time": "12:00:00", "timezone": "UTC", "location": {"latitude": 48.8566, "longitude": 2.3522}},
+    {"case": "B", "date": "2000-01-01", "time": "12:00:00", "timezone": "UTC", "location": {"latitude": 48.8566, "longitude": 2.3522}},
+    {"case": "C", "date": "2024-04-08", "time": "18:00:00", "timezone": "UTC", "location": {"latitude": 32.7767, "longitude": -96.7970}},
+    {"case": "D", "date": "1985-12-31", "time": "23:59:59", "timezone": "UTC", "location": {"latitude": -33.8688, "longitude": 151.2093}},
+    {"case": "E", "date": "2024-02-29", "time": "00:00:00", "timezone": "UTC", "location": {"latitude": 0, "longitude": 0}},
+    {"case": "F", "date": "1975-09-10", "time": "03:12:34", "timezone": "UTC", "location": {"latitude": 64.1466, "longitude": -21.9426}},
+    {"case": "G", "date": "1950-03-21", "time": "02:37:00", "timezone": "UTC", "location": {"latitude": -34.6037, "longitude": -58.3816}},
+    {"case": "H", "date": "2010-10-10", "time": "10:10:10", "timezone": "UTC", "location": {"latitude": 27.7172, "longitude": 85.3240}}
+  ]
+}

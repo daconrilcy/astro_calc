@@ -11,6 +11,13 @@
     }
   },
   "data": [
+    { "label_family": "tonal_absence", "label_code": "fr", "label_template_en": "Aucune tonalité", "is_active": true, "sort_order": 10 },
+    { "label_family": "tonal_absence", "label_code": "en", "label_template_en": "No tonal valence", "is_active": true, "sort_order": 20 },
+    { "label_family": "tonal_absence", "label_code": "es", "label_template_en": "Sin tonalidad", "is_active": true, "sort_order": 30 },
+    { "label_family": "tonal_absence", "label_code": "de", "label_template_en": "Keine Tonalität", "is_active": true, "sort_order": 40 },
+    { "label_family": "tonal_absence", "label_code": "it", "label_template_en": "Nessuna tonalità", "is_active": true, "sort_order": 50 },
+    { "label_family": "intensity_modifier", "label_code": "amplifying", "label_template_en": "Amplifying", "is_active": true, "sort_order": 10 },
+    { "label_family": "intensity_modifier", "label_code": "obsessive_focus", "label_template_en": "Obsessive focus", "is_active": true, "sort_order": 20 },
     { "label_family": "angle_display", "label_code": "ascendant", "label_template_en": "Ascendant", "is_active": true, "sort_order": 10 },
     { "label_family": "angle_display", "label_code": "descendant", "label_template_en": "Descendant", "is_active": true, "sort_order": 20 },
     { "label_family": "angle_display", "label_code": "mc", "label_template_en": "The Midheaven", "is_active": true, "sort_order": 30 },

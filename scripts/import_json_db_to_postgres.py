@@ -11,7 +11,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import re
 import subprocess
 from pathlib import Path
@@ -20,7 +19,6 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_JSON_DIR = ROOT / "json_db"
-DEFAULT_ENV_FILE = ROOT / ".env"
 METADATA_KEYS = {
     "constraints",
     "table_role",
@@ -40,19 +38,6 @@ IDENTITY_TABLES = {
     "astral_interpretation_signals",
     "astral_interpretation_generation_payloads",
 }
-
-
-def read_env(path: Path) -> dict[str, str]:
-    values: dict[str, str] = {}
-    if not path.exists():
-        return values
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        values[key.strip()] = value.strip().strip('"').strip("'")
-    return values
 
 
 def quote_ident(identifier: str) -> str:
@@ -458,49 +443,7 @@ def build_sql(json_dir: Path, schema: str) -> tuple[str, int, int, int, int]:
         }
 
     q_schema = quote_ident(schema)
-    lines = [
-        "\\set ON_ERROR_STOP on",
-        "BEGIN;",
-        f"CREATE SCHEMA IF NOT EXISTS {q_schema};",
-        "DO $$",
-        "DECLARE",
-        "  obsolete_table record;",
-        "BEGIN",
-        "  FOR obsolete_table IN",
-        "    SELECT tablename",
-        "    FROM pg_tables",
-        f"    WHERE schemaname = {quote_literal(schema)}",
-        "      AND (",
-        "        tablename ~ 'translations?'",
-        "        OR tablename IN (",
-        "          'reference_versions',",
-        "          'chart_results',",
-        "          'astral_chart_planet_dignity_results',",
-        "          'astral_house',",
-        "          'prediction_rulesets',",
-        "          'astral_planets',",
-        "          'astral_planet_definitions',",
-        "          'astral_planet_natures',",
-        "          'astral_planet_motion_states',",
-        "          'astral_planet_sign_dignities',",
-        "          'astral_planet_interpretation_profiles',",
-        "          'astral_planet_category_weights',",
-        "          'astral_planet_condition_signal_profiles',",
-        "          'astral_prediction_daily_planet_profiles',",
-        "          'astral_speed',",
-        "          'astral_diginity_score_profiles',",
-        "          'astral_structural_reference_catalog'",
-        "        )",
-        "      )",
-        "  LOOP",
-        "    EXECUTE format('DROP TABLE IF EXISTS %I.%I CASCADE',",
-        f"      {quote_literal(schema)}, obsolete_table.tablename);",
-        "  END LOOP;",
-        "END $$;",
-    ]
-
-    for table in tables:
-        lines.append(f"DROP TABLE IF EXISTS {q_schema}.{quote_ident(table['name'])} CASCADE;")
+    lines = [f"CREATE SCHEMA IF NOT EXISTS {q_schema};"]
 
     total_rows = 0
     primary_keys: set[tuple[str, tuple[str, ...]]] = set()
@@ -620,61 +563,257 @@ def build_sql(json_dir: Path, schema: str) -> tuple[str, int, int, int, int]:
             f"ON {q_schema}.{quote_ident(source_name)} ({source_col_sql});"
         )
 
-    lines += ["COMMIT;", ""]
+    lines += [""]
     return "\n".join(lines), len(tables), total_rows, len(foreign_keys), skipped_foreign_keys
 
 
-def run_psql(sql: str, env_values: dict[str, str]) -> None:
-    user = env_values.get("POSTGRES_USER", os.environ.get("POSTGRES_USER", "postgres"))
-    db = env_values.get("POSTGRES_DB", os.environ.get("POSTGRES_DB", user))
+
+BASE_REVISION = "001"
+MIGRATIONS_DIR = ROOT / "astral_calculator/src/infra/db/migrations"
+PROFILE_DIR = ROOT / "config/natal_interpretation_profiles"
+PROFILE_SCHEMA = ROOT / "astral_llm/crates/astral_llm_infra/sql/llm_interpretation_profiles.sql"
+REVISION_TABLE = "astral_calculation_schema_revisions"
+REQUIRED_PROFILES = {
+    "natal_basic", "natal_light", "natal_premium", "natal_premium_plus", "natal_simplified",
+}
+
+
+def migration_files() -> list[tuple[str, Path]]:
+    files = []
+    for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+        match = re.fullmatch(r"(\d{3})_[a-z0-9_]+\.sql", path.name)
+        if not match:
+            raise ValueError(f"Nom de migration invalide : {path.name}")
+        files.append((match.group(1), path))
+    expected = [f"{number:03}" for number in range(2, 2 + len(files))]
+    if [revision for revision, _ in files] != expected:
+        raise ValueError("Les migrations doivent être uniques et consécutives depuis 002.")
+    return files
+
+
+def profile_sql(profile_dir: Path = PROFILE_DIR) -> str:
+    profiles = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(profile_dir.glob("*.json"))]
+    codes = [profile.get("profile_code") for profile in profiles]
+    if len(codes) != len(REQUIRED_PROFILES) or set(codes) != REQUIRED_PROFILES:
+        raise ValueError("Les cinq profils d'interprétation requis doivent être présents une seule fois.")
+    statements = [PROFILE_SCHEMA.read_text(encoding="utf-8")]
+    for profile in profiles:
+        if profile.get("product_code") != "natal_prompter" or not profile.get("schema_version"):
+            raise ValueError(f"Profil invalide : {profile.get('profile_code')}")
+        values = [
+            quote_literal(profile["profile_code"]),
+            quote_literal(profile["product_code"]),
+            quote_literal(profile["schema_version"]),
+            quote_literal(json.dumps(profile, ensure_ascii=False)) + "::jsonb",
+        ]
+        statements.append(
+            "INSERT INTO public.llm_interpretation_profiles "
+            "(profile_code, product_code, schema_version, profile_json) VALUES ("
+            + ", ".join(values) + ");"
+        )
+    return "\n".join(statements)
+
+
+def target_psql(container: str, database: str, user: str, sql: str) -> str:
+    if not all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", value) for value in (container, database, user)):
+        raise ValueError("Conteneur, base et utilisateur explicites requis.")
     command = [
-        "docker",
-        "compose",
-        "exec",
-        "-T",
-        "postgres",
-        "psql",
-        "-U",
-        user,
-        "-d",
-        db,
+        "docker", "exec", "-i", container, "env", "-i",
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C.UTF-8",
+        "psql", "-h", "/var/run/postgresql", "-p", "5432", "-X", "-q", "-t", "-A",
+        "-v", "ON_ERROR_STOP=1", "-U", user, "-d", database,
     ]
-    subprocess.run(command, input=sql.encode("utf-8"), cwd=ROOT, check=True)
+    result = subprocess.run(command, input=sql.encode("utf-8"), capture_output=True)
+    if result.returncode:
+        raise RuntimeError(result.stderr.decode("utf-8", errors="replace").strip())
+    return result.stdout.decode("utf-8").strip()
+
+
+def reference_checks(strict: bool = True) -> str:
+    names = [load_json_table(path)["name"] for path in sorted(DEFAULT_JSON_DIR.glob("*.json"))]
+    if not names:
+        raise ValueError("Référentiel JSON absent.")
+    required = names + ["llm_interpretation_profiles"]
+    missing = " OR ".join(f"to_regclass({quote_literal('public.' + name)}) IS NULL" for name in required)
+    profiles = ", ".join(quote_literal(code) for code in sorted(REQUIRED_PROFILES))
+    row_checks = ""
+    if strict:
+        counts = []
+        for path in sorted(DEFAULT_JSON_DIR.glob("*.json")):
+            table = load_json_table(path)
+            count = len(rows_from_data(table.get("data")))
+            counts.append(f"({quote_literal(table['name'])}, {count})")
+        values = ", ".join(counts)
+        sql, _, _, _, skipped = build_sql(DEFAULT_JSON_DIR, "public")
+        if skipped:
+            raise ValueError("Reference constraints could not be generated.")
+        constraints = re.findall(r'ADD CONSTRAINT "([^"]+)" (?:PRIMARY KEY|UNIQUE|CHECK|FOREIGN KEY)', sql)
+        expected_constraints = ", ".join(quote_literal(name) for name in constraints)
+        row_checks = f"""
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conrelid = 'public.llm_integration_services'::regclass
+          AND contype = 'p' AND conkey = ARRAY[(SELECT attnum FROM pg_attribute
+              WHERE attrelid = 'public.llm_integration_services'::regclass
+                AND attname = 'service_code')]::smallint[]
+    ) OR NOT EXISTS (
+        SELECT 1 FROM information_schema.columns WHERE table_schema = 'public'
+          AND table_name = 'llm_integration_services' AND column_name = 'updated_at'
+    ) THEN
+        RAISE EXCEPTION 'Catalogue des services incomplet';
+    END IF;
+    IF NOT public.astral_projection_catalog_ready() THEN
+        RAISE EXCEPTION 'Catalogue de projection incomplet';
+    END IF;
+    FOR item IN SELECT * FROM (VALUES {values}) AS expected(name, minimum)
+    LOOP
+        EXECUTE format('SELECT count(*) FROM public.%I', item.name) INTO actual;
+        IF actual < item.minimum THEN
+            RAISE EXCEPTION 'Données de référence incomplètes pour %', item.name;
+        END IF;
+    END LOOP;
+    IF EXISTS (
+        SELECT 1 FROM unnest(ARRAY[{expected_constraints}]) AS expected(name)
+        WHERE NOT EXISTS (
+            SELECT 1 FROM pg_constraint c
+            JOIN pg_namespace n ON n.oid = c.connamespace
+            WHERE n.nspname = 'public' AND c.conname = expected.name AND c.convalidated
+        )
+    ) THEN
+        RAISE EXCEPTION 'Contraintes de reference incompletes';
+    END IF;"""
+    return f"""
+DO $checks$
+DECLARE item record; actual bigint;
+BEGIN
+    IF {missing} THEN
+        RAISE EXCEPTION 'Schéma de référence incomplet';
+    END IF;
+    IF (SELECT count(*) FROM public.llm_interpretation_profiles
+        WHERE profile_code IN ({profiles}) AND product_code = 'natal_prompter'
+          AND is_active AND profile_json->>'profile_code' = profile_code) <> {len(REQUIRED_PROFILES)} THEN
+        RAISE EXCEPTION 'Profils d''interprétation incomplets';
+    END IF;{row_checks}
+END $checks$;
+"""
+
+
+def installation_sql(current: str | None, expected: str, from_revision: str | None = None, admission_closed: bool = False) -> str:
+    migrations = migration_files()
+    latest = migrations[-1][0] if migrations else BASE_REVISION
+    if expected != latest:
+        raise ValueError(f"Révision attendue {expected}, sources disponibles {latest}.")
+    versions = [BASE_REVISION] + [revision for revision, _ in migrations]
+    if current is not None and current not in versions:
+        raise ValueError(f"Révision de départ inconnue : {current}.")
+    if from_revision is not None and (current is not None or from_revision != BASE_REVISION):
+        raise ValueError("La reprise sans marqueur exige explicitement la révision 001.")
+    parts = [
+        "BEGIN;",
+        "SET LOCAL search_path = public, pg_catalog;",
+        "SELECT pg_advisory_xact_lock(846293701);",
+        """DO $guard$ BEGIN
+        IF current_schema() <> 'public' THEN RAISE EXCEPTION 'Schéma inattendu'; END IF;
+        END $guard$;""",
+    ]
+    upgrading = from_revision is not None or (current is not None and current != expected)
+    if upgrading:
+        if not admission_closed:
+            raise ValueError("Fermer l'admission et drainer les services avant une migration (--admission-closed).")
+        parts.append("""DO $drain$ DECLARE active_jobs bigint; BEGIN
+        IF to_regclass('public.llm_jobs') IS NOT NULL THEN
+            EXECUTE 'SELECT count(*) FROM public.llm_jobs WHERE status IN (''queued'', ''running'')'
+                INTO active_jobs;
+            IF active_jobs > 0 THEN
+                RAISE EXCEPTION 'Jobs en attente ou en cours, migration refusée';
+            END IF;
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_stat_activity
+            WHERE datname = current_database() AND pid <> pg_backend_pid()) THEN
+            RAISE EXCEPTION 'Connexions encore présentes, migration refusée';
+        END IF;
+        END $drain$;""")
+    if current is None and from_revision is None:
+        parts.append("""DO $guard$ BEGIN
+        IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m','S','f')) THEN
+            RAISE EXCEPTION 'Base non vide sans révision, import refusé';
+        END IF;
+        END $guard$;""")
+        reference_sql, _, _, _, skipped = build_sql(DEFAULT_JSON_DIR, "public")
+        if skipped:
+            raise ValueError(f"Import refusé : {skipped} clés étrangères ignorées.")
+        parts.extend([profile_sql(), reference_sql])
+        current = BASE_REVISION
+        parts.append(f"CREATE TABLE public.{REVISION_TABLE} (revision text PRIMARY KEY);")
+        parts.append(f"INSERT INTO public.{REVISION_TABLE} VALUES ({quote_literal(current)});")
+    elif from_revision:
+        parts.append(f"""DO $guard$ BEGIN
+        IF to_regclass('public.{REVISION_TABLE}') IS NOT NULL THEN
+            RAISE EXCEPTION 'Révision déjà présente';
+        END IF;
+        END $guard$;""")
+        parts.append(reference_checks(strict=False))
+        current = from_revision
+        parts.append(f"CREATE TABLE public.{REVISION_TABLE} (revision text PRIMARY KEY);")
+        parts.append(f"INSERT INTO public.{REVISION_TABLE} VALUES ({quote_literal(current)});")
+    else:
+        parts.append(f"""DO $guard$ BEGIN
+        IF (SELECT count(*) FROM public.{REVISION_TABLE}) <> 1
+           OR NOT EXISTS (SELECT 1 FROM public.{REVISION_TABLE} WHERE revision = {quote_literal(current or '')}) THEN
+            RAISE EXCEPTION 'Révision modifiée pendant la préparation';
+        END IF;
+        END $guard$;""")
+        parts.append(reference_checks(strict=False))
+    for revision, path in migrations:
+        if versions.index(revision) > versions.index(current):
+            parts.extend([
+                path.read_text(encoding="utf-8"),
+                f"UPDATE public.{REVISION_TABLE} SET revision = {quote_literal(revision)};",
+            ])
+    parts.extend([reference_checks(), "COMMIT;"])
+    return "\n".join(parts)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Import json_db/*.json into PostgreSQL.")
-    parser.add_argument("--json-dir", type=Path, default=DEFAULT_JSON_DIR)
-    parser.add_argument("--schema", default="public")
-    parser.add_argument("--dry-run", action="store_true", help="Generate SQL without executing it.")
-    parser.add_argument("--output", type=Path, help="Write generated SQL to a file.")
+    parser = argparse.ArgumentParser(description="Initialiser ou mettre à niveau une cible PostgreSQL explicite.")
+    parser.add_argument("--print-revision", action="store_true")
+    parser.add_argument("--container")
+    parser.add_argument("--database")
+    parser.add_argument("--user")
+    parser.add_argument("--expected-revision")
+    parser.add_argument("--from-revision", help="Adopter explicitement une base historique complète sans marqueur.")
+    parser.add_argument("--admission-closed", action="store_true", help="Confirmer la fermeture de l'admission et le drainage avant mise a niveau.")
+    parser.add_argument("--verify-only", action="store_true")
+    parser.add_argument("--dry-run", action="store_true", help="Afficher les comptes de référence sans connexion.")
     args = parser.parse_args()
-
-    sql, table_count, row_count, foreign_key_count, skipped_foreign_key_count = build_sql(
-        args.json_dir,
-        args.schema,
-    )
-    if skipped_foreign_key_count:
-        raise RuntimeError(
-            f"Refusing to import with {skipped_foreign_key_count} skipped foreign keys."
-        )
-    if args.output:
-        args.output.write_text(sql, encoding="utf-8")
-    if args.dry_run:
-        print(
-            f"Generated SQL for {table_count} tables, {row_count} rows, "
-            f"{foreign_key_count} foreign keys "
-            f"({skipped_foreign_key_count} skipped)."
-        )
+    if args.print_revision:
+        migrations = migration_files()
+        print(migrations[-1][0] if migrations else BASE_REVISION)
         return
-
-    env_values = read_env(DEFAULT_ENV_FILE)
-    run_psql(sql, env_values)
-    print(
-        f"Imported {row_count} rows into {table_count} PostgreSQL tables "
-        f"with {foreign_key_count} foreign keys "
-        f"({skipped_foreign_key_count} skipped)."
-    )
+    if args.dry_run:
+        _, tables, rows, keys, skipped = build_sql(DEFAULT_JSON_DIR, "public")
+        profile_sql()
+        print(f"{tables} tables, {rows} lignes, {keys} clés étrangères, {skipped} ignorées.")
+        return
+    if not all((args.container, args.database, args.user, args.expected_revision)):
+        parser.error("--container, --database, --user et --expected-revision sont obligatoires")
+    def execute(sql: str) -> str:
+        return target_psql(args.container, args.database, args.user, sql)
+    identity = execute("SELECT current_database() || '|' || current_schema() || '|' || current_user;")
+    if identity != f"{args.database}|public|{args.user}":
+        raise RuntimeError(f"Identité de cible inattendue : {identity}")
+    marker = execute(f"SELECT coalesce(to_regclass('public.{REVISION_TABLE}')::text, '');")
+    current = execute(f"SELECT revision FROM public.{REVISION_TABLE};") if marker else None
+    if args.verify_only:
+        if current != args.expected_revision or args.from_revision:
+            raise RuntimeError(f"Révision attendue {args.expected_revision}, trouvée {current}.")
+        latest = migration_files()
+        if args.expected_revision != (latest[-1][0] if latest else BASE_REVISION):
+            raise RuntimeError("Révision attendue incompatible avec les sources.")
+        execute(reference_checks())
+    else:
+        execute(installation_sql(current, args.expected_revision, args.from_revision, args.admission_closed))
+    print(f"{args.database}: révision {args.expected_revision} vérifiée.")
 
 
 if __name__ == "__main__":

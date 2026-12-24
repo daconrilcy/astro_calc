@@ -346,6 +346,8 @@ pub struct LlmMajorAspect {
     pub objects: Vec<String>,
     pub quality: String,
     pub valence: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intensity_modifier: Option<String>,
     pub orb_degrees: f64,
     pub phase: String,
     pub keywords: Vec<String>,

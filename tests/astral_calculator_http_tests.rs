@@ -20,6 +20,8 @@ use astral_calculator_http::{
     schema_registry::SchemaRegistry, state::AppState,
 };
 
+mod calculation_projection_cases;
+
 async fn build_test_state() -> AppState {
     dotenvy::dotenv().ok();
     let pool = connect_from_env()
@@ -872,10 +874,7 @@ async fn calculate_natal_paris_1990_when_ready() {
     let state = build_test_state().await;
 
     let status = check_reference_status(&state.pool).await;
-    if status.status != "ready" {
-        eprintln!("SKIP calculate_natal_paris_1990_when_ready: reference data not ready");
-        return;
-    }
+    assert_eq!(status.status, "ready", "{status:?}");
 
     let base = spawn_test_server(state).await;
     let request: serde_json::Value = serde_json::from_str(include_str!(
@@ -924,10 +923,7 @@ async fn validate_rejects_invalid_simplified_request() {
 async fn calculate_simplified_date_only_when_ready() {
     let state = build_test_state().await;
     let status = check_reference_status(&state.pool).await;
-    if status.status != "ready" {
-        eprintln!("SKIP calculate_simplified_date_only_when_ready: reference not ready");
-        return;
-    }
+    assert_eq!(status.status, "ready", "{status:?}");
     let base = spawn_test_server(state).await;
     let client = reqwest::Client::new();
     let response = client
@@ -951,31 +947,6 @@ async fn calculate_simplified_date_only_when_ready() {
     );
     assert_eq!(body["computed_scope"], "stable_birth_date_profile");
     assert_eq!(body["reading_hint"]["reading_completeness"], "partial");
-}
-
-#[tokio::test]
-async fn health_ready_returns_503_when_reference_missing() {
-    let state = build_test_state().await;
-
-    let status = check_reference_status(&state.pool).await;
-    if status.status == "ready" {
-        eprintln!(
-            "SKIP health_ready_returns_503_when_reference_missing: environment is fully ready"
-        );
-        return;
-    }
-
-    let base = spawn_test_server(state).await;
-    let client = reqwest::Client::new();
-    let response = client
-        .get(format!("{base}/health/ready"))
-        .send()
-        .await
-        .expect("request");
-    assert_eq!(response.status(), 503);
-    let body: serde_json::Value = response.json().await.expect("json");
-    assert_eq!(body["error"]["code"], "SERVICE_NOT_READY");
-    assert!(body["error"]["details"]["database"].is_boolean());
 }
 
 #[tokio::test]

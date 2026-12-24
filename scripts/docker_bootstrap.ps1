@@ -1,16 +1,18 @@
-<#
+﻿<#
 .SYNOPSIS
     Bootstrap du stack Docker Astral apres docker compose up.
 #>
 param(
     [string]$CalculatorUrl = "http://localhost:8080",
-    [string]$LlmUrl = "http://localhost:8081"
+    [string]$LlmUrl = "http://localhost:8081",
+    [string]$FromRevision = ""
 )
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "lib\astral_http_auth.ps1")
 . (Join-Path $PSScriptRoot "lib\sync_llm_catalog.ps1")
+. (Join-Path $PSScriptRoot "lib/calculation_migrations.ps1")
 Import-AstralDotEnv -RepoRoot $repoRoot
 
 function Wait-HttpOk {
@@ -63,13 +65,16 @@ function Wait-HttpReady {
 }
 
 Write-Host "== Bootstrap Docker Astral ==" -ForegroundColor Cyan
+$composeFiles = Get-AstralCalculationComposeFiles -RepoRoot $repoRoot
 
 Write-Host "`n[1/5] PostgreSQL"
-docker compose exec -T postgres pg_isready -U $env:POSTGRES_USER -d $env:POSTGRES_DB | Out-Null
-if ($LASTEXITCODE -ne 0) {
-    throw "PostgreSQL non pret. Lancez : docker compose up -d postgres"
-}
-Write-Host "  OK" -ForegroundColor Green
+docker compose --project-directory $repoRoot @composeFiles up -d --wait --wait-timeout 180 postgres
+if ($LASTEXITCODE -ne 0) { throw "Démarrage PostgreSQL impossible." }
+docker compose --project-directory $repoRoot @composeFiles exec -T postgres env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin pg_isready -h /var/run/postgresql -p 5432 -U $env:POSTGRES_USER -d $env:POSTGRES_DB
+if ($LASTEXITCODE -ne 0) { throw "PostgreSQL non prêt." }
+Invoke-CalculationMigrations -RepoRoot $repoRoot -ComposeFiles $composeFiles -FromRevision $FromRevision
+docker compose --project-directory $repoRoot @composeFiles up -d
+if ($LASTEXITCODE -ne 0) { throw "Démarrage des services impossible." }
 
 Write-Host "`n[2/5] Services live"
 if (-not (Wait-HttpOk "$LlmUrl/health/live")) {
@@ -81,11 +86,13 @@ if (-not (Wait-HttpOk "$CalculatorUrl/health/live")) {
 Write-Host "  OK" -ForegroundColor Green
 
 Write-Host "`n[3/5] Referentiels LLM (profils + modeles)"
-Sync-AstralLlmCatalog -RepoRoot $repoRoot
+Invoke-AstralCalculationDatabaseAction -Container $script:AstralCalculationContainer -Action {
+    Sync-AstralLlmCatalog -RepoRoot $repoRoot
+}
 Write-Host "  OK" -ForegroundColor Green
 
 Write-Host "`n[4/5] Reload astral_llm_api (catalogue en memoire)"
-docker compose restart astral_llm_api | Out-Null
+docker compose --project-directory $repoRoot @composeFiles restart astral_llm_api | Out-Null
 if (-not (Wait-HttpReady "$LlmUrl/health/ready")) {
     throw @"
 astral_llm_api /health/ready indisponible apres restart.
@@ -97,20 +104,6 @@ Verifier : Invoke-WebRequest $LlmUrl/health/ready -SkipHttpErrorCheck
 "@
 }
 Write-Host "  OK" -ForegroundColor Green
-
-Write-Host "`n[5/6] Referentiel calculateur (json_db -> PostgreSQL)"
-$simplifiedTableCheck = @"
-SELECT to_regclass('public.astral_simplified_calculation_policies') IS NOT NULL AS ok;
-"@
-$tableExists = docker compose exec -T postgres psql -U $env:POSTGRES_USER -d $env:POSTGRES_DB -tAc $simplifiedTableCheck 2>$null
-$tableExists = ($tableExists | ForEach-Object { $_.Trim() })
-if ($tableExists -ne "t") {
-    Write-Host "  Tables natal simplifie absentes — import json_db..." -ForegroundColor Yellow
-    python (Join-Path $repoRoot "scripts\import_json_db_to_postgres.py")
-    if ($LASTEXITCODE -ne 0) { throw "import_json_db_to_postgres.py a echoue" }
-} else {
-    Write-Host "  Tables natal simplifie presentes" -ForegroundColor Green
-}
 
 Write-Host "`n[6/6] Etat reference calculateur"
 $calcHeaders = New-AstralAuthHeaders -Service calculator
@@ -126,7 +119,7 @@ if ($ref.status -ne "ready") {
     throw @"
 Calculator reference data MISSING or ephemerides unavailable.
 Actions possibles :
-  python scripts/import_json_db_to_postgres.py
+  verifier la revision SQL avec scripts/import_json_db_to_postgres.py
   verifier ./ephe/se-2026a contient des fichiers .se1 (volume ./ephe:/app/ephe:ro)
   redemarrer : docker compose up -d --build
 "@

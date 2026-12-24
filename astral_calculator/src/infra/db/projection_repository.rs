@@ -34,6 +34,11 @@ impl ProjectionRepository {
         }
     }
 
+    /// Vérifie la disponibilité des libellés nécessaires à la projection.
+    pub async fn projection_labels_ready(&self) -> Result<bool, RuntimeError> {
+        self.inner.projection_labels_ready().await
+    }
+
     /// Fonction llm_projection_profile.
     pub async fn llm_projection_profile(
         &self,

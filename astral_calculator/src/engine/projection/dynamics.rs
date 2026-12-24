@@ -13,6 +13,7 @@ pub fn build_dynamics(
     payload: &BasicPayload,
     profile: &LlmProjectionProfile,
     resolver: &ProjectionTextCatalog<'_>,
+    language: &str,
 ) -> Result<LlmDynamics, RuntimeError> {
     let lunar_phase = payload.lunar_phase_context.as_ref().map(|phase| {
         let keywords = clean_semantic_tags(&phase.semantic_tags, profile.max_keywords_per_item);
@@ -39,7 +40,13 @@ pub fn build_dynamics(
         .into_iter()
         .take(profile.max_aspects)
         .map(|signal| {
-            aspect_signal_to_llm(signal, payload, profile.max_keywords_per_item, resolver)
+            aspect_signal_to_llm(
+                signal,
+                payload,
+                profile.max_keywords_per_item,
+                resolver,
+                language,
+            )
         })
         .collect::<Result<Vec<_>, RuntimeError>>()?;
 
@@ -82,6 +89,7 @@ fn aspect_signal_to_llm(
     payload: &BasicPayload,
     keyword_limit: usize,
     resolver: &ProjectionTextCatalog<'_>,
+    language: &str,
 ) -> Result<LlmMajorAspect, RuntimeError> {
     let evidence = signal.evidence.as_ref().ok_or_else(|| {
         RuntimeError::InvalidProjectionLabelDefinition(format!(
@@ -126,17 +134,21 @@ fn aspect_signal_to_llm(
 
     let quality = humanize_dynamic_quality(quality_code, resolver)?;
 
-    let valence_code = ctx
-        .get("primary_valence")
+    let valence = match ctx.get("primary_valence").and_then(|v| v.as_str()) {
+        Some(code) => humanize_valence(code, resolver)?,
+        None => resolver
+            .projection_label("tonal_absence", language)?
+            .to_string(),
+    };
+    let intensity_modifier = ctx
+        .get("intensity_modifier")
         .and_then(|v| v.as_str())
-        .or_else(|| ctx.get("intensity_modifier").and_then(|v| v.as_str()))
-        .ok_or_else(|| {
-            RuntimeError::InvalidProjectionLabelDefinition(format!(
-                "missing valence code for signal '{}'",
-                signal.signal_key
-            ))
-        })?;
-    let valence = humanize_valence(valence_code, resolver)?;
+        .map(|code| {
+            resolver
+                .projection_label("intensity_modifier", code)
+                .map(str::to_string)
+        })
+        .transpose()?;
 
     let source_name = evidence
         .get("source_object_name")
@@ -185,6 +197,7 @@ fn aspect_signal_to_llm(
         objects,
         quality,
         valence,
+        intensity_modifier,
         orb_degrees: (orb * 100.0).round() / 100.0,
         phase: humanize_phase(phase, resolver)?,
         keywords,

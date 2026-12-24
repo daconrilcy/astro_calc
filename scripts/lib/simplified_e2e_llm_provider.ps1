@@ -13,6 +13,10 @@ $script:SimplifiedE2eProfileCodes = @(
 function Get-SimplifiedE2eComposeFileArgs {
     param([string]$RepoRoot)
 
+    if ($env:ASTRAL_CALCULATION_SQL_CONTAINER) {
+        . (Join-Path $PSScriptRoot "calculation_migrations.ps1")
+        return Get-AstralCalculationComposeFiles -RepoRoot $RepoRoot
+    }
     $args = @("-f", (Join-Path $RepoRoot "docker-compose.yml"))
     $hostDbPortComposeFile = Join-Path $RepoRoot "docker-compose.dev-db-port.yml"
     if (Test-Path -LiteralPath $hostDbPortComposeFile) {
@@ -27,6 +31,10 @@ function Invoke-SimplifiedE2ePsql {
         [string]$Sql
     )
 
+    if ($env:ASTRAL_CALCULATION_SQL_CONTAINER) {
+        . (Join-Path $PSScriptRoot "calculation_migrations.ps1")
+        return Invoke-AstralPinnedPsql -Sql $Sql
+    }
     $url = $env:DATABASE_URL
     if ([string]::IsNullOrWhiteSpace($url)) {
         throw "DATABASE_URL absent (.env a la racine du depot)."
@@ -162,7 +170,7 @@ services:
       ASTRAL_LLM_DEFAULT_MODEL: fake-model
 "@ | Set-Content -LiteralPath $script:SimplifiedFakeComposeOverridePath -Encoding utf8
         $composeFileArgs = Get-SimplifiedE2eComposeFileArgs -RepoRoot $RepoRoot
-        docker compose @composeFileArgs -f $script:SimplifiedFakeComposeOverridePath up -d --no-build --force-recreate astral_llm_api astral_llm_worker | Out-Null
+        docker compose @composeFileArgs -f $script:SimplifiedFakeComposeOverridePath up -d --no-deps --no-build --force-recreate astral_llm_api astral_llm_worker | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "docker compose fake override failed" }
         Start-Sleep -Seconds 3
     }
@@ -194,7 +202,7 @@ WHERE profile_code = '$escapedProfileCode';
 
     if (Get-Command docker -ErrorAction SilentlyContinue) {
         $composeFileArgs = Get-SimplifiedE2eComposeFileArgs -RepoRoot $RepoRoot
-        docker compose @composeFileArgs up -d --no-build --force-recreate astral_llm_api astral_llm_worker | Out-Null
+        docker compose @composeFileArgs up -d --no-deps --no-build --force-recreate astral_llm_api astral_llm_worker | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "docker compose restore after fake override failed" }
         if (-not [string]::IsNullOrWhiteSpace($script:SimplifiedFakeComposeOverridePath) -and (Test-Path -LiteralPath $script:SimplifiedFakeComposeOverridePath)) {
             Remove-Item -LiteralPath $script:SimplifiedFakeComposeOverridePath -Force

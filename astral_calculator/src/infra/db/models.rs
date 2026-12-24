@@ -67,7 +67,7 @@ pub struct CoordinateReferenceSystemRow {
     pub id: i32,
     pub key: String,
     pub display_name: String,
-    pub category_id: i32,
+    pub frame_family: String,
     pub description: String,
     pub usage_note: Option<String>,
 }

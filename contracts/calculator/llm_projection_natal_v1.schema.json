@@ -431,6 +431,7 @@
         },
         "quality": { "type": "string" },
         "valence": { "type": "string" },
+        "intensity_modifier": { "type": "string" },
         "orb_degrees": { "type": "number" },
         "phase": { "type": "string" },
         "keywords": {

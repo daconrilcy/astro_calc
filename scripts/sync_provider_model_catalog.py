@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -93,6 +94,23 @@ def postgres_credentials() -> tuple[str, str]:
 
 
 def run_psql(sql: str) -> str:
+    container = os.environ.get("ASTRAL_CALCULATION_SQL_CONTAINER")
+    if container:
+        if not re.fullmatch(r"[a-f0-9]{64}", container):
+            raise RuntimeError("Cible PostgreSQL épinglée invalide.")
+        user, db = postgres_credentials()
+        if not all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", value) for value in (user, db)):
+            raise RuntimeError("Identifiant PostgreSQL non pris en charge.")
+        result = subprocess.run(
+            ["docker", "exec", container, "env", "-i",
+             "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C.UTF-8",
+             "psql", "-h", "/var/run/postgresql", "-p", "5432", "-X", "-U", user, "-d", db,
+             "-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", sql],
+            capture_output=True, text=True, check=False, cwd=ROOT,
+        )
+        if result.returncode:
+            raise RuntimeError(result.stderr.strip() or "psql failed")
+        return result.stdout.strip()
     url = database_url()
     if shutil.which("psql") and url:
         result = subprocess.run(

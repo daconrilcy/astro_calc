@@ -4,7 +4,8 @@
 
 use astral_calculator::bootstrap::env::ephemeris_path_from_env;
 use astral_calculator::infra::db::{
-    catalog_repository::CatalogRepository, reference_repository::ReferenceRepository,
+    catalog_repository::CatalogRepository, projection_repository::ProjectionRepository,
+    reference_repository::ReferenceRepository,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -25,6 +26,7 @@ pub struct ReferenceChecks {
     pub houses: bool,
     pub aspects: bool,
     pub rulesets: bool,
+    pub projection_labels: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ephemeris_path: Option<bool>,
 }
@@ -39,6 +41,10 @@ pub async fn check_reference_status(pool: &PgPool) -> ReferenceStatus {
         houses: false,
         aspects: false,
         rulesets: false,
+        projection_labels: ProjectionRepository::new(pool.clone())
+            .projection_labels_ready()
+            .await
+            .unwrap_or(false),
         ephemeris_path: Some(ephemeris_files_present()),
     };
 
@@ -80,6 +86,7 @@ pub async fn check_reference_status(pool: &PgPool) -> ReferenceStatus {
         && checks.houses
         && checks.aspects
         && checks.rulesets
+        && checks.projection_labels
         && checks.ephemeris_path.unwrap_or(false);
 
     ReferenceStatus {
@@ -123,6 +130,7 @@ pub fn reference_check_details(status: &ReferenceStatus) -> Value {
         "houses": status.checks.houses,
         "aspects": status.checks.aspects,
         "rulesets": status.checks.rulesets,
+        "projection_labels": status.checks.projection_labels,
         "ephemeris_path": status.checks.ephemeris_path.unwrap_or(false),
     })
 }

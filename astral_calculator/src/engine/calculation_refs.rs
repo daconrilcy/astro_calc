@@ -50,24 +50,11 @@ fn reference_key_from_env(
     id_map: HashMap<i32, String>,
     default: &str,
 ) -> Result<String, String> {
-    if let Ok(key) = std::env::var(key_var) {
-        let trimmed = key.trim();
-        if !trimmed.is_empty() {
-            return Ok(trimmed.to_string());
-        }
-    }
-
-    if let Ok(id_raw) = std::env::var(id_var) {
-        let id: i32 = id_raw
-            .parse()
-            .map_err(|error| format!("{id_var} is invalid: {error}"))?;
-        return id_map
-            .get(&id)
-            .cloned()
-            .ok_or_else(|| format!("{id_var}={id} has no matching entry in database"));
-    }
-
-    Ok(default.to_string())
+    let id = reference_id_from_env(key_var, id_var, invert_map(&id_map), default)?;
+    id_map
+        .get(&id)
+        .cloned()
+        .ok_or_else(|| format!("reference id {id} missing"))
 }
 
 /// Fonction invert_map.
@@ -87,7 +74,7 @@ where
         "ASTRAL_ZODIACAL_REFERENCE_SYSTEM",
         "ASTRAL_ZODIACAL_REFERENCE_SYSTEM_ID",
         invert_map(&zodiac_key_by_id(repository).await?),
-        1,
+        "tropical",
     )
 }
 
@@ -100,7 +87,7 @@ where
         "ASTRAL_COORDINATE_REFERENCE_SYSTEM",
         "ASTRAL_COORDINATE_REFERENCE_SYSTEM_ID",
         invert_map(&coordinate_key_by_id(repository).await?),
-        1,
+        "geocentric",
     )
 }
 
@@ -113,7 +100,7 @@ where
         "ASTRAL_HOUSE_SYSTEM",
         "ASTRAL_HOUSE_SYSTEM_ID",
         invert_map(&house_code_by_id(repository).await?),
-        1,
+        "placidus",
     )
 }
 
@@ -122,26 +109,46 @@ fn reference_id_from_env(
     key_var: &str,
     id_var: &str,
     key_map: HashMap<String, i32>,
-    default_id: i32,
+    default_key: &str,
 ) -> Result<i32, String> {
-    if let Ok(key) = std::env::var(key_var) {
-        let trimmed = key.trim();
-        if !trimmed.is_empty() {
-            return key_map
-                .get(trimmed)
+    let key = std::env::var(key_var)
+        .ok()
+        .filter(|value| !value.trim().is_empty());
+    let key_id = key
+        .as_deref()
+        .map(|value| {
+            key_map
+                .get(value.trim())
                 .copied()
-                .ok_or_else(|| format!("{key_var}={trimmed} has no matching entry in database"));
+                .ok_or_else(|| format!("{key_var}={value} has no matching entry in database"))
+        })
+        .transpose()?;
+    let explicit_id = std::env::var(id_var)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .map(|value| {
+            value
+                .trim()
+                .parse::<i32>()
+                .map_err(|error| format!("{id_var} is invalid: {error}"))
+        })
+        .transpose()?;
+    if let (Some(key_id), Some(id)) = (key_id, explicit_id) {
+        if key_id != id {
+            return Err(format!("{key_var} and {id_var} refer to different entries"));
         }
     }
-
-    if let Ok(id_raw) = std::env::var(id_var) {
-        let id: i32 = id_raw
-            .parse()
-            .map_err(|error| format!("{id_var} is invalid: {error}"))?;
-        return Ok(id);
-    }
-
-    Ok(default_id)
+    let id = key_id
+        .or(explicit_id)
+        .or_else(|| key_map.get(default_key).copied())
+        .ok_or_else(|| {
+            format!("default reference {default_key} has no matching entry in database")
+        })?;
+    key_map
+        .values()
+        .any(|value| *value == id)
+        .then_some(id)
+        .ok_or_else(|| format!("{id_var}={id} has no matching entry in database"))
 }
 
 /// Fonction zodiac_key_by_id.

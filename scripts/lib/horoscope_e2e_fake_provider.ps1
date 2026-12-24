@@ -6,6 +6,10 @@ $script:HoroscopeFakeComposeOverridePath = $null
 function Get-HoroscopeE2eComposeFileArgs {
     param([string]$RepoRoot)
 
+    if ($env:ASTRAL_CALCULATION_SQL_CONTAINER) {
+        . (Join-Path $PSScriptRoot "calculation_migrations.ps1")
+        return Get-AstralCalculationComposeFiles -RepoRoot $RepoRoot
+    }
     $args = @("-f", (Join-Path $RepoRoot "docker-compose.yml"))
     $hostDbPortComposeFile = Join-Path $RepoRoot "docker-compose.dev-db-port.yml"
     if (Test-Path -LiteralPath $hostDbPortComposeFile) {
@@ -20,6 +24,10 @@ function Invoke-HoroscopeE2ePsql {
         [string]$Sql
     )
 
+    if ($env:ASTRAL_CALCULATION_SQL_CONTAINER) {
+        . (Join-Path $PSScriptRoot "calculation_migrations.ps1")
+        return Invoke-AstralPinnedPsql -Sql $Sql
+    }
     if ([string]::IsNullOrWhiteSpace($env:DATABASE_URL)) {
         throw "DATABASE_URL absent (.env a la racine du depot)."
     }
@@ -99,7 +107,7 @@ services:
     Push-Location $RepoRoot
     try {
         $composeFileArgs = Get-HoroscopeE2eComposeFileArgs -RepoRoot $RepoRoot
-        docker compose @composeFileArgs -f $script:HoroscopeFakeComposeOverridePath up -d --no-build --force-recreate astral_llm_api astral_llm_worker | Out-Null
+        docker compose @composeFileArgs -f $script:HoroscopeFakeComposeOverridePath up -d --no-deps --no-build --force-recreate astral_llm_api astral_llm_worker | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "docker compose horoscope fake override failed" }
         Start-Sleep -Seconds 4
     } finally {
@@ -117,7 +125,7 @@ function Restore-HoroscopeE2eComposeOverride {
     Push-Location $RepoRoot
     try {
         $composeFileArgs = Get-HoroscopeE2eComposeFileArgs -RepoRoot $RepoRoot
-        docker compose @composeFileArgs up -d --no-build --force-recreate astral_llm_api astral_llm_worker | Out-Null
+        docker compose @composeFileArgs up -d --no-deps --no-build --force-recreate astral_llm_api astral_llm_worker | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "docker compose restore after horoscope fake override failed" }
         if (-not [string]::IsNullOrWhiteSpace($script:HoroscopeFakeComposeOverridePath) -and (Test-Path -LiteralPath $script:HoroscopeFakeComposeOverridePath)) {
             Remove-Item -LiteralPath $script:HoroscopeFakeComposeOverridePath -Force
@@ -135,7 +143,7 @@ function Enable-HoroscopeE2eFakeLlmProvider {
         $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
     }
 
-    if (Get-Command Import-AstralDotEnv -ErrorAction SilentlyContinue) {
+    if (-not $env:ASTRAL_CALCULATION_SQL_CONTAINER -and (Get-Command Import-AstralDotEnv -ErrorAction SilentlyContinue)) {
         Import-AstralDotEnv -RepoRoot $RepoRoot
     }
 
