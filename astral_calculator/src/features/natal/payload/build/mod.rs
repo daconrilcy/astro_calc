@@ -105,37 +105,7 @@ pub fn build_geometric_evidence(
 ) -> Result<crate::domain::GeometricEvidence, crate::shared::error::RuntimeError> {
     use crate::shared::error::RuntimeError;
     let invalid = || RuntimeError::InvalidRuntimeTable("invalid geometric facts".into());
-    let ids: HashSet<_> = facts.positions.iter().map(|p| p.chart_object_id).collect();
-    if ids.len() != facts.positions.len()
-        || ids.len() != profile.profile.body_types.len()
-        || profile
-            .profile
-            .body_types
-            .keys()
-            .any(|id| !ids.contains(id))
-        || profile.angle_objects.values().any(|id| !ids.contains(id))
-    {
-        return Err(invalid());
-    }
-    crate::astrology::aspects::validate_natal_aspect_facts(
-        &facts.positions,
-        &facts.aspects,
-        profile,
-    )?;
-    let rulers = crate::astrology::rulership::house_rulers(&facts.house_cusps, profile)?;
-    for position in &facts.positions {
-        if !position.matches_calculation_profile(profile) {
-            return Err(invalid());
-        }
-        if crate::astrology::house_geometry::house_number_from_cusps(
-            position.longitude_deg,
-            &facts.house_cusps,
-        ) != position.house_number
-            || position.house_number.is_none()
-        {
-            return Err(invalid());
-        }
-    }
+    let rulers = crate::application::chart_context::validate_candidate_facts(facts, profile)?;
     let chains = crate::astrology::rulership::rulership_graph(&facts.positions, profile)?;
     let (essential, accidental) =
         dignities::geometric_dignities(&facts.positions, profile, catalog, conditions, affinities)?;

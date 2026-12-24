@@ -1,7 +1,7 @@
 {
   "name": "astral_chart_calculations",
   "structure": {
-    "table_role": "Runtime audit header for a calculated chart or prediction scan.",
+    "table_role": "Runtime audit header for a calculated chart or prediction scan. V2 binds (calculation_profile_version_id, reference_version_id) to astral_calculation_profiles(id, reference_version_id) and (reference_version_id, projection_reference_version_id) to astral_calculation_projection_references(calculation_reference_version_id, projection_reference_version_id) via migration 005.",
     "columns": {
       "id": "integer, primary key",
       "reference_version_id": "integer, FK -> astral_reference_versions.id",
@@ -21,7 +21,11 @@
       "stale_after_seconds": "integer|null",
       "finished_at": "datetime|null",
       "error_code": "string|null",
-      "error_message": "string|null"
+      "error_message": "string|null",
+      "fact_version": "string|null",
+      "calculation_profile_version_id": "integer|null",
+      "projection_reference_version_id": "integer|null",
+      "fact_provenance_json": "json|null"
     },
     "constraints": {
       "unique_key": [

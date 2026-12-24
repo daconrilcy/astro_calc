@@ -387,3 +387,8 @@ impl<T> NatalCalculationStore for T where
         + SignalStore
 {
 }
+mod candidate_chart;
+pub use candidate_chart::{
+    CandidateChartStore, CandidateFactIdentity, CandidateFactProvenance, CandidateSourceIdentity,
+    NewCandidateChart, StoredCandidateChart, CANDIDATE_FACT_VERSION,
+};

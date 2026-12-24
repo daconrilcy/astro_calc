@@ -96,3 +96,33 @@ fn sha256_json<T: Serialize>(value: &T) -> Result<String, RuntimeError> {
     let bytes = serde_json::to_vec(value)?;
     Ok(hex::encode(Sha256::digest(bytes)))
 }
+
+/// Identité des faits, indépendante de la langue et du produit éditorial.
+pub fn candidate_fact_key(
+    input: &NatalChartInput,
+    identity: &crate::application::ports::CandidateFactIdentity,
+    profile_version: &str,
+    options: &RuntimeOptions,
+    client_scope: &str,
+    client_key: Option<&str>,
+) -> Result<(String, String), RuntimeError> {
+    let provenance = &identity.provenance;
+    let hash = sha256_json(&(
+        stable_calculation_input(input),
+        input.reference_version_id,
+        input.zodiacal_reference_system_id,
+        input.coordinate_reference_system_id,
+        input.house_system_id,
+        identity.calculation_profile_version_id,
+        profile_version,
+        provenance,
+        &options.engine_version,
+        &options.ephemeris_version,
+        client_scope,
+    ))?;
+    let key = match client_key.filter(|key| !key.trim().is_empty()) {
+        Some(key) => sha256_json(&("natal_client_v2", client_scope, key))?,
+        None => sha256_json(&("natal_facts_v2", &hash))?,
+    };
+    Ok((hash, key))
+}

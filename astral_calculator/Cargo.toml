@@ -142,3 +142,8 @@ path = "../tests/calculation_ephemeris_tests.rs"
 name = "calculation_geometry_tests"
 path = "../tests/calculation_geometry_tests.rs"
 required-features = ["swisseph-engine"]
+
+[[test]]
+name = "calculation_replay_tests"
+path = "../tests/calculation_replay_tests.rs"
+required-features = ["swisseph-engine"]

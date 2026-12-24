@@ -84,7 +84,7 @@ DELETE FROM astral_projection_label_definitions WHERE label_family = 'phase' AND
         container,
         &rollback.name,
     ])));
-    let failure = super::run(super::python().args(["-B", "-c", "import sys; sys.path.insert(0,'scripts'); import import_json_db_to_postgres as m; s=m.installation_sql('003','004',admission_closed=True); m.target_psql(sys.argv[1],sys.argv[2],'postgres',s.replace('COMMIT;', 'SELECT 1/0; COMMIT;'))", container, &rollback.name]));
+    let failure = super::run(super::python().args(["-B", "-c", "import sys; sys.path.insert(0,'scripts'); import import_json_db_to_postgres as m; files=m.migration_files(); m.migration_files=lambda: files[:3]; s=m.installation_sql('003','004',admission_closed=True); m.target_psql(sys.argv[1],sys.argv[2],'postgres',s.replace('COMMIT;', 'SELECT 1/0; COMMIT;'))", container, &rollback.name]));
     assert!(!failure.status.success());
     assert_eq!(
         rollback.sql("SELECT revision FROM astral_calculation_schema_revisions"),

@@ -121,14 +121,14 @@ impl Session {
                 "non-finite observer location".into(),
             ));
         }
+        let path = path
+            .canonicalize()
+            .map_err(|_| unavailable("cannot resolve configured ephemeris directory"))?;
         // Swiss copies the path during this call. The lock protects its global state.
         unsafe {
             swe::swe_set_ephe_path(c.as_ptr());
             swe::swe_set_topo(lon, lat, altitude);
         }
-        let path = path
-            .canonicalize()
-            .map_err(|_| unavailable("cannot resolve configured ephemeris directory"))?;
         Ok(Self { path })
     }
 
@@ -377,5 +377,13 @@ impl Session {
         let mut result = [0.0; 12];
         result.copy_from_slice(&cusps[1..]);
         Ok((result, angles[0], angles[1]))
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        // The session is created and dropped under the Swiss lock on the same thread.
+        // All native-owned data have been copied before this closes the file handles.
+        unsafe { swe::swe_close() };
     }
 }

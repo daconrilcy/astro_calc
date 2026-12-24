@@ -1,3 +1,216 @@
+## Calcul astrologique · P5 · Conservation des faits
+
+Avancée — La migration et la relecture des mesures ont été éprouvées sur copies.
+Blocage — Aucun sur P5. Les quatre constats ont été fermés à la première correction.
+Décision — Vérifier les faits avant écriture et avant toute réutilisation.
+
+V00 sur `main@6421479` confirme un arbre propre et les seules compositions
+de recette déjà inventoriées. La copie historique `p4_c1r_hist` contient
+32 thèmes, 448 positions, 384 cuspides et 852 aspects. Le champ existant
+`calculation_profile_id` référence le profil prédictif. Les deux écoles
+de calcul relèvent de la version 2. Les données éditoriales d’objets et
+d’aspects vérifiées en P4 relèvent de la version 1.
+
+### Recette isolée
+
+La première base de recette en mémoire approche de sa capacité. La suite
+utilise un conteneur PostgreSQL local distinct, `astral-calcul-p5-pg`,
+sur `127.0.0.1:56205`, réseau `astral-calcul-p5-net` et volume
+`astral-calcul-p5-pgdata` monté sous `/var/lib/postgresql`.
+L’image `postgres:18-bookworm` est celle de P1. Les labels
+`astral.recette=calcul-p1` et `astral.lot=calcul-p5` identifient la
+campagne d’installation et le lot. Aucun service applicatif n’est
+associé à ce conteneur. Les fichiers de recette de P5 restent sous
+`tmp_target/p5-*`. Le modèle de montée de version reprend la base
+004 sans calcul et sa copie historique sur l’instance de recette P1.
+
+Les bases `p5_base` et `p5_historique` ont été restaurées depuis
+`p4_c1r_a` et `p4_c1r_hist` par flux `pg_dump -Fc` puis
+`pg_restore -1 --exit-on-error`. Les deux annoncent 004 et contiennent
+respectivement zéro et 32 calculs.
+
+### Contrats de conservation
+
+L’avis indépendant préalable porte le plafond de T1 de dix à treize
+fichiers de production. Les quatre descriptions de tables, la migration,
+les requêtes de lecture et d’écriture, les modèles, le dépôt et la
+déclaration des ports restent les dix chemins prévus. Le module
+`application/ports/candidate_chart.rs` isole le contrat du nouveau
+format. `domain/chart_facts.rs` porte la sérialisation des faits et
+`infra/db/runtime_queries/projection.rs` contrôle la révision 005.
+Le calcul exact, le format des faits et la variante éditoriale ont
+chacun leur identité. Les anciennes colonnes numériques restent en place.
+
+Sur PostgreSQL 18, la conversion directe du flottant de B
+`280.36892288835134` en `numeric` donne `280.368922888351`. Celle de
+`359.99999999999994` donne `360`. Sur les mêmes entrées, la conversion
+par le texte décimal complet puis le retour en `float8` retrouve les
+deux valeurs d’origine. Ce contrôle isole l’effet de la conversion,
+indépendamment des arrondis des anciens calculs.
+
+La lecture initiale et la reconstruction de `6421479` construisent
+toutes deux une liste de cuspides vide lors de l’agrégation des signaux.
+La reconstruction valide la première transaction avant d’en ouvrir une
+seconde pour la projection. Le verrou de l’identité ne couvre donc pas
+la seconde écriture. Les clés uniques existantes distinguent les tentatives
+par clé et numéro, et les lectures par thème, produit et langue.
+
+### Installation et état de la projection
+
+Les bases `p5_a` et `p5_b` sont créées vides. `p5_upgrade` et
+`p5_bad` reprennent `p5_base`. `p5_hist` reprend `p5_historique`.
+Les copies de travail `p5_dev`, `p5_schema`, `p5_replay` et
+`p5_probe` sont réservées aux essais de la première 005.
+
+Une liaison technique associe la version de calcul au référentiel
+éditorial et mémorise le contenu des tables utilisées. Le profil de
+calcul conserve sa protection. Deux clés étrangères composites vérifient
+la version de calcul avec le profil et avec le référentiel de projection.
+Les positions et les aspects conservent leur ordre et leurs attributs
+dans une enveloppe contrôlée par rapport aux colonnes du fait.
+
+Deux installations et la montée depuis 004 donnent 160 tables,
+1 884 lignes et 226 clés étrangères. Le rejeu sur les quatre bases
+installées conserve les comptes. Une panne avant validation conserve
+004 sans colonne de version des faits. Les colonnes historiques des
+49 tables comparées restent identiques. Les nouveaux champs y sont nuls.
+
+Dans des transactions annulées, changer un poids de signal d’objet ou
+retirer un effet d’aspect invalide le référentiel. La liaison publiée
+refuse sa propre modification. La première sélection de 22 tables laisse
+encore passer la modification du nombre de signaux actifs, d’un libellé
+lunaire et d’une qualité d’expression accidentelle. Les bases
+`p5_c0_*` reprennent le même protocole après extension du contrôle.
+
+La seconde sélection vérifie 42 tables. Les cinq altérations examinées
+rendent la projection indisponible. L’annulation rétablit la disponibilité.
+Le jeu d’essai comprend `p5_c0_dev` pour le stockage, `p5_c0_schema`
+pour les migrations, `p5_c0_replay` pour les reconstructions et
+`p5_c0_probe` pour les perturbations. Le rejeu de 005 sur les deux
+installations et les deux mises à niveau conserve les comptes et la
+liaison unique. Les 2 424 éléments de schéma comparés, colonnes,
+contraintes et index, concordent entre installation et mise à niveau.
+L’échec injecté sur `p5_c0_bad` préserve 004.
+
+### Écriture et relecture des mesures
+
+Sur `p5_c0_probe`, les 11 tests du bloc 8 disponibles à la fin de T1
+passent. Les deux nouveaux cas du dépôt utilisent un thème B de recette.
+Des valeurs artificielles proches de zéro et d’une limite d’orbe isolent
+la précision du stockage. La plus petite valeur positive de type `f64`
+et le flottant immédiatement inférieur à 4° retrouvent les mêmes bits.
+Ce témoin de stockage est distinct des mesures astronomiques de B.
+
+La lecture après validation de la transaction rend les faits dans le même
+ordre. La provenance inclut les comptes d’origine. La disparition du
+dernier aspect ou de la douzième cuspide est détectée. Une référence
+d’aspect invalide à la fin des écritures provoque l’annulation de la
+transaction, en-tête compris. Changer la version éditoriale d’une variante
+invalide sa lecture sans rendre indisponible l’autre variante.
+
+Pour les blocs 8 et 16, définir `ASTRAL_CALCULATION_TEST_DATABASE` au nom
+de la base de recette annoncée dans `DATABASE_URL`. La suite compare
+ce nom à `current_database()` et exige le schéma `public`.
+Les bases `p5_c0_app` et `p5_c0_t2` sont réservées aux essais du service.
+
+### Reprise du calcul et de la lecture
+
+Lors du premier passage par le service, les huit essais échouent
+avant l’écriture des faits. Le chargement remplaçait les profils de
+signaux du référentiel éditorial par ceux de la version de calcul.
+Cette dernière ne possède pas ces lignes. Le chargeur doit conserver
+la version de calcul pour les règles et la version éditoriale liée
+pour les signaux.
+
+Sur Windows, le premier essai de privation d’une source s’est terminé
+avant le retrait du fichier. La projection était refusée, puis la
+suppression des fichiers privés pendant le traitement de l’erreur
+rencontrait un fichier encore ouvert. L’arrêt du processus par double
+panique ne constitue pas un contrôle de disponibilité réussi.
+
+L’essai Linux de V06 et V08 reprend les deux volumes de P3 et l’image
+`rust:1.95-bookworm`. Les conteneurs éphémères
+`astral-calcul-p3-p5-cN` utilisent le réseau de P5, le schéma
+`public` de `p5_linux_cN`, les sources et éphémérides en lecture seule
+et un espace temporaire de 128 Mio pour les copies privées.
+Les archives, extractions et journaux locaux associés sont sous
+`tmp_target/p3-p5-cN*`. Le numéro de correction remplace N.
+Les bases Windows de validation sont nommées `p5_validation_cN`.
+
+Le calcul candidat reçoit la portée du client technique et une sélection
+d’école explicite. Le calcul et sa projection prennent successivement
+le verrou de l’identité dans deux transactions. Une erreur de lecture
+après la première validation laisse les faits terminés disponibles.
+La reconstruction vérifie à nouveau les références, les sources et
+les faits avant de restituer ou d’écrire une variante. Un changement
+de langue conserve le calcul et possède sa propre lecture.
+
+Le contrôle des maîtres utilise les références de la seule école choisie.
+Sur B en maisons égales, le MC est en IX et sa maison symbolique reste
+la X. Sur C et E, dans les deux écoles, l’effet de conjonction
+`amplifying` est une intensité, avec une tonalité absente. La lecture
+de ces effets conserve les mesures brutes et leur ordre.
+
+Les dix tests de stockage et de service passent ensemble sous Windows
+dans la recette ciblée. Le retrait d’une copie du fichier lunaire après
+un premier succès est possible dans le même processus, sans modifier
+la pile de test. L’appel suivant échoue. La version d’origine est aussi
+écartée si le contenu de la copie change.
+
+### Revue et contre-exemples
+
+L’arbre initial `bbb9ae3` réussit les contrôles Windows du plan, V01
+avec 57 tests de gouvernance, V02 avec une installation complète, V06
+avec 26 tests, V08 avec 19 tests et le bloc 16 avec 468 tests.
+Sous Linux, les 27 cas de V06 et les 19 de V08 passent.
+Ces suites ne couvrent pas les quatre contre-exemples relevés par la
+[revue du calcul](reviews/astral_calculator_refactor/REV-CALCUL-P5.md)
+et la [revue des frontières](reviews/astral_calculator_refactor_feature_boundaries/REV-CALCUL-P5.md).
+
+Sur `p5_c0_probe`, trois transactions distinctes et annulées remplacent
+le moteur Placidus par le moteur de maisons égales, modifient la clé
+du zodiaque tropical puis celle des coordonnées géocentriques.
+À chaque essai, la liaison et le catalogue annoncent à tort que
+les références sont disponibles.
+
+Les bases `p5_c1_a` et `p5_c1_b` reprennent l’installation à vide,
+`p5_c1_upgrade` et `p5_c1_hist` la migration et `p5_c1_bad` l’échec
+injecté. Les copies `p5_fix_cN` sont réservées aux tests de correction.
+
+La correction étend le contrôle à 45 tables. Sur `p5_c1_b`, chacune
+des trois altérations invalide séparément la liaison et le catalogue.
+Chaque annulation les rétablit. La double installation et les montées
+conservent les 2 424 éléments de schéma comparés, les 226 clés étrangères
+et l’historique des 49 tables. Le rejeu de 005 préserve les comptes et
+la liaison sur les quatre bases. L’échec injecté laisse la base à 004
+sans la colonne `fact_version`.
+
+La copie `p5_geometry_c1` est réservée au bloc 7. Le constructeur de
+la lecture délègue désormais la vérification des mesures au même contrôle
+que l’enregistrement et la lecture liée. Le bloc 8 ajoute un moteur
+de test qui retire un aspect du résultat Swiss, une altération du code
+d’aspect sans perte de ligne et les trois mutations de systèmes. Le test
+sur C et E compare aussi les faits au retour de la lecture liée.
+
+### Résultats de la première correction
+
+L’arbre `5fd0e1a0f37b1e92a591ce897f3d036da221e488` reçoit le verdict
+indépendant CLEAN. Dans les deux écoles, C et E conservent leurs faits
+bruts dans le même ordre tandis que le signal porte l’intensité
+`amplifying`. Un aspect retiré au retour du moteur interdit le premier
+commit. La modification isolée d’un code d’aspect reste lisible par le
+dépôt, puis la validation applicative la refuse. Le défaut éditorial
+après le premier commit permet toujours une reconstruction.
+
+Pour rejouer, utiliser les [commandes du plan](cadrage/plan-corrections-calcul-astrologique.md)
+dans une base dédiée avec les variables de recette de P1, P3 et P5.
+Le bloc 1 vérifie le workspace et les 57 tests de gouvernance. Sous
+Windows, le bloc 2 réussit, le bloc 6 compte 26 tests, le bloc 7 en
+compte 72 et le bloc 8 en compte 21. Le bloc 16 compte 470 tests.
+Sous Linux Bookworm x86_64, le bloc 6 en compte 27 et le bloc 8 en
+compte 21. Aucun test ignoré dans ces exécutions. La qualification
+intégrée et le retour sur copies relèvent de P10.
+
 ## Calcul astrologique · P4 · Aspects, secteurs et scores
 
 Avancée — Les phases, les maîtrises et les secteurs concordent avec les témoins.

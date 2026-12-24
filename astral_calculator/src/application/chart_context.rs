@@ -46,6 +46,127 @@ pub struct PreparedLinkedCandidate<T> {
     pub profile: CalculationProfileSnapshot,
 }
 
+/// Contrôle commun aux faits calculés, relus et projetés.
+pub fn validate_candidate_facts(
+    facts: &crate::domain::CalculatedChartFacts,
+    profile: &CalculationProfileSnapshot,
+) -> Result<Vec<crate::astrology::rulership::HouseRuler>, RuntimeError> {
+    use std::collections::HashSet;
+    let invalid = || RuntimeError::InvalidRuntimeTable("invalid candidate geometry".into());
+    let ids: HashSet<_> = facts.positions.iter().map(|p| p.chart_object_id).collect();
+    if ids.len() != facts.positions.len()
+        || ids.len() != profile.profile.body_types.len()
+        || profile
+            .profile
+            .body_types
+            .keys()
+            .any(|id| !ids.contains(id))
+        || profile.angle_objects.values().any(|id| !ids.contains(id))
+    {
+        return Err(invalid());
+    }
+    let rulers = crate::astrology::rulership::house_rulers(&facts.house_cusps, profile)?;
+    for position in &facts.positions {
+        let house_number = crate::astrology::house_geometry::house_number_from_cusps(
+            position.longitude_deg,
+            &facts.house_cusps,
+        )
+        .ok_or_else(invalid)?;
+        let cusp = facts
+            .house_cusps
+            .iter()
+            .find(|cusp| cusp.house_number == house_number)
+            .ok_or_else(invalid)?;
+        let sign = profile
+            .signs
+            .get(
+                (crate::astrology::zodiac::zodiac_slot_for_longitude(position.longitude_deg) - 1)
+                    as usize,
+            )
+            .ok_or_else(invalid)?;
+        if !position.matches_calculation_profile(profile)
+            || position.house_number != Some(house_number)
+            || position.house_id != Some(cusp.house_id)
+            || position.sign_id != sign.id
+            || position.sign_code != sign.code
+            || !(0.0..360.0).contains(&position.longitude_deg)
+            || position.latitude_deg.is_some_and(|v| !v.is_finite())
+            || position
+                .apparent_speed_deg_per_day
+                .is_some_and(|v| !v.is_finite())
+            || position.altitude_deg.is_some_and(|v| !v.is_finite())
+        {
+            return Err(invalid());
+        }
+    }
+    crate::astrology::aspects::validate_natal_aspect_facts(
+        &facts.positions,
+        &facts.aspects,
+        profile,
+    )?;
+    Ok(rulers)
+}
+
+pub fn validate_candidate_systems(
+    facts: &crate::domain::CalculatedChartFacts,
+    input: &crate::domain::NatalChartInput,
+) -> Result<(), RuntimeError> {
+    if facts.positions.iter().any(|p| {
+        p.zodiacal_reference_system_id != input.zodiacal_reference_system_id
+            || p.coordinate_reference_system_id != input.coordinate_reference_system_id
+    }) {
+        return Err(RuntimeError::InvalidRuntimeTable(
+            "candidate reference system mismatch".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Relit un thème lié après contrôle de sa provenance et de sa portée technique.
+pub async fn load_validated_linked_candidate<C, R, E>(
+    charts: &C,
+    references: &R,
+    engine: std::sync::Arc<E>,
+    id: i32,
+    selection: &CandidateSelection,
+    options: &crate::domain::RuntimeOptions,
+    client_scope: &str,
+) -> Result<crate::application::ports::StoredCandidateChart, RuntimeError>
+where
+    C: CandidateChartReader + crate::application::ports::CandidateChartStore,
+    R: CalculationProfileReader + NatalReferenceStore,
+    E: crate::astrology::ephemeris::EphemerisEngine + Send + Sync + 'static,
+{
+    if id <= 0 || client_scope.trim().is_empty() {
+        return Err(invalid_input("invalid linked chart scope or id"));
+    }
+    validate_selection(selection)?;
+    let linked = charts.linked_chart_identity(id).await?;
+    if linked.chart_calculation_id != id
+        || linked.astrology_profile != selection.astrology_profile
+        || linked.reference_version_id != selection.reference_version_id
+    {
+        return Err(invalid_input("linked chart profile or revision mismatch"));
+    }
+    let profile = load_calculation_profile(
+        references,
+        selection.reference_version_id,
+        selection.astrology_profile.code(),
+    )
+    .await?;
+    let objects = references
+        .active_chart_objects(selection.reference_version_id)
+        .await?;
+    let mut tx = charts.begin().await?;
+    let chart = charts
+        .read_candidate_in_tx(&mut tx, id)
+        .await?
+        .ok_or_else(|| invalid_input("compatible linked chart not found"))?;
+    verify_candidate_async(&chart, &profile, &objects, engine, options, client_scope).await?;
+    charts.commit(tx).await?;
+    Ok(chart)
+}
+
 fn invalid_input(message: &str) -> RuntimeError {
     RuntimeError::InvalidEngineRequest(message.into())
 }
@@ -307,4 +428,170 @@ where
 {
     let reference_version_id = repository.default_reference_version_id().await?;
     load_chart_context(repository, reference_version_id, house_system_id).await
+}
+
+use crate::domain::{NatalChartInput, RuntimeOptions};
+use sha2::{Digest, Sha256};
+
+/// Sonde les fichiers effectivement employés et empreinte leur contenu.
+pub fn candidate_provenance<E: crate::astrology::ephemeris::EphemerisEngine>(
+    engine: &E,
+    input: &NatalChartInput,
+    objects: &[crate::domain::ChartObject],
+    profile: crate::domain::AstrologyProfile,
+    precision: crate::domain::CivilPrecision,
+) -> Result<crate::application::ports::CandidateFactProvenance, RuntimeError> {
+    use crate::application::ports::{CandidateFactProvenance, CandidateSourceIdentity};
+    let mut bodies: Vec<_> = objects.iter().filter_map(|object| object.swe_id).collect();
+    bodies.sort_unstable();
+    bodies.dedup();
+    let samples = engine.geocentric_samples(input.birth_datetime_utc, &bodies)?;
+    let mut digests: std::collections::HashMap<std::path::PathBuf, String> =
+        std::collections::HashMap::new();
+    let sources = samples
+        .positions
+        .iter()
+        .map(|sample| {
+            let digest = match digests.get(&sample.source_file) {
+                Some(digest) => digest.clone(),
+                None => {
+                    let bytes = std::fs::read(&sample.source_file).map_err(|error| {
+                        RuntimeError::EphemerisUnavailable(format!(
+                            "cannot verify Swiss source: {error}"
+                        ))
+                    })?;
+                    let digest = hex::encode(Sha256::digest(bytes));
+                    digests.insert(sample.source_file.clone(), digest.clone());
+                    digest
+                }
+            };
+            let name = sample
+                .source_file
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or_else(|| {
+                    RuntimeError::EphemerisUnavailable("invalid Swiss source name".into())
+                })?;
+            Ok(CandidateSourceIdentity {
+                body: sample.body,
+                file_name: name.into(),
+                content_sha256: digest,
+                coverage_tt: sample.coverage_tt,
+                denum: sample.denum,
+            })
+        })
+        .collect::<Result<Vec<_>, RuntimeError>>()?;
+    if sources.is_empty() || sources.len() != bodies.len() {
+        return Err(RuntimeError::EphemerisUnavailable(
+            "incomplete Swiss sources".into(),
+        ));
+    }
+    Ok(CandidateFactProvenance {
+        astrology_profile: profile,
+        civil_precision: precision,
+        time_model: "swiss_utc_to_jd_tt_ut1".into(),
+        tzdb_version: chrono_tz::IANA_TZDB_VERSION.into(),
+        jd_tt: samples.jd_tt,
+        jd_ut1: samples.jd_ut1,
+        sources,
+    })
+}
+
+/// Vérifie les faits avant tout retour, y compris lorsque la projection existe déjà.
+pub fn validate_candidate_identity<E: crate::astrology::ephemeris::EphemerisEngine>(
+    chart: &crate::application::ports::StoredCandidateChart,
+    profile: &crate::domain::CalculationProfileSnapshot,
+    objects: &[crate::domain::ChartObject],
+    engine: &E,
+    options: &crate::domain::RuntimeOptions,
+    client_scope: &str,
+) -> Result<(), crate::shared::error::RuntimeError> {
+    use crate::application::ports::CalculationStatus;
+    use crate::shared::error::RuntimeError;
+    let invalid = || RuntimeError::InvalidEngineRequest("stale or incompatible natal chart".into());
+    if chart.status != CalculationStatus::Completed
+        || chart.identity.calculation_profile_version_id != profile.profile.id
+        || chart.input.reference_version_id != profile.profile.reference_version_id
+        || chart.identity.provenance.astrology_profile.code() != profile.profile.code
+        || chart.options.engine_version != options.engine_version
+        || chart.options.ephemeris_version != options.ephemeris_version
+        || chart.facts.house_cusps.len() != 12
+    {
+        return Err(invalid());
+    }
+    validate_candidate_facts(&chart.facts, profile)?;
+    validate_candidate_systems(&chart.facts, &chart.input)?;
+    let provenance = candidate_provenance(
+        engine,
+        &chart.input,
+        objects,
+        chart.identity.provenance.astrology_profile,
+        chart.identity.provenance.civil_precision.clone(),
+    )?;
+    let current = crate::application::ports::CandidateFactIdentity {
+        calculation_profile_version_id: profile.profile.id,
+        projection_reference_version_id: chart.identity.projection_reference_version_id,
+        provenance,
+    };
+    if serde_json::to_value(&current.provenance)?
+        != serde_json::to_value(&chart.identity.provenance)?
+    {
+        return Err(invalid());
+    }
+    let (hash, _) = crate::shared::idempotency::candidate_fact_key(
+        &chart.input,
+        &current,
+        &profile.version,
+        options,
+        client_scope,
+        None,
+    )?;
+    if hash != chart.input_hash {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+/// Exécute les accès natifs et les lectures de fichiers hors du réacteur Tokio.
+pub async fn verify_candidate_async<E>(
+    chart: &crate::application::ports::StoredCandidateChart,
+    profile: &crate::domain::CalculationProfileSnapshot,
+    objects: &[crate::domain::ChartObject],
+    engine: std::sync::Arc<E>,
+    options: &RuntimeOptions,
+    scope: &str,
+) -> Result<(), RuntimeError>
+where
+    E: crate::astrology::ephemeris::EphemerisEngine + Send + Sync + 'static,
+{
+    let (chart, profile, objects, options, scope) = (
+        chart.clone(),
+        profile.clone(),
+        objects.to_vec(),
+        options.clone(),
+        scope.to_owned(),
+    );
+    tokio::task::spawn_blocking(move || {
+        validate_candidate_identity(&chart, &profile, &objects, &*engine, &options, &scope)
+    })
+    .await
+    .map_err(|error| RuntimeError::Ephemeris(format!("source check task failed: {error}")))?
+}
+
+pub async fn candidate_provenance_async<E>(
+    engine: std::sync::Arc<E>,
+    input: &NatalChartInput,
+    objects: &[crate::domain::ChartObject],
+    profile: crate::domain::AstrologyProfile,
+    precision: crate::domain::CivilPrecision,
+) -> Result<crate::application::ports::CandidateFactProvenance, RuntimeError>
+where
+    E: crate::astrology::ephemeris::EphemerisEngine + Send + Sync + 'static,
+{
+    let (input, objects) = (input.clone(), objects.to_vec());
+    tokio::task::spawn_blocking(move || {
+        candidate_provenance(&*engine, &input, &objects, profile, precision)
+    })
+    .await
+    .map_err(|error| RuntimeError::Ephemeris(format!("source check task failed: {error}")))?
 }

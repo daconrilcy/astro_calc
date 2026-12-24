@@ -32,6 +32,34 @@ pub struct HoroscopeService<C, H, R, E> {
 
 impl<C, H, R, E> HoroscopeService<C, H, R, E>
 where
+    C: crate::application::chart_context::CandidateChartReader
+        + crate::application::ports::CandidateChartStore,
+    R: crate::application::ports::CalculationProfileReader + NatalReferenceStore,
+    E: EphemerisEngine + Send + Sync + 'static,
+{
+    /// Contrôle un thème lié avant son emploi par un horoscope candidat.
+    pub async fn load_validated_candidate(
+        &self,
+        id: i32,
+        selection: &crate::domain::CandidateSelection,
+        options: &crate::domain::RuntimeOptions,
+        client_scope: &str,
+    ) -> Result<crate::application::ports::StoredCandidateChart, RuntimeError> {
+        crate::application::chart_context::load_validated_linked_candidate(
+            &self.calculations,
+            &self.references,
+            self.ephemeris.clone(),
+            id,
+            selection,
+            options,
+            client_scope,
+        )
+        .await
+    }
+}
+
+impl<C, H, R, E> HoroscopeService<C, H, R, E>
+where
     C: NatalCalculationStore,
     H: HoroscopeCatalog,
     R: ReferenceSystemResolver + NatalReferenceStore,

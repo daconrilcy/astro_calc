@@ -85,7 +85,7 @@ pub struct MotionContext {
     pub motion_family: Option<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 /// Structure ObjectPositionFact.
 pub struct ObjectPositionFact {
     pub chart_object_id: i32,
@@ -487,7 +487,7 @@ fn is_visible_horizon_position(horizon_position_code: &str) -> bool {
     matches!(horizon_position_code, "above_horizon" | "on_horizon")
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 /// Structure HouseCuspFact.
 pub struct HouseCuspFact {
     pub house_id: i32,
@@ -496,7 +496,7 @@ pub struct HouseCuspFact {
     pub longitude_deg: f64,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 /// Structure AspectFact.
 pub struct AspectFact {
     pub source_chart_object_id: i32,
@@ -523,7 +523,7 @@ pub struct AspectFact {
     pub calculation_notes_json: Option<Value>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 /// Structure CalculatedChartFacts.
 pub struct CalculatedChartFacts {
     pub positions: Vec<ObjectPositionFact>,

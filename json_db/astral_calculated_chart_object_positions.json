@@ -23,7 +23,8 @@
       "apparent_speed_deg_per_day": "number|null",
       "altitude_deg": "number|null",
       "is_visible": "boolean|null",
-      "facts_json": "json|null"
+      "facts_json": "json|null",
+      "fact_snapshot_json": "json|null"
     }
   },
   "data": []

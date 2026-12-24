@@ -20,7 +20,8 @@
       "is_applying": "boolean|null",
       "is_exact": "boolean",
       "strength_score": "number|null",
-      "calculation_notes_json": "json|null"
+      "calculation_notes_json": "json|null",
+      "fact_snapshot_json": "json|null"
     }
   },
   "data": []

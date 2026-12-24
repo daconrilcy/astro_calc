@@ -1,7 +1,7 @@
 {
   "name": "astral_calculated_house_cusps",
   "structure": {
-    "table_role": "Runtime facts for house cusp longitudes produced by a house system.",
+    "table_role": "Runtime facts for house cusp longitudes produced by a house system. New calculations preserve the full decimal round-trip of the longitude.",
     "unique_key": [
       "chart_calculation_id",
       "house_id"

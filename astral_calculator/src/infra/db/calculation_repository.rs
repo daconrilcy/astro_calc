@@ -6,9 +6,11 @@ use async_trait::async_trait;
 
 use super::models::ChartCalculationRow;
 use super::runtime_queries::RuntimeQueries;
+use crate::application::chart_context::{CandidateChartReader, LinkedChartIdentity};
 use crate::application::ports::{
     CalculationAttempt, CalculationAttemptStore, CalculationFactStore, CalculationProgressState,
-    CalculationStatus, CalculationTransactionManager, PayloadStore, SignalStore,
+    CalculationStatus, CalculationTransactionManager, CandidateChartStore, NewCandidateChart,
+    PayloadStore, SignalStore, StoredCandidateChart,
 };
 use crate::domain::{
     AspectFact, BasicPayload, CalculatedChartFacts, InterpretationSignalRow, NatalChartInput,
@@ -20,6 +22,90 @@ use crate::shared::error::RuntimeError;
 /// Structure CalculationRepository.
 pub struct CalculationRepository {
     inner: RuntimeQueries,
+}
+
+#[async_trait]
+impl CandidateChartStore for CalculationRepository {
+    async fn candidate_projection_reference(
+        &self,
+        tx: &mut Self::Tx,
+        reference_version_id: i32,
+    ) -> Result<i32, RuntimeError> {
+        RuntimeQueries::candidate_projection_reference(tx, reference_version_id).await
+    }
+
+    async fn insert_candidate(
+        &self,
+        tx: &mut Self::Tx,
+        candidate: NewCandidateChart<'_>,
+    ) -> Result<i32, RuntimeError> {
+        RuntimeQueries::insert_candidate(tx, candidate).await
+    }
+
+    async fn read_candidate_in_tx(
+        &self,
+        tx: &mut Self::Tx,
+        id: i32,
+    ) -> Result<Option<StoredCandidateChart>, RuntimeError> {
+        RuntimeQueries::read_candidate_in_tx(tx, id).await
+    }
+
+    async fn projection_aspects_in_tx(
+        &self,
+        tx: &mut Self::Tx,
+        id: i32,
+    ) -> Result<Vec<AspectFact>, RuntimeError> {
+        RuntimeQueries::projection_aspects_in_tx(tx, id).await
+    }
+
+    async fn candidate_payload_in_tx(
+        &self,
+        tx: &mut Self::Tx,
+        id: i32,
+        product_code: &str,
+        language_id: Option<i32>,
+    ) -> Result<Option<BasicPayload>, RuntimeError> {
+        RuntimeQueries::candidate_payload_in_tx(tx, id, product_code, language_id).await
+    }
+
+    async fn persist_candidate_payload(
+        &self,
+        tx: &mut Self::Tx,
+        projection_reference_version_id: i32,
+        product_code: &str,
+        language_id: Option<i32>,
+        payload: &BasicPayload,
+    ) -> Result<(), RuntimeError> {
+        RuntimeQueries::persist_candidate_payload(
+            tx,
+            projection_reference_version_id,
+            product_code,
+            language_id,
+            payload,
+        )
+        .await
+    }
+}
+
+#[async_trait]
+impl CandidateChartReader for CalculationRepository {
+    async fn linked_chart_identity(&self, id: i32) -> Result<LinkedChartIdentity, RuntimeError> {
+        let mut tx = self.pool().begin().await?;
+        let chart = RuntimeQueries::read_candidate_in_tx(&mut tx, id)
+            .await?
+            .filter(|chart| chart.status == CalculationStatus::Completed)
+            .ok_or_else(|| {
+                RuntimeError::InvalidEngineRequest(
+                    "completed compatible candidate chart not found".into(),
+                )
+            })?;
+        tx.commit().await?;
+        Ok(LinkedChartIdentity {
+            chart_calculation_id: chart.id,
+            astrology_profile: chart.identity.provenance.astrology_profile,
+            reference_version_id: chart.input.reference_version_id,
+        })
+    }
 }
 
 #[async_trait]

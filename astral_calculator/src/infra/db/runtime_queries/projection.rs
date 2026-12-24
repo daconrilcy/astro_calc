@@ -7,7 +7,7 @@ impl RuntimeQueries {
     pub async fn projection_labels_ready(&self) -> Result<bool, RuntimeError> {
         Ok(sqlx::query_scalar::<_, bool>(
             r#"
-            SELECT (SELECT count(*) = 1 AND min(revision) = '004'
+            SELECT (SELECT count(*) = 1 AND min(revision) = '005'
                     FROM astral_calculation_schema_revisions)
                AND astral_projection_catalog_ready()
                AND astral_calculation_catalog_ready()
@@ -93,4 +93,115 @@ impl RuntimeQueries {
         .fetch_one(&self.pool)
         .await?)
     }
+}
+
+pub(super) async fn read_aspects_for_payload<'e, E>(
+    chart_calculation_id: i32,
+    executor: E,
+) -> Result<Vec<AspectFact>, RuntimeError>
+where
+    E: sqlx::Executor<'e, Database = Postgres>,
+{
+    Ok(sqlx::query_as::<_, PersistedAspectFact>(
+        r#"
+        SELECT a.source_chart_object_id,
+               source.code AS source_object_code,
+               source.name AS source_object_name,
+               a.target_chart_object_id,
+               target.code AS target_object_code,
+               target.name AS target_object_name,
+               a.aspect_id,
+               aspect.code AS aspect_code,
+               aspect.name AS aspect_name,
+               aspect.family AS aspect_family,
+               a.orb_deg::float8 AS orb_deg,
+               a.phase_state,
+               a.is_applying,
+               a.is_exact,
+               a.strength_score::float8 AS strength_score,
+               primary_valence.name AS primary_valence,
+               intensity_modifier.name AS intensity_modifier,
+               secondary_effect.name AS secondary_effect,
+               COALESCE(
+                   primary_valence.interpretive_family,
+                   intensity_modifier.interpretive_family,
+                   secondary_effect.interpretive_family
+               ) AS valence_family,
+               COALESCE(
+                   primary_valence.is_tonal_valence,
+                   intensity_modifier.is_tonal_valence,
+                   secondary_effect.is_tonal_valence
+               ) AS valence_is_tonal,
+               COALESCE(
+                   primary_valence.is_intensity_modifier,
+                   intensity_modifier.is_intensity_modifier,
+                   secondary_effect.is_intensity_modifier
+               ) AS valence_is_intensity_modifier,
+               a.calculation_notes_json
+        FROM astral_calculated_aspects a
+        JOIN astral_chart_objects source ON source.id = a.source_chart_object_id
+        JOIN astral_chart_objects target ON target.id = a.target_chart_object_id
+        JOIN astral_aspects aspect ON aspect.id = a.aspect_id
+        LEFT JOIN astral_aspect_profiles profile
+          ON profile.aspect_id = aspect.id
+         AND profile.reference_version_id = (
+             SELECT coalesce(projection_reference_version_id, reference_version_id)
+             FROM astral_chart_calculations
+             WHERE id = $1
+         )
+        LEFT JOIN LATERAL (
+            SELECT valence.name,
+                   valence.interpretive_family,
+                   valence.is_tonal_valence,
+                   valence.is_intensity_modifier
+            FROM astral_aspect_interpretive_effects effect
+            JOIN astral_interpretive_valence valence
+              ON valence.id = effect.interpretive_valence_id
+             AND valence.is_active = true
+            WHERE effect.aspect_profile_id = profile.id
+              AND effect.reference_version_id = profile.reference_version_id
+              AND effect.effect_role = 'primary_valence'
+            ORDER BY effect.weight DESC, effect.sort_order, effect.id
+            LIMIT 1
+        ) primary_valence ON true
+        LEFT JOIN LATERAL (
+            SELECT valence.name,
+                   valence.interpretive_family,
+                   valence.is_tonal_valence,
+                   valence.is_intensity_modifier
+            FROM astral_aspect_interpretive_effects effect
+            JOIN astral_interpretive_valence valence
+              ON valence.id = effect.interpretive_valence_id
+             AND valence.is_active = true
+            WHERE effect.aspect_profile_id = profile.id
+              AND effect.reference_version_id = profile.reference_version_id
+              AND effect.effect_role = 'intensity_modifier'
+            ORDER BY effect.weight DESC, effect.sort_order, effect.id
+            LIMIT 1
+        ) intensity_modifier ON true
+        LEFT JOIN LATERAL (
+            SELECT valence.name,
+                   valence.interpretive_family,
+                   valence.is_tonal_valence,
+                   valence.is_intensity_modifier
+            FROM astral_aspect_interpretive_effects effect
+            JOIN astral_interpretive_valence valence
+              ON valence.id = effect.interpretive_valence_id
+             AND valence.is_active = true
+            WHERE effect.aspect_profile_id = profile.id
+              AND effect.reference_version_id = profile.reference_version_id
+              AND effect.effect_role = 'secondary_effect'
+            ORDER BY effect.weight DESC, effect.sort_order, effect.id
+            LIMIT 1
+        ) secondary_effect ON true
+        WHERE a.chart_calculation_id = $1
+        ORDER BY a.strength_score DESC NULLS LAST, a.orb_deg, a.id
+        "#,
+    )
+    .bind(chart_calculation_id)
+    .fetch_all(executor)
+    .await?
+    .into_iter()
+    .map(Into::into)
+    .collect())
 }

@@ -1,4 +1,362 @@
 use super::super::*;
+use std::collections::{HashMap, HashSet};
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+use crate::application::ports::{
+    CalculationStatus, CandidateFactIdentity, CandidateFactProvenance, StoredCandidateChart,
+    CANDIDATE_FACT_VERSION,
+};
+use crate::infra::db::models::{CandidateChartRow, CandidateCuspRow, CandidateSnapshotRow};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FactEnvelope<T> {
+    ordinal: usize,
+    fact: T,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct StoredProvenance {
+    pub provenance: CandidateFactProvenance,
+    pub counts: Option<FactCounts>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct FactCounts {
+    pub positions: usize,
+    pub house_cusps: usize,
+    pub aspects: usize,
+}
+
+impl From<&CalculatedChartFacts> for FactCounts {
+    fn from(facts: &CalculatedChartFacts) -> Self {
+        Self {
+            positions: facts.positions.len(),
+            house_cusps: facts.house_cusps.len(),
+            aspects: facts.aspects.len(),
+        }
+    }
+}
+
+fn invalid_candidate(message: &str) -> RuntimeError {
+    RuntimeError::InvalidRuntimeTable(format!("candidate chart: {message}"))
+}
+
+pub(super) fn validate_candidate_facts(facts: &CalculatedChartFacts) -> Result<(), RuntimeError> {
+    if facts.house_cusps.len() != 12
+        || facts
+            .house_cusps
+            .iter()
+            .enumerate()
+            .any(|(i, cusp)| cusp.house_number != i as i32 + 1 || !cusp.longitude_deg.is_finite())
+    {
+        return Err(invalid_candidate("twelve ordered cusps required"));
+    }
+    let positions: HashSet<_> = facts
+        .positions
+        .iter()
+        .map(|p| {
+            (
+                p.chart_object_id,
+                p.zodiacal_reference_system_id,
+                p.coordinate_reference_system_id,
+            )
+        })
+        .collect();
+    if positions.is_empty() || positions.len() != facts.positions.len() {
+        return Err(invalid_candidate("missing or duplicate positions"));
+    }
+    let objects: HashSet<_> = facts.positions.iter().map(|p| p.chart_object_id).collect();
+    let mut aspects = HashSet::new();
+    for aspect in &facts.aspects {
+        if !objects.contains(&aspect.source_chart_object_id)
+            || !objects.contains(&aspect.target_chart_object_id)
+            || !aspects.insert((
+                aspect.source_chart_object_id,
+                aspect.target_chart_object_id,
+                aspect.aspect_id,
+            ))
+        {
+            return Err(invalid_candidate("orphan or duplicate aspect"));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn validate_provenance(
+    provenance: &CandidateFactProvenance,
+) -> Result<(), RuntimeError> {
+    if provenance.time_model.trim().is_empty()
+        || provenance.tzdb_version.trim().is_empty()
+        || !provenance.jd_tt.is_finite()
+        || !provenance.jd_ut1.is_finite()
+        || provenance.sources.is_empty()
+        || provenance.sources.iter().any(|s| {
+            s.file_name.is_empty()
+                || s.file_name.contains(['/', '\\'])
+                || s.content_sha256.len() != 64
+                || !s.content_sha256.bytes().all(|b| b.is_ascii_hexdigit())
+                || !s.coverage_tt.0.is_finite()
+                || !s.coverage_tt.1.is_finite()
+                || s.coverage_tt.0 >= s.coverage_tt.1
+                || provenance.jd_tt < s.coverage_tt.0
+                || provenance.jd_tt > s.coverage_tt.1
+        })
+    {
+        return Err(invalid_candidate("invalid source or time provenance"));
+    }
+    Ok(())
+}
+
+fn decode_snapshots<T: DeserializeOwned>(
+    rows: Vec<CandidateSnapshotRow>,
+) -> Result<Vec<T>, RuntimeError> {
+    rows.into_iter()
+        .enumerate()
+        .map(|(ordinal, row)| {
+            if !row.matches_columns {
+                return Err(invalid_candidate("snapshot differs from stored columns"));
+            }
+            let value = row
+                .fact_snapshot_json
+                .ok_or_else(|| invalid_candidate("missing fact snapshot"))?;
+            let envelope: FactEnvelope<T> = serde_json::from_value(value)?;
+            if envelope.ordinal != ordinal {
+                return Err(invalid_candidate("non-contiguous fact ordinals"));
+            }
+            Ok(envelope.fact)
+        })
+        .collect()
+}
+
+impl RuntimeQueries {
+    pub async fn candidate_projection_reference(
+        tx: &mut Transaction<'_, Postgres>,
+        reference_version_id: i32,
+    ) -> Result<i32, RuntimeError> {
+        let binding = sqlx::query_scalar::<_, i32>(
+            r#"
+            SELECT r.projection_reference_version_id
+            FROM astral_calculation_projection_references r
+            JOIN astral_reference_versions v ON v.id = r.calculation_reference_version_id
+            WHERE r.calculation_reference_version_id = $1 AND v.is_locked AND v.status = 'published'
+              AND astral_projection_catalog_complete(r.projection_reference_version_id)
+              AND r.projection_catalog_snapshot_json =
+                  astral_projection_catalog_snapshot(r.projection_reference_version_id)
+            "#,
+        )
+        .bind(reference_version_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+        binding.ok_or_else(|| invalid_candidate("missing or changed projection binding"))
+    }
+
+    pub async fn read_candidate_in_tx(
+        tx: &mut Transaction<'_, Postgres>,
+        id: i32,
+    ) -> Result<Option<StoredCandidateChart>, RuntimeError> {
+        let row = sqlx::query_as::<_, CandidateChartRow>(
+            r#"
+            SELECT c.id, c.status, c.input_data_json, c.input_hash, c.idempotency_key,
+                   c.engine_version, c.ephemeris_version, c.stale_after_seconds,
+                   c.reference_version_id, c.calculation_profile_version_id,
+                   c.projection_reference_version_id, c.fact_provenance_json, p.code AS profile_code
+            FROM astral_chart_calculations c
+            JOIN astral_calculation_profiles p ON p.id = c.calculation_profile_version_id
+                AND p.reference_version_id = c.reference_version_id
+            WHERE c.id = $1 AND c.chart_type = 'natal' AND c.fact_version = $2
+            FOR UPDATE OF c
+            "#,
+        )
+        .bind(id)
+        .bind(CANDIDATE_FACT_VERSION)
+        .fetch_optional(&mut **tx)
+        .await?;
+        let Some(row) = row else { return Ok(None) };
+        let projection = Self::candidate_projection_reference(tx, row.reference_version_id).await?;
+        let stored: StoredProvenance = serde_json::from_value(row.fact_provenance_json)?;
+        let provenance = stored.provenance;
+        validate_provenance(&provenance)?;
+        let input: NatalChartInput = serde_json::from_value(row.input_data_json)?;
+        if projection != row.projection_reference_version_id
+            || provenance.astrology_profile.code() != row.profile_code
+            || input.reference_version_id != row.reference_version_id
+        {
+            return Err(invalid_candidate("identity mismatch"));
+        }
+        let options = RuntimeOptions {
+            engine_version: row
+                .engine_version
+                .ok_or_else(|| invalid_candidate("missing engine version"))?,
+            ephemeris_version: row
+                .ephemeris_version
+                .ok_or_else(|| invalid_candidate("missing ephemeris version"))?,
+            stale_after_seconds: row
+                .stale_after_seconds
+                .ok_or_else(|| invalid_candidate("missing stale threshold"))?,
+        };
+        let facts = read_candidate_facts(tx, id).await?;
+        let counts = stored
+            .counts
+            .ok_or_else(|| invalid_candidate("missing fact counts"))?;
+        if counts.positions != facts.positions.len()
+            || counts.house_cusps != facts.house_cusps.len()
+            || counts.aspects != facts.aspects.len()
+        {
+            return Err(invalid_candidate("incomplete fact set"));
+        }
+        Ok(Some(StoredCandidateChart {
+            id: row.id,
+            status: CalculationStatus::from_db_str(&row.status),
+            input,
+            input_hash: row.input_hash,
+            idempotency_key: row.idempotency_key,
+            options,
+            identity: CandidateFactIdentity {
+                calculation_profile_version_id: row.calculation_profile_version_id,
+                projection_reference_version_id: projection,
+                provenance,
+            },
+            facts,
+        }))
+    }
+
+    pub async fn projection_aspects_in_tx(
+        tx: &mut Transaction<'_, Postgres>,
+        id: i32,
+    ) -> Result<Vec<AspectFact>, RuntimeError> {
+        let chart = Self::read_candidate_in_tx(tx, id)
+            .await?
+            .ok_or_else(|| invalid_candidate("candidate chart not found"))?;
+        let labels = super::super::projection::read_aspects_for_payload(id, &mut **tx).await?;
+        let labels: HashMap<_, _> = labels
+            .into_iter()
+            .map(|a| {
+                (
+                    (
+                        a.source_chart_object_id,
+                        a.target_chart_object_id,
+                        a.aspect_id,
+                    ),
+                    a,
+                )
+            })
+            .collect();
+        chart
+            .facts
+            .aspects
+            .into_iter()
+            .map(|mut fact| {
+                let key = (
+                    fact.source_chart_object_id,
+                    fact.target_chart_object_id,
+                    fact.aspect_id,
+                );
+                let label = labels
+                    .get(&key)
+                    .ok_or_else(|| invalid_candidate("missing projection aspect"))?;
+                fact.primary_valence = label.primary_valence.clone();
+                fact.intensity_modifier = label.intensity_modifier.clone();
+                fact.secondary_effect = label.secondary_effect.clone();
+                fact.valence_family = label.valence_family.clone();
+                fact.valence_is_tonal = label.valence_is_tonal;
+                fact.valence_is_intensity_modifier = label.valence_is_intensity_modifier;
+                Ok(fact)
+            })
+            .collect()
+    }
+
+    pub async fn candidate_payload_in_tx(
+        tx: &mut Transaction<'_, Postgres>,
+        id: i32,
+        product: &str,
+        language: Option<i32>,
+    ) -> Result<Option<BasicPayload>, RuntimeError> {
+        let value = sqlx::query_as::<_, (Value, i32, i32, i32, String)>(
+            r#"SELECT p.payload_json, p.reference_version_id, c.projection_reference_version_id,
+                      c.reference_version_id, c.status
+               FROM astral_interpretation_generation_payloads p
+               JOIN astral_chart_calculations c ON c.id = p.chart_calculation_id
+               WHERE p.chart_calculation_id = $1 AND p.product_code = $2
+                 AND p.language_id IS NOT DISTINCT FROM $3 AND c.fact_version = $4"#,
+        )
+        .bind(id)
+        .bind(product)
+        .bind(language)
+        .bind(CANDIDATE_FACT_VERSION)
+        .fetch_optional(&mut **tx)
+        .await?;
+        let Some((value, reference, projection, calculation, status)) = value else {
+            return Ok(None);
+        };
+        let payload: BasicPayload = serde_json::from_value(value)?;
+        if status != "completed"
+            || reference != projection
+            || payload.chart_calculation_id != id
+            || payload.reference_version_id != calculation
+            || payload.product_code != product
+        {
+            return Err(invalid_candidate("payload identity mismatch"));
+        }
+        Ok(Some(payload))
+    }
+}
+
+async fn read_candidate_facts(
+    tx: &mut Transaction<'_, Postgres>,
+    id: i32,
+) -> Result<CalculatedChartFacts, RuntimeError> {
+    let positions = sqlx::query_as::<_, CandidateSnapshotRow>(
+        r#"SELECT fact_snapshot_json,
+                  (fact_snapshot_json->'fact'->'facts_json') IS NOT DISTINCT FROM
+                      coalesce(facts_json, 'null'::jsonb) AS matches_columns
+           FROM astral_calculated_chart_object_positions
+           WHERE chart_calculation_id = $1
+           ORDER BY (fact_snapshot_json->>'ordinal')::bigint NULLS LAST"#,
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?;
+    let aspects = sqlx::query_as::<_, CandidateSnapshotRow>(
+        r#"SELECT fact_snapshot_json,
+                  (fact_snapshot_json->'fact'->'calculation_notes_json') IS NOT DISTINCT FROM
+                      coalesce(calculation_notes_json, 'null'::jsonb) AS matches_columns
+           FROM astral_calculated_aspects
+           WHERE chart_calculation_id = $1
+           ORDER BY (fact_snapshot_json->>'ordinal')::bigint NULLS LAST"#,
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?;
+    let cusps = sqlx::query_as::<_, CandidateCuspRow>(
+        r#"SELECT c.house_id, h.number AS house_number, c.sign_id,
+                  c.longitude_deg::float8 AS longitude_deg
+           FROM astral_calculated_house_cusps c JOIN astral_houses h ON h.id = c.house_id
+           WHERE c.chart_calculation_id = $1 ORDER BY h.number"#,
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?;
+    let facts = CalculatedChartFacts {
+        positions: decode_snapshots(positions)?,
+        aspects: decode_snapshots(aspects)?,
+        house_cusps: cusps
+            .into_iter()
+            .map(|c| HouseCuspFact {
+                house_id: c.house_id,
+                house_number: c.house_number,
+                sign_id: c.sign_id,
+                longitude_deg: c.longitude_deg,
+            })
+            .collect(),
+    };
+    validate_candidate_facts(&facts)?;
+    Ok(facts)
+}
 
 const STATUS_COMPLETED: &str = "completed";
 
@@ -11,11 +369,12 @@ impl RuntimeQueries {
     ) -> Result<Option<BasicPayload>, RuntimeError> {
         let row = sqlx::query_scalar::<_, Value>(
             r#"
-            SELECT payload_json
-            FROM astral_interpretation_generation_payloads
-            WHERE chart_calculation_id = $1
-              AND product_code IS NOT DISTINCT FROM $2
-              AND language_id IS NOT DISTINCT FROM $3
+            SELECT p.payload_json
+            FROM astral_interpretation_generation_payloads p
+            JOIN astral_chart_calculations c ON c.id = p.chart_calculation_id
+            WHERE p.chart_calculation_id = $1 AND c.fact_version IS NULL
+              AND p.product_code IS NOT DISTINCT FROM $2
+              AND p.language_id IS NOT DISTINCT FROM $3
             "#,
         )
         .bind(chart_calculation_id)
@@ -128,7 +487,7 @@ impl RuntimeQueries {
               ON signal_profile.chart_object_id = o.id
              AND signal_profile.reference_version_id = c.reference_version_id
             LEFT JOIN astral_object_motion_states motion ON motion.id = p.motion_state_id
-            WHERE p.chart_calculation_id = $1
+            WHERE p.chart_calculation_id = $1 AND c.fact_version IS NULL
             ORDER BY o.sort_order, o.id
             "#,
         )
@@ -151,6 +510,7 @@ impl RuntimeQueries {
             WHERE id = $1
               AND chart_type = 'natal'
               AND status = $2
+              AND fact_version IS NULL
             "#,
         )
         .bind(chart_calculation_id)
@@ -169,124 +529,25 @@ impl RuntimeQueries {
         &self,
         chart_calculation_id: i32,
     ) -> Result<Vec<AspectFact>, RuntimeError> {
-        read_aspects_for_payload(chart_calculation_id, &self.pool).await
+        let legacy: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM astral_chart_calculations WHERE id = $1 AND fact_version IS NULL)",
+        ).bind(chart_calculation_id).fetch_one(&self.pool).await?;
+        if !legacy {
+            return Err(invalid_candidate("legacy chart required"));
+        }
+        super::super::projection::read_aspects_for_payload(chart_calculation_id, &self.pool).await
     }
 
     pub async fn aspects_for_payload_in_tx(
         tx: &mut Transaction<'_, Postgres>,
         chart_calculation_id: i32,
     ) -> Result<Vec<AspectFact>, RuntimeError> {
-        read_aspects_for_payload(chart_calculation_id, &mut **tx).await
+        let legacy: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM astral_chart_calculations WHERE id = $1 AND fact_version IS NULL)",
+        ).bind(chart_calculation_id).fetch_one(&mut **tx).await?;
+        if !legacy {
+            return Err(invalid_candidate("legacy chart required"));
+        }
+        super::super::projection::read_aspects_for_payload(chart_calculation_id, &mut **tx).await
     }
-}
-
-async fn read_aspects_for_payload<'e, E>(
-    chart_calculation_id: i32,
-    executor: E,
-) -> Result<Vec<AspectFact>, RuntimeError>
-where
-    E: sqlx::Executor<'e, Database = Postgres>,
-{
-    Ok(sqlx::query_as::<_, PersistedAspectFact>(
-        r#"
-        SELECT a.source_chart_object_id,
-               source.code AS source_object_code,
-               source.name AS source_object_name,
-               a.target_chart_object_id,
-               target.code AS target_object_code,
-               target.name AS target_object_name,
-               a.aspect_id,
-               aspect.code AS aspect_code,
-               aspect.name AS aspect_name,
-               aspect.family AS aspect_family,
-               a.orb_deg::float8 AS orb_deg,
-               a.phase_state,
-               a.is_applying,
-               a.is_exact,
-               a.strength_score::float8 AS strength_score,
-               primary_valence.name AS primary_valence,
-               intensity_modifier.name AS intensity_modifier,
-               secondary_effect.name AS secondary_effect,
-               COALESCE(
-                   primary_valence.interpretive_family,
-                   intensity_modifier.interpretive_family,
-                   secondary_effect.interpretive_family
-               ) AS valence_family,
-               COALESCE(
-                   primary_valence.is_tonal_valence,
-                   intensity_modifier.is_tonal_valence,
-                   secondary_effect.is_tonal_valence
-               ) AS valence_is_tonal,
-               COALESCE(
-                   primary_valence.is_intensity_modifier,
-                   intensity_modifier.is_intensity_modifier,
-                   secondary_effect.is_intensity_modifier
-               ) AS valence_is_intensity_modifier,
-               a.calculation_notes_json
-        FROM astral_calculated_aspects a
-        JOIN astral_chart_objects source ON source.id = a.source_chart_object_id
-        JOIN astral_chart_objects target ON target.id = a.target_chart_object_id
-        JOIN astral_aspects aspect ON aspect.id = a.aspect_id
-        LEFT JOIN astral_aspect_profiles profile
-          ON profile.aspect_id = aspect.id
-         AND profile.reference_version_id = (
-             SELECT reference_version_id
-             FROM astral_chart_calculations
-             WHERE id = $1
-         )
-        LEFT JOIN LATERAL (
-            SELECT valence.name,
-                   valence.interpretive_family,
-                   valence.is_tonal_valence,
-                   valence.is_intensity_modifier
-            FROM astral_aspect_interpretive_effects effect
-            JOIN astral_interpretive_valence valence
-              ON valence.id = effect.interpretive_valence_id
-             AND valence.is_active = true
-            WHERE effect.aspect_profile_id = profile.id
-              AND effect.reference_version_id = profile.reference_version_id
-              AND effect.effect_role = 'primary_valence'
-            ORDER BY effect.weight DESC, effect.sort_order, effect.id
-            LIMIT 1
-        ) primary_valence ON true
-        LEFT JOIN LATERAL (
-            SELECT valence.name,
-                   valence.interpretive_family,
-                   valence.is_tonal_valence,
-                   valence.is_intensity_modifier
-            FROM astral_aspect_interpretive_effects effect
-            JOIN astral_interpretive_valence valence
-              ON valence.id = effect.interpretive_valence_id
-             AND valence.is_active = true
-            WHERE effect.aspect_profile_id = profile.id
-              AND effect.reference_version_id = profile.reference_version_id
-              AND effect.effect_role = 'intensity_modifier'
-            ORDER BY effect.weight DESC, effect.sort_order, effect.id
-            LIMIT 1
-        ) intensity_modifier ON true
-        LEFT JOIN LATERAL (
-            SELECT valence.name,
-                   valence.interpretive_family,
-                   valence.is_tonal_valence,
-                   valence.is_intensity_modifier
-            FROM astral_aspect_interpretive_effects effect
-            JOIN astral_interpretive_valence valence
-              ON valence.id = effect.interpretive_valence_id
-             AND valence.is_active = true
-            WHERE effect.aspect_profile_id = profile.id
-              AND effect.reference_version_id = profile.reference_version_id
-              AND effect.effect_role = 'secondary_effect'
-            ORDER BY effect.weight DESC, effect.sort_order, effect.id
-            LIMIT 1
-        ) secondary_effect ON true
-        WHERE a.chart_calculation_id = $1
-        ORDER BY a.strength_score DESC NULLS LAST, a.orb_deg, a.id
-        "#,
-    )
-    .bind(chart_calculation_id)
-    .fetch_all(executor)
-    .await?
-    .into_iter()
-    .map(Into::into)
-    .collect())
 }

@@ -1,3 +1,26 @@
+## Calcul astrologique · P5 · Conservation des résultats
+
+Avancée — Les lectures natales et les lectures par identifiant restituent les mêmes faits.
+Blocage — Aucun sur P5 après la première correction.
+Décision — Vérifier les faits avant écriture et à la reprise. Enrichir uniquement la projection.
+
+La révision 005 distingue le format des faits, l’école utilisée pour le
+calcul et la version des références qui donnent leur sens aux signaux
+de lecture. Une modification de ces références rend le catalogue
+indisponible. Les entrées historiques restent inchangées.
+Le [suivi des contrôles](docs/BASIC_PAYLOAD_IMPLEMENTATION.md)
+décrit les installations, les altérations simulées et la vérification
+des colonnes de précision.
+
+Les deux lecteurs utilisent les mêmes règles pour les objets, les signes,
+les maisons et les aspects. Le calcul contrôlé est enregistré dans une
+première transaction. Après une panne de projection, la reprise reconstruit
+la lecture sous verrou sans dupliquer le thème. L’ancienne voie de lecture
+refuse les identifiants du nouveau format.
+
+Les quatre constats de la [revue P5](docs/reviews/astral_calculator_refactor/REV-CALCUL-P5.md)
+sont fermés. La bascule des routes publiques reste prévue en P8 et P9.
+
 ## Calcul astrologique · P4 · Aspects, maisons et scores
 
 Avancée — Les phases des 213 relations historiques et les secteurs concordent avec les témoins.

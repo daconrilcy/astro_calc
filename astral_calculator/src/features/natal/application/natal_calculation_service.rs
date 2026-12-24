@@ -160,3 +160,125 @@ where
         NatalCalculationService::calculate_basic_with_catalog(self, input).await
     }
 }
+
+/// Paramètres de la projection éditoriale, indépendants du calcul.
+#[derive(Debug, Clone)]
+pub struct CandidateProjectionOptions {
+    pub client_scope: String,
+    pub product_code: String,
+    pub language_code: String,
+    pub client_idempotency_key: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct CandidateNatalResult {
+    pub chart_calculation_id: i32,
+    pub facts: crate::domain::CalculatedChartFacts,
+    pub evidence: crate::domain::GeometricEvidence,
+    pub payload: BasicPayload,
+    pub identity: crate::application::ports::CandidateFactIdentity,
+}
+
+impl<C, P, R, E> NatalCalculationService<C, P, R, E>
+where
+    C: crate::application::ports::CandidateChartStore
+        + CalculationAttemptStore
+        + CalculationFactStore,
+    P: PayloadCatalogStore,
+    R: NatalReferenceStore
+        + LocalizationCatalog
+        + ReferenceSystemResolver
+        + crate::application::ports::CalculationProfileReader,
+    E: EphemerisEngine + Send + Sync + 'static,
+{
+    /// Calcule ou relit les faits exacts, puis construit une variante éditoriale.
+    pub async fn calculate_candidate(
+        &self,
+        request: crate::domain::CandidateRequest<crate::domain::CandidateBirth>,
+        projection: CandidateProjectionOptions,
+    ) -> Result<CandidateNatalResult, RuntimeError> {
+        let prepared = request.prepare_natal_snapshot(&self.references).await?;
+        let input = self.candidate_input(&prepared, &projection).await?;
+        if projection.client_scope.trim().is_empty()
+            || projection.product_code.trim().is_empty()
+            || projection.language_code.trim().is_empty()
+        {
+            return Err(RuntimeError::InvalidEngineRequest(
+                "candidate editorial scope is required".into(),
+            ));
+        }
+        let language = self
+            .references
+            .language_id_for_code(&projection.language_code)
+            .await?;
+        let mut tx = self.calculations.begin().await?;
+        let projection_version = self
+            .calculations
+            .candidate_projection_reference(&mut tx, input.reference_version_id)
+            .await?;
+        self.calculations.commit(tx).await?;
+        let snapshot = NatalReferenceSnapshotLoader::new(&self.catalogs, &self.references)
+            .load_candidate(&input, projection_version, &projection.product_code)
+            .await?;
+        let context = super::workflow::CandidateWorkflowContext {
+            input: &input,
+            projection: &projection,
+            language,
+            snapshot: &snapshot,
+            objects: &snapshot.chart_objects,
+            profile: &prepared.profile,
+            projection_version,
+            precision: prepared.request.input.precision.clone(),
+            astrology_profile: prepared.request.selection.astrology_profile,
+        };
+        super::workflow::execute_candidate(
+            &self.calculations,
+            self.ephemeris.clone(),
+            &self.options,
+            context,
+        )
+        .await
+    }
+
+    async fn candidate_input(
+        &self,
+        prepared: &crate::application::chart_context::PreparedBirthCandidate,
+        projection: &CandidateProjectionOptions,
+    ) -> Result<NatalChartInput, RuntimeError> {
+        let invalid = || {
+            RuntimeError::InvalidEngineRequest("exact natal location and precision required".into())
+        };
+        let instant = prepared.precision.exact_utc.ok_or_else(invalid)?;
+        let location = prepared
+            .request
+            .input
+            .location
+            .as_ref()
+            .ok_or_else(invalid)?;
+        let systems = &prepared.request.input.systems;
+        Ok(NatalChartInput {
+            subject_label: prepared.request.subject_label.clone(),
+            birth_datetime_utc: instant,
+            latitude_deg: location.latitude_deg,
+            longitude_deg: location.longitude_deg,
+            altitude_m: None,
+            reference_version_id: prepared.profile.profile.reference_version_id,
+            calculation_profile_id: None,
+            zodiacal_reference_system_id: self
+                .references
+                .zodiacal_reference_system_id_by_key(&systems.zodiacal_reference_system)
+                .await?,
+            coordinate_reference_system_id: self
+                .references
+                .coordinate_reference_system_id_by_key(&systems.coordinate_reference_system)
+                .await?,
+            house_system_id: self
+                .references
+                .house_system_id_by_code(&systems.house_system)
+                .await?,
+            product_code: Some(projection.product_code.clone()),
+            language_code: Some(projection.language_code.clone()),
+            client_idempotency_key: projection.client_idempotency_key.clone(),
+        })
+    }
+}

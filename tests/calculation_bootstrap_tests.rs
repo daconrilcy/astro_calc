@@ -3,6 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 mod calculation_phase_migration_fixture;
 mod calculation_profile_fixture;
+mod calculation_replay_migration_fixture;
 
 fn python() -> Command {
     let mut command = Command::new("python");
@@ -113,6 +114,30 @@ impl Database {
     }
 
     fn migrate(&self, revision: &str, options: &[&str]) -> Output {
+        if revision == "004" {
+            let script = r#"
+import sys
+sys.path.insert(0, 'scripts')
+import import_json_db_to_postgres as m
+files = m.migration_files()
+m.migration_files = lambda: files[:3]
+sys.argv = ['import_json_db_to_postgres.py', *sys.argv[1:]]
+m.main()
+"#;
+            return run(python()
+                .args(["-B", "-c", script])
+                .args([
+                    "--container",
+                    &self.container,
+                    "--database",
+                    &self.name,
+                    "--user",
+                    "postgres",
+                    "--expected-revision",
+                    revision,
+                ])
+                .args(options));
+        }
         run(python()
             .args([
                 "scripts/import_json_db_to_postgres.py",
@@ -469,6 +494,7 @@ fn bootstrap_and_upgrade_are_atomic_and_repeatable() {
     assert_catalog(&first);
     assert_catalog(&second);
     calculation_phase_migration_fixture::verify(&container, nonce, &first);
+    calculation_replay_migration_fixture::verify(&container, nonce, &first, &revision);
 
     partial
         .sql("CREATE TABLE preserved (id integer PRIMARY KEY); INSERT INTO preserved VALUES (7)");

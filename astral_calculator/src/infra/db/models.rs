@@ -507,6 +507,37 @@ pub(crate) struct PersistedAspectFact {
     pub(crate) calculation_notes_json: Option<Value>,
 }
 
+#[derive(Debug, sqlx::FromRow)]
+pub(crate) struct CandidateChartRow {
+    pub id: i32,
+    pub status: String,
+    pub input_data_json: Value,
+    pub input_hash: String,
+    pub idempotency_key: String,
+    pub engine_version: Option<String>,
+    pub ephemeris_version: Option<String>,
+    pub stale_after_seconds: Option<i32>,
+    pub reference_version_id: i32,
+    pub calculation_profile_version_id: i32,
+    pub projection_reference_version_id: i32,
+    pub fact_provenance_json: Value,
+    pub profile_code: String,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub(crate) struct CandidateSnapshotRow {
+    pub fact_snapshot_json: Option<Value>,
+    pub matches_columns: bool,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub(crate) struct CandidateCuspRow {
+    pub house_id: i32,
+    pub house_number: i32,
+    pub sign_id: i32,
+    pub longitude_deg: f64,
+}
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 /// Structure LlmProjectionProfileRow.
 pub struct LlmProjectionProfileRow {

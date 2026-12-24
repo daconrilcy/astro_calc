@@ -47,6 +47,17 @@ where
     P: PayloadCatalogStore,
     R: NatalReferenceStore + ReferenceSystemResolver,
 {
+    /// Charge les références éditoriales liées et conserve les maîtrises du calcul.
+    pub(super) async fn load_candidate(
+        &self,
+        input: &crate::domain::NatalChartInput,
+        projection_version: i32,
+        product_code: &str,
+    ) -> Result<NatalReferenceSnapshot, RuntimeError> {
+        self.load_with_signal_version(input, product_code, projection_version)
+            .await
+    }
+
     pub(super) fn new(catalogs: &'a P, references: &'a R) -> Self {
         Self {
             catalogs,
@@ -59,10 +70,17 @@ where
         input: &crate::domain::NatalChartInput,
         product_code: &str,
     ) -> Result<NatalReferenceSnapshot, RuntimeError> {
-        let chart_objects = self
-            .references
-            .active_chart_objects(input.reference_version_id)
-            .await?;
+        self.load_with_signal_version(input, product_code, input.reference_version_id)
+            .await
+    }
+
+    async fn load_with_signal_version(
+        &self,
+        input: &crate::domain::NatalChartInput,
+        product_code: &str,
+        signal_version: i32,
+    ) -> Result<NatalReferenceSnapshot, RuntimeError> {
+        let chart_objects = self.references.active_chart_objects(signal_version).await?;
         validate_chart_object_signal_profiles(&chart_objects)?;
         let aspect_definitions = self.references.aspect_definitions().await?;
         let major_aspect_family = self.references.major_aspect_family_reference().await?;

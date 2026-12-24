@@ -155,3 +155,64 @@ where
         Ok(payload)
     }
 }
+
+pub(super) struct CandidateWorkflowContext<'a> {
+    pub input: &'a NatalChartInput,
+    pub projection: &'a super::natal_calculation_service::CandidateProjectionOptions,
+    pub language: i32,
+    pub snapshot: &'a NatalReferenceSnapshot,
+    pub objects: &'a [crate::domain::ChartObject],
+    pub profile: &'a crate::domain::CalculationProfileSnapshot,
+    pub projection_version: i32,
+    pub precision: crate::domain::CivilPrecision,
+    pub astrology_profile: crate::domain::AstrologyProfile,
+}
+
+pub(super) async fn execute_candidate<C, E>(
+    store: &C,
+    engine: std::sync::Arc<E>,
+    options: &RuntimeOptions,
+    context: CandidateWorkflowContext<'_>,
+) -> Result<super::natal_calculation_service::CandidateNatalResult, RuntimeError>
+where
+    C: crate::application::ports::CandidateChartStore
+        + CalculationAttemptStore
+        + CalculationFactStore,
+    E: EphemerisEngine + Send + Sync + 'static,
+{
+    use crate::application::chart_context::candidate_provenance_async;
+    use crate::application::ports::CandidateFactIdentity;
+    use crate::shared::idempotency::candidate_fact_key;
+    let provenance = candidate_provenance_async(
+        engine.clone(),
+        context.input,
+        context.objects,
+        context.astrology_profile,
+        context.precision.clone(),
+    )
+    .await?;
+    let identity = CandidateFactIdentity {
+        calculation_profile_version_id: context.profile.profile.id,
+        projection_reference_version_id: context.projection_version,
+        provenance,
+    };
+    let (hash, key) = candidate_fact_key(
+        context.input,
+        &identity,
+        &context.profile.version,
+        options,
+        &context.projection.client_scope,
+        context.projection.client_idempotency_key.as_deref(),
+    )?;
+    let id = super::reuse_policy::obtain_candidate_facts(
+        store,
+        engine.clone(),
+        options,
+        &context,
+        &identity,
+        &hash,
+        &key,
+    )
+    .await?;
+    super::reuse_policy::project_candidate(store, engine, options, &context, id, &hash, &key).await
+}
