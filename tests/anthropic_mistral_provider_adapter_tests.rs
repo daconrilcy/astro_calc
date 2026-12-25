@@ -181,3 +181,99 @@ async fn mistral_provider_maps_input_output_and_cache_usage() {
     );
     handle.await.expect("stub join");
 }
+
+#[path = "support/provider_protocol.rs"]
+mod protocol;
+
+#[tokio::test]
+async fn anthropic_router_captures_wire_contract() {
+    use serde_json::json;
+    use std::sync::Arc;
+
+    let (url, task) = protocol::stub(vec![protocol::success(json!({
+        "content":[{"type":"text","text":"{\"answer\":\"yes\"}"}], "stop_reason":"end_turn"
+    }))])
+    .await;
+    let router = protocol::router(
+        Arc::new(AnthropicProvider::with_base_url(
+            SecretString::from("test-key"),
+            url,
+        )),
+        0,
+    );
+    let mut request = protocol::request(
+        ProviderKind::Anthropic,
+        "claude-sonnet-4-20250514",
+        SafetyMode::PlatformRulesOnly,
+    );
+    request.reasoning_effort = None;
+    let result = protocol::generate(&router, request, ProviderKind::Anthropic)
+        .await
+        .expect("route");
+    assert!(!result.fallback_used);
+    assert_eq!(result.response.parsed_json, Some(json!({"answer":"yes"})));
+    let captures = task.await.expect("stub");
+    assert_eq!(captures.len(), 1);
+    let capture = &captures[0];
+    assert_eq!(capture.request_line, "POST /v1/messages HTTP/1.1");
+    let headers = capture.headers.to_ascii_lowercase();
+    assert!(headers.contains("x-api-key: test-key"));
+    assert!(headers.contains("anthropic-version: 2023-06-01"));
+    assert_eq!(
+        capture.body,
+        json!({
+            "model":"claude-sonnet-4-20250514", "max_tokens":128, "temperature":0.5,
+            "system":"system\n\ndeveloper", "messages":[
+                {"role":"user","content":"question"},{"role":"assistant","content":"previous"},
+                {"role":"user","content":"continue"}],
+            "output_config":{"format":{"type":"json_schema","schema":{"type":"object",
+                "properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}}}
+        })
+    );
+}
+
+#[tokio::test]
+async fn mistral_router_captures_both_safety_levels_and_nested_schema() {
+    use serde_json::json;
+    use std::sync::Arc;
+
+    for safety in [SafetyMode::PlatformRulesOnly, SafetyMode::PlatformAndNative] {
+        let (url, task) = protocol::stub(vec![protocol::success(json!({
+            "choices":[{"message":{"content":"{\"answer\":\"yes\"}"},"finish_reason":"stop"}]
+        }))])
+        .await;
+        let router = protocol::router(
+            Arc::new(MistralProvider::with_base_url(
+                SecretString::from("test-key"),
+                url,
+            )),
+            0,
+        );
+        let request = protocol::request(ProviderKind::Mistral, "mistral-large-latest", safety);
+        let result = protocol::generate(&router, request, ProviderKind::Mistral)
+            .await
+            .expect("route");
+        assert_eq!(result.response.parsed_json, Some(json!({"answer":"yes"})));
+        let captures = task.await.expect("stub");
+        assert_eq!(captures.len(), 1);
+        let capture = &captures[0];
+        assert_eq!(capture.request_line, "POST /v1/chat/completions HTTP/1.1");
+        assert!(capture
+            .headers
+            .to_ascii_lowercase()
+            .contains("authorization: bearer test-key"));
+        let mut expected = json!({
+            "model":"mistral-large-latest", "temperature":0.5, "max_tokens":128,
+            "messages":[{"role":"system","content":"system"},{"role":"system","content":"developer"},
+                {"role":"user","content":"question"},{"role":"assistant","content":"previous"},
+                {"role":"user","content":"continue"}],
+            "response_format":{"type":"json_schema","json_schema":{"name":"structured_reading","strict":true,
+                "schema":{"type":"json_schema","json_schema":{"name":"structured_reading","strict":true,
+                    "schema":{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}}}}}
+        });
+        if safety == SafetyMode::PlatformAndNative {
+            expected["safe_prompt"] = json!(true);
+        }
+        assert_eq!(capture.body, expected);
+    }
+}

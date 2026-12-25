@@ -1,0 +1,143 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "contract_version": {
+      "const": "horoscope_response",
+      "type": "string"
+    },
+    "evidence_summary": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_key": {
+            "type": "string"
+          },
+          "theme_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "evidence_key",
+          "theme_code"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "opportunities": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "period": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "type": "string"
+        },
+        "timezone": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "date",
+        "timezone"
+      ],
+      "type": "object"
+    },
+    "service_code": {
+      "const": "horoscope_basic_daily_natal_3_slots",
+      "type": "string"
+    },
+    "slots": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "advice": {
+            "type": "string"
+          },
+          "best_for": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "evidence_keys": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "slot_code": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "theme": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string"
+          },
+          "watch_point": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "advice",
+          "best_for",
+          "evidence_keys",
+          "slot_code",
+          "text",
+          "theme",
+          "title",
+          "tone",
+          "watch_point"
+        ],
+        "type": "object"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array"
+    },
+    "summary": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "title"
+      ],
+      "type": "object"
+    },
+    "watch_points": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract_version",
+    "evidence_summary",
+    "opportunities",
+    "period",
+    "service_code",
+    "slots",
+    "summary",
+    "watch_points"
+  ],
+  "type": "object"
+}

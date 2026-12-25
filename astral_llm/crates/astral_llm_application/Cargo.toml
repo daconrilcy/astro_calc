@@ -65,3 +65,7 @@ path = "../../../tests/astral_llm_catalog_view_tests.rs"
 [[test]]
 name = "natal_explanations_tests"
 path = "../../../tests/natal_explanations_tests.rs"
+
+[[test]]
+name = "llm_reference_tests"
+path = "../../../tests/llm_reference_tests.rs"

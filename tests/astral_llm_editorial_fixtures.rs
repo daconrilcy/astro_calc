@@ -107,8 +107,28 @@ fn load_fixture(name: &str) -> EditorialFixtureFile {
     serde_json::from_str(&raw).unwrap_or_else(|e| panic!("parse {path:?}: {e}"))
 }
 
+fn with_premium_additions(mut file: EditorialFixtureFile, name: &str) -> EditorialFixtureFile {
+    if matches!(
+        name,
+        "natal_premium_psychological_fr" | "natal_premium_traditional_en"
+    ) {
+        let path = fixtures_dir().join(format!("{name}_additions.json"));
+        let raw = std::fs::read_to_string(path).expect("premium editorial additions");
+        let additions: std::collections::HashMap<String, String> =
+            serde_json::from_str(&raw).expect("valid premium editorial additions");
+        for chapter in &mut file.reading.chapters {
+            if let Some(addition) = additions.get(&chapter.code) {
+                chapter.body.push(' ');
+                chapter.body.push_str(addition);
+            }
+        }
+    }
+    file
+}
+
 fn validate_named_fixture(name: &str) {
     let file = load_fixture(name);
+    let file = with_premium_additions(file, name);
     let spec = EditorialFixtureSpec {
         fixture_id: file.fixture_id.clone(),
         product_code: file.product_code.clone(),

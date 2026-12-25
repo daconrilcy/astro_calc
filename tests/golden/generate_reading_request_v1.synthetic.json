@@ -1,0 +1,19 @@
+{
+  "request_id": null,
+  "idempotency_key": null,
+  "product_context": {"product_code": "natal_prompter", "interpretation_profile_code": "natal_basic", "user_language": "fr", "audience_level": "beginner"},
+  "astro_result": {
+    "contract_version": "natal_structured_v14",
+    "chart_type": "natal",
+    "data": {
+      "calculation_result": {"ephemeris_version": "Swiss Ephe v2.10", "precision": "+ 0°00'01"},
+      "llm_payload": {"chart": {"calculation": {"zodiac": "Tropical", "coordinates": "Geocentric", "house_system": "Placidus"}}},
+      "chart_emphasis": {"dominant_houses": [{"house_number": 2, "theme_code": "resources", "score": 0.8}]},
+      "domain_scores": {"identity": 0.8, "relationships": 0.6},
+      "planets": {"sun": {"house": 2, "sign": "capricorn"}, "moon": {"house": 4, "sign": "pisces"}}
+    }
+  },
+  "astrologer_profile": {"tone": "warm", "jargon_level": "beginner", "wording_style": "clear", "preferred_domains": ["identity"], "forbidden_wording": []},
+  "engine": {"provider": "fake", "model": "fake-model", "temperature": 0.4, "max_output_tokens": 2000, "domain_count": 1, "allow_fallback": false, "timeout_ms": 30000},
+  "response_contract": {"output_schema_version": "natal_reading_v1", "generation_mode": "chapter_orchestrated", "format": "structured_json", "chapters": [], "include_astro_sources": true, "include_legal_disclaimer": true}
+}

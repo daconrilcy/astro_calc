@@ -250,3 +250,110 @@ async fn openai_provider_downgrades_none_reasoning_effort_to_minimal() {
     );
     handle.await.expect("stub join");
 }
+
+#[path = "support/provider_protocol.rs"]
+mod protocol;
+
+#[tokio::test]
+async fn openai_router_captures_wire_contract_and_retry() {
+    use astral_llm_domain::provider::ProviderKind;
+    use serde_json::json;
+    use std::sync::Arc;
+
+    let response = json!({"output_text":"{\"answer\":\"yes\"}"});
+    let (url, task) = protocol::stub(vec![
+        protocol::Reply {
+            status: "429 Too Many Requests",
+            location: None,
+            body: json!({}),
+        },
+        protocol::success(response),
+    ])
+    .await;
+    let router = protocol::router(
+        Arc::new(OpenAiProvider::with_base_url(
+            SecretString::from("test-key"),
+            url,
+        )),
+        1,
+    );
+    let mut request = protocol::request(
+        ProviderKind::OpenAi,
+        "gpt-4o-mini",
+        SafetyMode::PlatformRulesOnly,
+    );
+    request.reasoning_effort = None;
+    let result = protocol::generate(&router, request, ProviderKind::OpenAi)
+        .await
+        .expect("route");
+    assert!(!result.fallback_used);
+    assert_eq!(result.response.parsed_json, Some(json!({"answer":"yes"})));
+    let captures = task.await.expect("stub");
+    assert_eq!(captures.len(), 2, "one router retry, two network requests");
+    for capture in &captures {
+        assert_eq!(capture.request_line, "POST /v1/responses HTTP/1.1");
+        assert!(capture
+            .headers
+            .to_ascii_lowercase()
+            .contains("authorization: bearer test-key"));
+        assert_eq!(
+            capture.body,
+            json!({
+                "model":"gpt-4o-mini", "store":false, "temperature":0.5, "max_output_tokens":128,
+                "input":[
+                    {"role":"developer","content":[{"type":"input_text","text":"system"}]},
+                    {"role":"developer","content":[{"type":"input_text","text":"developer"}]},
+                    {"role":"user","content":[{"type":"input_text","text":"question"}]},
+                    {"role":"assistant","content":[{"type":"input_text","text":"previous"}]},
+                    {"role":"user","content":[{"type":"input_text","text":"continue"}]}
+                ],
+                "text":{"format":{"type":"json_schema","name":"structured_reading","strict":true,
+                    "schema":{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}}}
+            })
+        );
+    }
+}
+
+#[tokio::test]
+async fn openai_router_records_cross_origin_redirect() {
+    use astral_llm_domain::provider::ProviderKind;
+    use serde_json::json;
+    use std::sync::Arc;
+
+    let (destination, destination_task) =
+        protocol::stub(vec![protocol::success(json!({"output_text":"ok"}))]).await;
+    let (origin, origin_task) = protocol::stub(vec![protocol::Reply {
+        status: "307 Temporary Redirect",
+        location: Some(format!("{destination}/redirected")),
+        body: json!({}),
+    }])
+    .await;
+    let router = protocol::router(
+        Arc::new(OpenAiProvider::with_base_url(
+            SecretString::from("test-key"),
+            origin,
+        )),
+        0,
+    );
+    let request = protocol::request(
+        ProviderKind::OpenAi,
+        "gpt-4o-mini",
+        SafetyMode::PlatformRulesOnly,
+    );
+    let result = protocol::generate(&router, request, ProviderKind::OpenAi)
+        .await
+        .expect("reference follows redirect");
+    assert!(!result.fallback_used);
+    assert_eq!(origin_task.await.expect("origin").len(), 1);
+    let redirected = destination_task.await.expect("destination");
+    assert_eq!(
+        redirected.len(),
+        1,
+        "reference performs two network requests for one router attempt"
+    );
+    assert_eq!(redirected[0].request_line, "POST /redirected HTTP/1.1");
+    assert!(!redirected[0]
+        .headers
+        .to_ascii_lowercase()
+        .contains("authorization:"));
+}

@@ -34,8 +34,12 @@ use tokio::sync::Semaphore;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+#[path = "horoscope_reference/period_prose.rs"]
+mod period_prose;
+
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
         .canonicalize()
         .expect("repo root")
 }
@@ -45,6 +49,12 @@ fn prompts_root() -> PathBuf {
 }
 
 fn load_json_fixture(relative: &str) -> Value {
+    let relative = match relative {
+        "contracts/integration/examples/generate_reading_request_v1.premium_plus.compact.json" => {
+            "tests/golden/generate_reading_request_v1.synthetic.json"
+        }
+        path => path,
+    };
     let path = repo_root().join(relative);
     serde_json::from_str(&std::fs::read_to_string(path).expect("fixture")).expect("json")
 }
@@ -52,6 +62,7 @@ fn load_json_fixture(relative: &str) -> Value {
 fn test_catalog() -> Arc<CanonicalCatalog> {
     Arc::new(CanonicalCatalog {
         astrological_domains: bootstrap_domains(),
+        astro_basis_roles: astral_llm_infra::bootstrap_astro_basis_roles(),
         product_generation_policies: bootstrap_product_policies(),
         interpretation_profiles: bootstrap_interpretation_profiles(),
         ..Default::default()
@@ -59,6 +70,18 @@ fn test_catalog() -> Arc<CanonicalCatalog> {
 }
 
 async fn test_pool() -> sqlx::PgPool {
+    astral_llm_application::raw_provider_trace::configure_raw_provider_trace(
+        astral_llm_application::raw_provider_trace::RawProviderTraceSettings {
+            enabled: false,
+            output_dir: Default::default(),
+        },
+    );
+    astral_llm_application::prompt_trace::configure_prompt_trace(
+        astral_llm_application::prompt_trace::PromptTraceSettings {
+            enabled: false,
+            log_dir: Default::default(),
+        },
+    );
     load_dotenv();
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
     PgPoolOptions::new()
@@ -391,6 +414,18 @@ async fn horoscope_retries_store_multiple_prompt_attempts() {
     invalid_period["best_days"] = invalid_period["key_days"].clone();
     let valid_period =
         load_json_fixture("tests/golden/horoscope_period_response_premium_next_7_days_fake.json");
+    let mut valid_period = valid_period;
+    let generated = astral_llm_application::horoscope::fake_period_writer_response(&writer_request)
+        .expect("synthetic period");
+    valid_period.as_object_mut().expect("period object").extend(
+        generated
+            .as_object()
+            .expect("generated period object")
+            .clone(),
+    );
+    period_prose::enrich(&mut valid_period);
+    let mut invalid_period = valid_period.clone();
+    invalid_period["best_days"] = invalid_period["key_days"].clone();
     let period_use_case = build_openai_use_case(
         persistence.clone(),
         vec![

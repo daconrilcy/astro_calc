@@ -1,0 +1,592 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "advice": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "avoid": {
+              "type": "string"
+            },
+            "best_use": {
+              "type": "string"
+            },
+            "main": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "avoid",
+            "best_use",
+            "main"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "best_days": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "evidence_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fallback_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "evidence_keys",
+          "fallback_reason",
+          "reason",
+          "title"
+        ],
+        "type": "object"
+      },
+      "maxItems": 3,
+      "type": "array"
+    },
+    "best_windows": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "best_for": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "date": {
+            "type": "string"
+          },
+          "evidence_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "source_snapshot_keys": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "theme": {
+            "type": "string"
+          },
+          "time_range_label": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "best_for",
+          "date",
+          "evidence_keys",
+          "reason",
+          "source_snapshot_keys",
+          "theme",
+          "time_range_label",
+          "title",
+          "tone"
+        ],
+        "type": "object"
+      },
+      "maxItems": 3,
+      "type": "array"
+    },
+    "contract_version": {
+      "const": "horoscope_period_response",
+      "type": "string"
+    },
+    "daily_timeline": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "advice": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "day_label": {
+            "type": "string"
+          },
+          "evidence_keys": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          },
+          "theme": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "advice",
+          "date",
+          "day_label",
+          "evidence_keys",
+          "text",
+          "theme",
+          "tone"
+        ],
+        "type": "object"
+      },
+      "maxItems": 7,
+      "minItems": 7,
+      "type": "array"
+    },
+    "domain_sections": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "evidence_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain",
+          "evidence_keys",
+          "text",
+          "title"
+        ],
+        "type": "object"
+      },
+      "maxItems": 5,
+      "minItems": 2,
+      "type": "array"
+    },
+    "evidence_summary": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "evidence_key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "evidence_key",
+          "label"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "key_days": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "evidence_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fallback_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "evidence_keys",
+          "fallback_reason",
+          "reason",
+          "title"
+        ],
+        "type": "object"
+      },
+      "maxItems": 4,
+      "type": "array"
+    },
+    "period_resolution": {
+      "additionalProperties": false,
+      "properties": {
+        "anchor_date": {
+          "type": "string"
+        },
+        "duration_days": {
+          "type": "integer"
+        },
+        "end_datetime_local": {
+          "type": "string"
+        },
+        "end_datetime_utc": {
+          "type": "string"
+        },
+        "end_exclusive": {
+          "type": "boolean"
+        },
+        "included_dates": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "included_days": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "period_profile_code": {
+          "type": "string"
+        },
+        "start_datetime_local": {
+          "type": "string"
+        },
+        "start_datetime_utc": {
+          "type": "string"
+        },
+        "timezone": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "anchor_date",
+        "duration_days",
+        "end_datetime_local",
+        "end_datetime_utc",
+        "end_exclusive",
+        "included_dates",
+        "included_days",
+        "period_profile_code",
+        "start_datetime_local",
+        "start_datetime_utc",
+        "timezone"
+      ],
+      "type": "object"
+    },
+    "quality": {
+      "additionalProperties": false,
+      "properties": {
+        "best_watch_overlap_passed": {
+          "type": "boolean"
+        },
+        "daily_timeline_count": {
+          "type": "integer"
+        },
+        "evidence_guard_passed": {
+          "type": "boolean"
+        },
+        "fallback_used": {
+          "type": "boolean"
+        },
+        "model": {
+          "type": "string"
+        },
+        "period_contract": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "best_watch_overlap_passed",
+        "daily_timeline_count",
+        "evidence_guard_passed",
+        "fallback_used",
+        "model",
+        "period_contract",
+        "provider"
+      ],
+      "type": "object"
+    },
+    "service_code": {
+      "enum": [
+        "horoscope_free_next_7_days_natal",
+        "horoscope_basic_next_7_days_natal",
+        "horoscope_premium_next_7_days_natal"
+      ],
+      "type": "string"
+    },
+    "strategy": {
+      "additionalProperties": false,
+      "properties": {
+        "best_use": {
+          "type": "string"
+        },
+        "evidence_keys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "recovery": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "best_use",
+        "evidence_keys",
+        "recovery",
+        "text",
+        "title"
+      ],
+      "type": "object"
+    },
+    "watch_days": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "evidence_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fallback_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "evidence_keys",
+          "fallback_reason",
+          "reason",
+          "title"
+        ],
+        "type": "object"
+      },
+      "maxItems": 3,
+      "type": "array"
+    },
+    "watch_summary": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "evidence_keys": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "status": {
+              "enum": [
+                "active",
+                "low",
+                "none"
+              ],
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "evidence_keys",
+            "status",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "evidence_keys": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "status": {
+              "enum": [
+                "present",
+                "low",
+                "none"
+              ],
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "evidence_keys",
+            "status",
+            "text"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "watch_windows": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "evidence_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "source_snapshot_keys": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "theme": {
+            "type": "string"
+          },
+          "time_range_label": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string"
+          },
+          "watch_point": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "evidence_keys",
+          "source_snapshot_keys",
+          "theme",
+          "time_range_label",
+          "title",
+          "tone",
+          "watch_point"
+        ],
+        "type": "object"
+      },
+      "maxItems": 3,
+      "type": "array"
+    },
+    "week_overview": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "trajectory": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "title",
+        "trajectory"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "advice",
+    "best_days",
+    "best_windows",
+    "contract_version",
+    "daily_timeline",
+    "domain_sections",
+    "evidence_summary",
+    "key_days",
+    "period_resolution",
+    "quality",
+    "service_code",
+    "strategy",
+    "watch_days",
+    "watch_summary",
+    "watch_windows",
+    "week_overview"
+  ],
+  "type": "object"
+}
