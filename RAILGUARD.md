@@ -2,7 +2,7 @@
 
 ## Purpose and Scope
 
-This document defines the workspace-level guardrails for `C:\dev\astral_calculation`.
+This document defines the workspace-level guardrails for `C:\dev\astral\astral_calculation`.
 It applies to the Cargo workspace declared in `Cargo.toml`, with immediate focus on `astral_calculator` and only direct regression-awareness for `astral_calculator_http`, `astral_gateway`, and `astral_llm/*`.
 
 ## Project Map

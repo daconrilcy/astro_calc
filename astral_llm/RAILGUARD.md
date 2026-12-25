@@ -2,7 +2,7 @@
 
 ## Purpose And Scope
 
-- Scope: the Rust workspace rooted at `C:\dev\astral_calculation\astral_llm`, plus parent-repository rules that still govern package commands from `C:\dev\astral_calculation`.
+- Scope: the Rust workspace rooted at `C:\dev\astral\astral_calculation\astral_llm`, plus parent-repository rules that still govern package commands from `C:\dev\astral\astral_calculation`.
 - This document is the operational contract for planning and implementation phases. Keep it as the single railguard for this workspace; do not create a second divergent guardrail file for the same scope.
 - Evidence base: [../AGENTS.md](../AGENTS.md), [Cargo.toml](Cargo.toml), [README.md](README.md), [../BASIC_PAYLOAD_IMPLEMENTATION.md](../BASIC_PAYLOAD_IMPLEMENTATION.md), [../.audit/audit-1782128049.md](../.audit/audit-1782128049.md), [../.audit/implementation-audit-1782127267.md](../.audit/implementation-audit-1782127267.md), [../.audit/audit-1782126211.md](../.audit/audit-1782126211.md), [../.audit/audit-1782124503.md](../.audit/audit-1782124503.md), [../.audit/audit-1782123167.md](../.audit/audit-1782123167.md), [../.audit/audit-1782121789.md](../.audit/audit-1782121789.md), [../.audit/audit-1782120026.md](../.audit/audit-1782120026.md), [../.audit/audit-1782116301.md](../.audit/audit-1782116301.md), and [../.audit/implementation-audit-1782115488.md](../.audit/implementation-audit-1782115488.md).
 - Current refactor prompt: `Instruction Pour Le Prochain Run Objectif fermé : astral_llm_application ne doit plus importer astral_llm_infra::hash_json dans les modules de feature/runtime.`

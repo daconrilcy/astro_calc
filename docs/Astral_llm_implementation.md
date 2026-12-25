@@ -80,11 +80,11 @@ Les scripts premium utilisent maintenant l'endpoint interne `POST /v1/internal/r
 
 ## Contrats et docs de référence
 
-- guide de démarrage : [docs/GUIDE_DEBUTANT_DOCKER.md](C:/dev/astral_calculation/docs/GUIDE_DEBUTANT_DOCKER.md)
-- contrats publiés : [contracts/README.md](C:/dev/astral_calculation/contracts/README.md)
-- contrat d'intégration V1 : [docs/integration_api_contract.md](C:/dev/astral_calculation/docs/integration_api_contract.md)
-- guide d'intégration : [docs/integration_api_guide.md](C:/dev/astral_calculation/docs/integration_api_guide.md)
-- contrat métier natal simplifié : [docs/natal_simplified_reading_contract.md](C:/dev/astral_calculation/docs/natal_simplified_reading_contract.md)
+- guide de démarrage : [docs/GUIDE_DEBUTANT_DOCKER.md](C:/dev/astral/astral_calculation/docs/GUIDE_DEBUTANT_DOCKER.md)
+- contrats publiés : [contracts/README.md](C:/dev/astral/astral_calculation/contracts/README.md)
+- contrat d'intégration V1 : [docs/integration_api_contract.md](C:/dev/astral/astral_calculation/docs/integration_api_contract.md)
+- guide d'intégration : [docs/integration_api_guide.md](C:/dev/astral/astral_calculation/docs/integration_api_guide.md)
+- contrat métier natal simplifié : [docs/natal_simplified_reading_contract.md](C:/dev/astral/astral_calculation/docs/natal_simplified_reading_contract.md)
 
 ## Validation minimale
 

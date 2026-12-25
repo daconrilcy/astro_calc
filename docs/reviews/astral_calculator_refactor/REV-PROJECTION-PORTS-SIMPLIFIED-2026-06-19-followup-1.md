@@ -4,7 +4,7 @@ Scope: re-review after implementation of the maintainability wave.
 
 Initial findings:
 
-- Medium: [astral_calculator/src/engine/projection/builder.rs](/c:/dev/astral_calculation/astral_calculator/src/engine/projection/builder.rs) still contained nearly all LLM projection assembly logic, so wave 3 of the approved refactor plan was not actually completed despite the documentation claiming closure.
+- Medium: [astral_calculator/src/engine/projection/builder.rs](/c:/dev/astral/astral_calculation/astral_calculator/src/engine/projection/builder.rs) still contained nearly all LLM projection assembly logic, so wave 3 of the approved refactor plan was not actually completed despite the documentation claiming closure.
 
 Corrections:
 

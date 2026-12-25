@@ -2,7 +2,7 @@
 
 ## Purpose and Scope
 
-This document sets guardrails for the Rust crate `astral_calculator` inside the workspace at `C:\dev\astral_calculation`.
+This document sets guardrails for the Rust crate `astral_calculator` inside the workspace at `C:\dev\astral\astral_calculation`.
 It applies to `astral_calculator/src`, the crate-level tests registered in `astral_calculator/Cargo.toml`, and the root `tests/` support files used by this crate.
 It is updated from the latest refactor audit at `.audit/audit-1782068030.md`.
 

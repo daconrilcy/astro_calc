@@ -8,7 +8,7 @@ Ce rapport repond au besoin suivant :
 - lister les **tables liees** a ces tables
 - qualifier la nature de ces liens : cle etrangere directe, table de traduction, table de definition, ou liaison faible par code
 
-Analyse realisee sur le snapshot local SQLite [`horoscope.db`](/C:/dev/astral_calculation/horoscope.db), en lecture du schema et des donnees effectivement presentes.
+Analyse realisee sur le snapshot local SQLite [`horoscope.db`](/C:/dev/astral/astral_calculation/horoscope.db), en lecture du schema et des donnees effectivement presentes.
 
 ## Methode
 

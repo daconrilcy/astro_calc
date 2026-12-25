@@ -357,7 +357,7 @@ Invariants de couche:
 - `astral_llm_application` ne doit plus importer `astral_llm_infra::hash_json` dans `generate_reading_use_case.rs` ni `horoscope/mod.rs`;
 - l'algorithme de hash persiste reste identique a `astral_llm_infra/src/persistence.rs::hash_json`: `serde_json::to_vec(...).unwrap_or_default()`, SHA-256, encodage hex;
 - aucun contrat JSON public, prompt trace, raw provider trace, table de persistence ou enveloppe job ne change dans cette vague;
-- aucun changement de membership workspace n'est autorise dans ce slice; `astral_llm_worker` reste hors `astral_llm/Cargo.toml` et les commandes worker restent lancees depuis `C:\dev\astral_calculation`;
+- aucun changement de membership workspace n'est autorise dans ce slice; `astral_llm_worker` reste hors `astral_llm/Cargo.toml` et les commandes worker restent lancees depuis `C:\dev\astral\astral_calculation`;
 - le seed `astro_basis_roles` dans `tests/astral_llm_tests.rs` est conserve comme fixture de compatibilite pour les validations catalogue deja actives; il ne modifie ni l'algorithme de hash ni les contrats publics de cette vague;
 - aucun nouveau test inline n'est ajoute sous `src/`; la regression reste sous `tests/reading_persistence_tests.rs`.
 

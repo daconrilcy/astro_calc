@@ -124,8 +124,8 @@ docker compose up -d postgres astral_calculator_http
 ### Étape 1 — Cloner le dépôt
 
 ```powershell
-git clone <url-du-depot> C:\dev\astral_calculation
-cd C:\dev\astral_calculation
+git clone <url-du-depot> C:\dev\astral\astral_calculation
+cd C:\dev\astral\astral_calculation
 ```
 
 ### Étape 2 — Créer le fichier `.env`

@@ -64,7 +64,7 @@ Les quatre domifications répètent les mêmes positions planétaires pour un m�
 
 # Architecture Snapshot
 
-Dans `C:\dev\astral_calculation`, le workspace Cargo compte 11 membres. Les chemins abrégés du rapport partent de [astral_calculator/src](../../astral_calculator/src/), sauf mention explicite. L’inventaire porte sur 166 fichiers Rust du calculateur (24 759 lignes) et 10 du serveur (1 271 lignes). Les tests se trouvent dans [tests](../../tests/).
+Dans `C:\dev\astral\astral_calculation`, le workspace Cargo compte 11 membres. Les chemins abrégés du rapport partent de [astral_calculator/src](../../astral_calculator/src/), sauf mention explicite. L’inventaire porte sur 166 fichiers Rust du calculateur (24 759 lignes) et 10 du serveur (1 271 lignes). Les tests se trouvent dans [tests](../../tests/).
 
 | Responsabilité | Emplacement et flux |
 |---|---|

@@ -11,7 +11,7 @@ Décision — Exécuter P1 en premier. La diffusion du nouveau contrat dépend d
 | Source audit | [Audit de référence](audit-calcul-astrologique.md), commit `9efc931`, moteur `eb61f8642925164354934d40ecb8a09682aeb30d` |
 | Conception | [Contrat de correction, exigences et critères](contrat-corrections-calcul-astrologique.md) à `ff4afde9be02a97a95a7542f99cf02d60a79d736`, **DESIGN READY** |
 | Planning date | 24 décembre 2026 |
-| Target workspace | `C:\dev\astral_calculation`, `main`, Rust et PostgreSQL |
+| Target workspace | `C:\dev\astral\astral_calculation`, `main`, Rust et PostgreSQL |
 | Planning mode | plan only, no code changes |
 | Confidence | medium — constats reproductibles et chemins identifiés. Le coût des fenêtres et la migration multi-clients restent à mesurer |
 | Plan quality check | passed — autocontrôle documentaire en section 10. Les recettes produit restent NOT RUN |
