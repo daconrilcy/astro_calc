@@ -1,3 +1,47 @@
+## Vérification du schéma Astral sur PostgreSQL 17 et 18.7
+
+Avancée — La vérification 009 réussit après les tests de calcul sur PostgreSQL 17.12 et 18.7.
+Blocage — Aucun sur la séquence de recette. La première revue a écarté le nettoyage tardif, qui laissait une période d’incohérence.
+Décision — Corriger uniquement la préparation du scénario historique. L’instance active reste hors périmètre.
+
+Le scénario `historical_calculation_never_replays_into_protected_scope` de `tests/calculation_jobs/access.rs` insérait un calcul terminé dans `llm_jobs` sans réserver son identifiant dans `llm_protected_run_ids`. La fonction `public.astral_calculation_admission_ready` vérifie les identifiants de tous les calculs concernés, y compris les anciens. Elle refusait donc la base après le test. Le catalogue des services et les définitions de contraintes ne sont pas en cause dans cette reproduction. La migration 009 et les vérifications de production restent inchangées.
+
+Contre-épreuve sur la révision initiale 8e6aed2, avec les bases isolées `p1798231000_i1` et `p1798231001_i1`. Sur chaque version, les 20 tests de calcul réussissaient mais la vérification suivante échouait. Dans une transaction de diagnostic, le retrait du seul calcul orphelin a rétabli l’admission. La transaction a ensuite été annulée sur chaque serveur.
+
+Après correction, sur une même base `p1798231003_i1` par serveur, 10 tests de l’exécuteur et 57 tests API réussissent. Les trois tests de traces ignorés par défaut réussissent lors du passage explicite. La vérification réussit après les calculs, après répétition du scénario historique et lors de trois contrôles concurrents sur chaque version. Aucun réimport entre ces étapes. Le contrôle Clippy ciblé de complexité cognitive réussit.
+
+La migration du catalogue réserve aussi les identifiants historiques. Le test réserve l’identifiant et insère le calcul historique dans une seule instruction SQL. En cas d’échec, les deux écritures sont annulées ensemble. Le test vérifie la réservation et les valeurs NULL de `job_contract_version` et `resume_secret_hash`, puis le refus de lecture, la création d’un calcul distinct et le rejeu de ce nouveau calcul.
+
+Sur les deux versions, les deux calculs historiques observés ont chacun leur réservation et les deux colonnes à NULL. Une insertion volontairement orpheline en transaction fait passer l’admission de vrai à faux. Après annulation, l’admission redevient vraie et aucun orphelin ne subsiste.
+
+**Limite du parallélisme.** Sur les bases supplémentaires `p1798231004_i1`, plusieurs tests parallèles de prise en charge des tâches échouent sur les deux versions. Ils interrogent la même file globale en attendant chacun un identifiant précis. La vérification 009 reste valide. Sur PostgreSQL 17, la même concurrence se reproduit sur `p1798231005_i1` en excluant le scénario corrigé. Exécuter cette suite en série quand elle partage une base.
+
+Recette locale `llm-schema-1798231000` sur réseau dédié 6313f7270a4c. Les conteneurs utilisent les images locales existantes et des données en mémoire, sans volume persistant. Le premier candidat a utilisé une base intermédiaire `p1798231002_i1` dont les résultats partiels sont exclus du bilan.
+
+| Conteneur | Image | Adresse de recette | tmpfs |
+|---|---|---|---|
+| llm-schema-1798231000-pg17 (28d9b93f116c) | postgres:17-bookworm | 127.0.0.1:26450 | /var/lib/postgresql/data |
+| llm-schema-1798231000-pg18 (f171d2e1f0c9) | postgres:18-alpine | 127.0.0.1:26449 | /var/lib/postgresql |
+| llm-schema-1798231000-mercure (52e6f7968f25) | dunglas/mercure:v0.16 | 127.0.0.1:26451 | aucun montage |
+
+Pour rejouer, créer une base de recette vide par version. Définir `DATABASE_URL` et `ASTRAL_CALCULATION_TEST_DATABASE` sur la même base dédiée, `ASTRAL_CALCULATOR_SCHEMAS_DIR` sur `contracts/calculator` et `ASTRAL_EPHEMERIS_PATH` sur `ephe/se-2026a`. Utiliser Mercure local avec un jeton synthétique et laisser les clés fournisseurs vides. Dans PowerShell, renseigner `$conteneur`, `$base` et `$utilisateur` avec les seules valeurs de recette. Conserver la base pendant toute la séquence.
+
+Configurer `ASTRAL_LLM_MERCURE_URL` avec `http://127.0.0.1:26451/.well-known/mercure` et `ASTRAL_LLM_MERCURE_PUBLISHER_JWT` avec un JWT de recette signé en HS256 avec la clé de publication configurée sur le hub. Accorder la publication sur tous les sujets de ce hub isolé et y activer `anonymous` pour les abonnements SSE sans authentification. Utiliser le rôle PostgreSQL `recette`, sans charger de fichier de secrets de développement.
+
+```powershell
+$env:CARGO_NET_OFFLINE = 'true'
+$env:OPENAI_API_KEY = $env:ANTHROPIC_API_KEY = $env:MISTRAL_API_KEY = ''
+$env:RUST_TEST_THREADS = '1'
+$cible = @('--container', $conteneur, '--database', $base, '--user', $utilisateur, '--expected-revision', '009')
+python scripts/import_json_db_to_postgres.py @cible
+python scripts/import_json_db_to_postgres.py @cible --verify-only
+cargo test --locked -p astral_llm_application --test integration_job_executor_tests
+cargo test --locked -p astral_llm_api --test integration_jobs_tests --test calculation_jobs_tests --test prompt_trace_persistence_tests --test astral_llm_interpretation_profile_tests --test astral_llm_evidence_planner_tests
+python scripts/import_json_db_to_postgres.py @cible --verify-only
+cargo test --locked -p astral_llm_api --test prompt_trace_persistence_tests -- --ignored --test-threads=1
+python scripts/import_json_db_to_postgres.py @cible --verify-only
+```
+
 ## Fenêtres natales · Calcul à la seconde
 
 Avancée — Calcul Swiss borné à deux fils, reprise immédiate côté interface et conservation du format des fenêtres.

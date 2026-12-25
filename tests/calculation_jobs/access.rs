@@ -237,10 +237,13 @@ async fn historical_calculation_never_replays_into_protected_scope() {
     let historical = Uuid::new_v4();
     let key_id = format!("key:{}", astral_llm_infra::hash_json(&json!(API_KEY)));
     sqlx::query(
-        "INSERT INTO llm_jobs
+        "WITH reservation AS (
+           INSERT INTO llm_protected_run_ids(run_id) VALUES ($1) RETURNING run_id
+         )
+         INSERT INTO llm_jobs
          (run_id,service_code,tenant_id,api_key_id,idempotency_key,idempotency_payload_hash,
           request_payload_hash,request_json,status,result_json)
-         VALUES ($1,$2,'legacy-owner',$3,$4,$5,$6,$7,'completed',$8)",
+         SELECT run_id,$2,'legacy-owner',$3,$4,$5,$6,$7,'completed',$8 FROM reservation",
     )
     .bind(historical)
     .bind(SERVICE)
@@ -253,6 +256,16 @@ async fn historical_calculation_never_replays_into_protected_scope() {
     .execute(&h.pool)
     .await
     .unwrap();
+    let historical_scope: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM llm_jobs j
+         JOIN llm_protected_run_ids p ON p.run_id=j.run_id
+         WHERE j.run_id=$1 AND j.job_contract_version IS NULL AND j.resume_secret_hash IS NULL)",
+    )
+    .bind(historical)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    assert!(historical_scope);
     for secret in [None, Some(SECRET_A)] {
         let (status, response) = h
             .request(
