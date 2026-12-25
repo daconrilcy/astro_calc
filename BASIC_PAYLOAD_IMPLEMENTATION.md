@@ -1,3 +1,22 @@
+## Calcul astrologique · P10 · Qualification intégrée
+
+Avancée — Les dix lots sont validés sur le périmètre du plan.
+Blocage — Aucun après la relecture indépendante de la correction 1 de P10.
+Décision — Clore la recette et maintenir G4 avant toute diffusion.
+
+Le [détail des mesures](docs/BASIC_PAYLOAD_IMPLEMENTATION.md) décrit
+les références et la recette. Voir les revues du
+[calcul](docs/reviews/astral_calculator_refactor/REV-CALCUL-P10.md)
+et des [frontières](docs/reviews/astral_calculator_refactor_feature_boundaries/REV-CALCUL-P10.md).
+
+La matrice contrôle 120 positions corps/instant, les deux écoles et
+quatre systèmes de maisons sur le corpus historique. Les 240 paires
+de réponses Windows/Linux ne présentent aucune différence de catégorie.
+Les 517 tests Windows et 518 tests Linux de V16 passent. Le retour
+sur deux copies de recette conserve les thèmes historiques, protège
+les ID retirés et isole les résultats de la génération plus récente.
+La diffusion reste soumise à un accord sur la cible.
+
 ## Calcul astrologique · P9 · Passerelle et intégrations
 
 Avancée — Les dix-huit routes et neuf services actifs ou bêta utilisent les contrats versionnés.

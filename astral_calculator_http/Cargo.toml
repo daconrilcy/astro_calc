@@ -68,3 +68,8 @@ harness = true
 name = "calculation_facts_tests"
 path = "../tests/calculation_facts_tests.rs"
 harness = true
+
+[[test]]
+name = "calculation_accuracy_tests"
+path = "../tests/calculation_accuracy_tests.rs"
+harness = true

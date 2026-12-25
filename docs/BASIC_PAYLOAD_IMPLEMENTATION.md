@@ -1,3 +1,317 @@
+## Calcul astrologique · P10 · Exactitude et retour de génération
+
+Avancée — Les dix lots sont validés sur le périmètre du plan.
+Blocage — Aucun après la relecture indépendante de la correction 1 de P10.
+Décision — Clore la recette et maintenir G4 avant toute diffusion.
+
+Les revues du [calcul](reviews/astral_calculator_refactor/REV-CALCUL-P10.md)
+et des [frontières](reviews/astral_calculator_refactor_feature_boundaries/REV-CALCUL-P10.md)
+portent sur les critères du [plan](cadrage/plan-corrections-calcul-astrologique.md).
+
+### T1 · Références et périmètre de mesure
+
+V00 sur `main@34c31fa` donne un arbre propre et aucune instance de
+développement Astral. Le contrôle initial de la copie PostgreSQL 18.7
+donne la révision 009, 16 services, deux écoles avec 12 domiciles
+chacune, zéro thème et zéro job. Les bases `p10_*` sont des copies
+isolées de recette. Les sorties Windows sont sous `tmp_target/p10-*`,
+les extractions Git et journaux Linux sous `tmp_target/p3-p6-p10*`.
+La compilation et la validation de SOFA utilisent deux conteneurs
+éphémères sans réseau sous le label `astral.recette=calcul-p10`.
+
+#### Comment refaire les références
+
+Les [vecteurs](../tests/fixtures/calculation/accuracy_vectors.json)
+servent hors ligne. Les cas A à H sont ceux de la matrice historique.
+Les quatre contrôles complémentaires sont à midi UTC le 1er janvier
+1980, le 29 février 1992, le 1er janvier 2017 et le 21 juin 2026.
+Le lieu de Paris est repris pour tester également les angles de ces
+quatre dates. Les coordonnées géocentriques n’en dépendent pas.
+
+- L’[API Horizons](https://ssd-api.jpl.nasa.gov/doc/horizons.html)
+  a reçu dix demandes le 24 décembre 2026 UTC, une par cible avec
+  les douze jours juliens de test. Aucune localisation ni donnée de
+  client n'a été envoyée. La fixture conserve paramètres, identifiants
+  des cibles, éphémérides, version de l'API et date de chaque extraction.
+  Les dates renvoyées dans le CSV trié sont contrôlées avant association
+  à chaque cas. La [grandeur 31](https://ssd.jpl.nasa.gov/horizons/manual.html)
+  donne la longitude et la latitude écliptiques apparentes de date,
+  géocentriques, selon IAU 1976/1980. Les onze dates après 1972 sont en
+  UTC. Pour G, le temps UT de la demande est le jour UT1 de la conversion
+  historique, avant l’introduction du temps UTC utilisé par Horizons.
+- La distribution [SOFA C du 11 octobre 2023](https://www.iausofa.org/2023-10-11c)
+  est compilée en bibliothèque locale sous Bookworm. Son programme
+  officiel `t_sofa_c` rend `validation successful`. Le temps sidéral
+  apparent de Greenwich est `iauGst06a(UT1,TT)`. L’obliquité vraie
+  additionne `iauObl06(TT)` et la nutation en obliquité de
+  `iauNut06a(TT)`, soit le modèle IAU 2006/2000A. Les couples de jours
+  sont décomposés à partir de J2000, à l'équinoxe de date pour les
+  positions. Les entrées UT1 et TT viennent de `utc_to_jd` de Swiss
+  Ephemeris 2.10.03 en calendrier grégorien. Leur concordance avec le
+  service est contrôlée séparément.
+- Pour refaire les [maisons](https://www.astro.com/swisseph/swisseph.htm),
+  ajouter la longitude est au temps sidéral pour obtenir θ. Avec ε
+  l’obliquité et φ la latitude, le méridien vaut
+  `atan2(sin θ, cos θ cos ε)` et l'intersection orientale
+  `atan2(cos θ, −sin θ cos ε − tan φ sin ε)`. Les deux autres angles
+  sont opposés. Pour Placidus, convertir une longitude λ en ascension
+  droite α et déclinaison δ. Calculer le semi-arc diurne
+  `D = acos(−tan φ tan δ)`. Résoudre par dichotomie sur le quadrant
+  l'équation `α − θ = k D / 3` pour XI et XII, puis
+  `α − θ = D + k (180° − D) / 3` pour II et III, avec k égal à 1 ou 2.
+  Compléter par opposition. Porphyre divise les quadrants écliptiques
+  en trois. Les deux autres domifications avancent par pas de 30°
+  à partir de l’ascendant ou du début de son signe. L'attendu ne fait
+  appel à aucune fonction de maisons du moteur.
+- Le contrôle d'intégration de la vitesse emploie `calc_ut` avec
+  fichiers Swiss et vitesse. La hauteur est la composante géométrique
+  de `azalt` sur les coordonnées équatoriales topocentriques, au niveau
+  de la mer. Les drapeaux effectifs sont vérifiés pour chaque appel.
+  Ces deux mesures partagent le moteur et ses fichiers avec le produit.
+  Le contrôle JPL est indépendant pour les deux coordonnées planétaires.
+  Les écarts absolus sont convertis en secondes d'arc, après réduction
+  circulaire pour les longitudes, les angles et les cuspides. La vitesse
+  se mesure en secondes d'arc par jour.
+
+#### Résultats de V15
+
+Le test `calculation_accuracy_tests` en mode release sur l'arbre Git
+`20aaf4c1` prend 191,71 s sous Windows et 158,18 s sous Linux amd64
+dans le conteneur Rust 1.95 Bookworm pour cette seconde plateforme.
+Pour refaire la comparaison, utiliser les commandes V15 du plan et
+deux bases 009 vierges de calculs. Définir `ASTRAL_ACCURACY_OUTPUT`
+sur un répertoire vide distinct par cible, monté en écriture dans le
+conteneur. Ajouter `--nocapture` après les options du banc pour lire
+les maxima par cas, école, système et famille. Les trois tests couvrent
+la matrice et deux permutations négatives Neptune/Uranus. L'identité
+est vérifiée par une table témoin code, numéro Swiss et cible Horizons.
+Le choix du vecteur dépend du code de l'objet. Les 120 coordonnées
+et leurs dates ont été relues indépendamment sur les réponses JPL.
+
+Maxima sur les deux plateformes et les deux écoles, en secondes d'arc
+et en secondes d'arc par jour pour la vitesse. Les zéros numériques
+sont arrondis à neuf décimales. La dernière colonne compte les écarts
+de catégorie sans tolérance. Les deux jours juliens concordent à cette
+précision en secondes de temps. La limite appliquée vaut 1″ par mesure
+angulaire et 1″/jour par vitesse.
+
+| Cas | Longitude | Latitude | Angle | Cuspide | Hauteur | Vitesse | Catégories en erreur |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A | 0,065075223 | 0,059053743 | 0,000717337 | 0,000770639 | 0,000000000 | 0,000000149 | 0 |
+| B | 0,096464631 | 0,096319861 | 0,000293819 | 0,000742386 | 0,000000000 | 0,000000000 | 0 |
+| C | 0,085500235 | 0,106060795 | 0,000221518 | 0,000289480 | 0,000000000 | 0,000000079 | 0 |
+| D | 0,049573862 | 0,099422413 | 0,000163149 | 0,000198286 | 0,000000000 | 0,000000000 | 0 |
+| E | 0,084652536 | 0,039140140 | 0,000122888 | 0,000162682 | 0,000000000 | 0,000000000 | 0 |
+| F | 0,084922301 | 0,047672735 | 0,001070074 | 0,002123768 | 0,000000000 | 0,000000000 | 0 |
+| G | 0,250145975 | 0,065152174 | 0,000954159 | 0,001089194 | 0,000000000 | 0,000000138 | 0 |
+| H | 0,067631512 | 0,077518684 | 0,000193826 | 0,000307406 | 0,000000000 | 0,000000000 | 0 |
+| I | 0,079247568 | 0,084181702 | 0,001141658 | 0,001141658 | 0,000000000 | 0,000000000 | 0 |
+| J | 0,085237629 | 0,049131984 | 0,001111123 | 0,001370959 | 0,000000000 | 0,000025889 | 0 |
+| K | 0,071331981 | 0,037849085 | 0,000531429 | 0,000592943 | 0,000000000 | 0,000000000 | 0 |
+| L | 0,090633105 | 0,044107452 | 0,000138425 | 0,000242750 | 0,000000000 | 0,000000000 | 0 |
+
+Pour chaque école et chaque plateforme, A–H donnent 32/32 calculs
+experts et 32/32 relectures HTTP 200 identiques, 320 positions
+planétaires, 128 angles, 384 cuspides et maîtrises, 96 maîtrises
+historiques et 64 placements MC/FC vérifiés. I–L ajoutent quatre
+calculs et quatre reprises en Placidus, pour un total de 120 couples
+corps/instant distincts. C et E totalisent 64 appels par école pour
+quatre systèmes et quatre niveaux, dont 16 déjà comptés en expert.
+Les faits restent identiques. Les schémas
+du résultat, des faits et de la projection passent. B est le témoin
+sans conjonction dans la projection. Les liens de preuves et les aspects
+retenus sont contrôlés, y compris les paires absentes à tort.
+
+Sur les 213 paires historiques hors filtre, chaque école retrouve
+45 applications, 48 séparations, quatre exactitudes entre corps,
+deux exactitudes aux angles et 114 états indéterminés. L'ancienne
+orbe d'un angle de B diffère au plus de 10,346624″ de la valeur
+recalculée. Le témoin historique arrondi précédait la correction
+UT1 de P3. Il sert à contrôler les phases. L'angle lui-même est
+comparé à SOFA à UT1 et TT alignés, avec le même seuil que les autres.
+
+Pour chacune des 778 occurrences planétaires orientables des premiers
+appels experts, soit 268 clés distinctes cas/école/paire/aspect, relever
+les longitudes à UT1 ± 60/86 400 jours par `calc_ut`, drapeaux
+`SWIEPH | SPEED` vérifiés. Les 240 coordonnées voisines sont dans la
+fixture. Calculer à chaque pas la valeur absolue de la différence entre
+la distance circulaire des deux corps et l'angle de l'aspect. La
+variation doit être strictement négative sur les 364 applications et
+positive sur les 414 séparations. Le plus petit écart en valeur
+absolue à ±60 s est 0,0000067332°. Le contrôle complémentaire à
+±30 s puis ±1 s, réalisé pour toutes les paires, confirme les mêmes
+signes sans ambiguïté. Les exactitudes et angles sans vitesse sont
+contrôlés séparément. V07 conserve les témoins aux frontières.
+
+La comparaison récursive par fichier puis par clé et indice, sans
+exclusion, compte 6 700 écarts numériques sur 240 paires de JSON.
+Aucune différence de structure, catégorie, texte ou identifiant.
+La vitesse varie au plus de 0,000025889″/jour, les autres grandeurs
+angulaires de moins de 0,000000001″ et les scores de moins de
+6 × 10⁻¹³. Ces écarts de calcul flottant ne changent aucune décision.
+
+Dans les 128 réponses C et E de chaque plateforme, les faits gardent
+toujours la conjonction Soleil–Lune ou Soleil–Saturne. La sélection
+éditoriale l'affiche 64 fois pour C et 24 fois pour E. Pour E elle
+l'écarte en compact et standard, ainsi qu'en maisons égales aux
+autres niveaux. Sur les 88 occurrences rendues, les trois champs
+valent respectivement `Intensification`, `Aucune tonalité` et
+`Amplifying`. La comparaison porte aussi sur les reprises.
+
+### T2 · Installation, réseau et retour contrôlé
+
+#### Instances mises en service en recette
+
+Les deux séries partent d'une base de recette SQL 009 sans thème,
+puis utilisent chacune une copie peuplée montée de 004 à 009. Les
+opérations SQL emploient le conteneur PostgreSQL 18 de P5, le port
+local 56205 et des bases distinctes pour chaque suite et chaque
+plateforme. V02 vérifie en plus les installations depuis zéro,
+l'annulation transactionnelle après erreur et la répétition de
+migration. Les profils et le catalogue sont relus en service.
+
+- Windows utilise les exécutables issus de `cargo build --locked`
+  des quatre paquets du Compose et du CLI avec Swiss. Douze démarrages
+  négatifs sur les copies sans jeton, sans garde, avec catalogue
+  incorrect ou mauvaise révision échouent aux contrôles de préparation.
+- Les quatre Dockerfiles Bookworm du candidat sont construits depuis
+  `git archive 71cd7133`. La construction alternée de deux générations
+  partageant le cache de compilation a d'abord échoué sur un module
+  `civil` absent dans l'ancienne version. Relancer la construction
+  avec `--no-cache` et un `BUILDKIT_CACHE_MOUNT_NS` propre à la
+  génération. Les quatre images ainsi reconstruites ont démarré.
+  Le passage de `71cd7133` à `20aaf4c1` ne change que le banc V15,
+  sa fixture et le présent compte rendu. Aucune source d'exécution,
+  dépendance, configuration ou donnée servie n'a changé.
+  Les temps sont de 68,60 s pour le calculateur, 63,69 s pour
+  l'API, 66,86 s pour le worker et 32,87 s pour la passerelle.
+  Vérifier la révision de chaque image et les échanges après démarrage.
+- Les ports du calculateur, de l'API et de la passerelle sur
+  127.0.0.1 sont 56320–56322 puis 56330–56332. La configuration
+  Linux est lue par `docker compose config` sur la copie Git et
+  adaptée aux réseaux de recette P5 et P9, aux ports, aux noms de
+  conteneurs et aux copies Swiss. Les images et conteneurs de recette
+  portent `astral.recette=calcul-p10`. Le fournisseur unique est
+  `fake`, le bloc dure une seconde et les migrations automatiques
+  sont désactivées. Les quatre services de chaque génération sont
+  arrêtés après drainage. Aucune admission sur une cible partagée.
+
+Sur chaque plateforme, huit comparaisons complètes de B entre CLI
+et HTTP sont identiques, pour deux écoles, deux modes et deux appels.
+Les deux écoles annoncent la référence 2, chacune avec douze maîtres
+principaux. Les neuf services actifs ou bêta correspondent au catalogue
+sur les cinq références de contrat, les six schémas horoscope sont
+accessibles et les neuf services désactivent la notification publique.
+
+Les scripts de calcul simplifié rendent cinq refus attendus et deux
+succès nominaux. La fenêtre de trois secondes passe par deux reprises.
+Les deux décalages de New York rendent deux instants séparés de 3 600 s.
+La fenêtre double atteint six secondes après cinq réponses de progrès,
+sans lecture ponctuelle. Les quatre lectures natales de la passerelle
+et les trois niveaux hebdomadaires passent, y compris la journée sans
+preuve pour le niveau de base. Le cas sans éléments suffisants échoue
+en 502 sans exposer de faits. Le quotidien, les six scripts horoscope
+avec fournisseur factice, le job simplifié idempotent et le parcours
+natal aboutissent. Chaque copie de première installation contient
+17 thèmes, 14 jobs terminés, 98 traces liées à 13 exécutions, zéro
+trace orpheline et aucun job en attente ou en cours.
+
+#### Répéter D6 sur une copie de chaque plateforme
+
+1. Repartir du lecteur `6421479` reconstruit avec son propre schéma
+   004 et de 32 thèmes historiques, ID 1 à 32. Dupliquer la base à
+   l'arrêt. Garder une copie pour le retour. Sur l'autre, exécuter
+   deux fois l'importateur avec la cible isolée explicite,
+   `--expected-revision 009 --admission-closed`, puis `--verify-only`.
+   Aucun réimport de la copie. Comparer les lignes sur toutes les
+   colonnes historiques, par ID croissant. Les 32 calculs, 852 aspects,
+   448 positions, 384 cuspides, 32 charges d'interprétation et
+   1 430 signaux restent égaux. Les deux autres tables de résultats
+   initialement vides le restent à la migration.
+2. Sur 009, soumettre en moderne les cinq naissances du 11 au 15 mars
+   2002 à 11 h 30 UTC à Paris puis les deux parcours de jobs natal
+   et simplifié. Vérifier sept thèmes terminés de version
+   `calculated_chart_v2` et deux jobs terminés. Fermer l'admission,
+   vérifier le drainage et déconnecter les quatre services. Isoler
+   cette génération avec ses écritures. Sur les deux bases, il reste
+   zéro autre connexion, aucun job en cours ou en attente.
+3. Avec la même cible explicite et admission fermée, lire la borne
+   par `--read-chart-id-high-water` sur les deux bases. Les bornes
+   sont 39 et 32. Réappliquer deux fois `--reserve-chart-ids 39`
+   sur la copie 004 et relire 39. La marge de l'entier permet la
+   réouverture isolée du seul calculateur antérieur. Les demandes
+   de jobs de la génération retirée ne lui sont jamais routées.
+4. Appeler avec les ID 33 et 39 les deux chemins de l'ancien lecteur
+   pour le quotidien et la période. Les huit accès rendent 422
+   `HOROSCOPE_NATAL_CHART_NOT_FOUND`. Les ID 1 et 32 rendent 200.
+   Créer les huit thèmes du 11 au 18 avril 2003 à partir de l'exemple
+   parisien v1. Les ID attribués sont exactement 40 à 47. Les huit
+   refus se répètent et les ID 1, 32, 40 et 47 fonctionnent sur
+   chaque chemin. Arrêter le lecteur. Les insertions et changements
+   d'ID explicites vers 33 et 39 échouent par la garde SQL.
+   La nouvelle borne à reporter à la transition suivante vaut 47.
+5. Les anciennes lignes restent identiques dans les deux copies et
+   les sept calculs et deux jobs de la génération retirée restent
+   présents dans la seule copie 009. La répétition sous Linux donne
+   les mêmes résultats que sous Windows. Conserver cette séparation
+   en cas de retour effectif. La recette ne vaut pas accord de cible
+   pour G4.
+
+#### Contrôles de la correction 1
+
+La révision source `20aaf4c1` est contrôlée par les commandes de la
+section 7 du plan. Les nombres de tests incluent les recouvrements
+entre commandes. Les durées de campagne sont arrondies à la seconde
+et comprennent les compilations et attentes de verrou Cargo. Les
+deux séries utilisent des bases distinctes par commande.
+
+| Commande | Tests Windows / Linux | Secondes Windows / Linux |
+|---|---:|---:|
+| V01, compilation et gouvernance | 58 / 58 | 12 / 126 |
+| V02, installation et migration atomique | 1 / 1 | 176 / 147 |
+| V03, catalogue et API | 18 / 18 | 98 / 102 |
+| V04, tests CLI hors les appels comparés ci-dessus | 11 / 11 | 3 / 8 |
+| V05, profils | 12 / 12 | 5 / 9 |
+| V06, éphémérides | 15 / 16 | 15 / 19 |
+| V07, géométrie | 72 / 72 | 7 / 10 |
+| V08, persistance | 18 / 18 | 43 / 44 |
+| V09, fenêtres courtes | 26 / 26 | 81 / 76 |
+| V10, horoscopes et HTTP | 35 / 35 | 134 / 132 |
+| V11, faits, autorisations, schémas | 27 / 27 | 95 / 94 |
+| V12, passerelle | 24 / 24 | 42 / 46 |
+| V13a, V13b, V13c | 16 + 46 + 67 / 16 + 46 + 67 | 2 + 38 + 40 / 10 + 49 + 49 |
+| V15, tests release hors compilation | 3 / 3 | 192 / 158 |
+
+Tous ces contrôles rendent 0. Le contrôle Linux supplémentaire de
+V06 vérifie le refus d'un lien de fichier planétaire sortant du
+répertoire. L'utilitaire ignoré de V13c, `export_llm_schemas`, écrit
+les schémas à la demande. Les comparaisons des contrats publiés ont
+bien tourné. Le contrôle indépendant Windows reprend les 58 tests
+de gouvernance et les trois de V15 en 152,47 s pour cette dernière
+suite. Les 240 fichiers sont identiques octet par octet aux 240
+de la passe Windows avec journal.
+
+V14 retrouve les 57 chemins de P9, dont 7 dans le calculateur, 3
+dans son service HTTP, 3 dans la passerelle, 6 dans le LLM, 6 dans
+les contrats, un dans les données, 31 dans les tests et zéro dans les
+scripts. Le seul changement de P10 dans les crates est l'inscription
+du banc de tests. Les 86 assertions de l'interface de recette, les
+18 routes de la passerelle et le catalogue des services conservent
+le comportement validé en P9. Aucun appel de fournisseur réel.
+L'activation attend toujours un accord sur la cible et la confirmation
+des clients extérieurs au dépôt.
+
+V16 reprend la commande intégrale du plan avec le profil de test
+optimisé (`CARGO_PROFILE_TEST_OPT_LEVEL=3`, `CARGO_PROFILE_TEST_DEBUG=0`,
+`CARGO_INCREMENTAL=0`). Sur les 517 tests Windows et 518 Linux,
+aucun échec, aucun ignoré, aucun filtré. Durées totales observées
+de 2 532 s et 1 001 s. Les six tests longs prennent respectivement
+1 902,14 s et 343,48 s. Ils parcourent 180 000 secondes pour chaque
+fenêtre mondiale, dont 200 blocs de 900 secondes en HTTP. Les deux
+autres parcours exhaustifs couvrent le signe lunaire stable de janvier
+2000 avec longitude variable et les changements de signe de mars 2024.
+La qualification G2 vaut pour le corpus aligné et les sources citées.
+
 ## Calcul astrologique · P9 · Transmission des faits et droits des demandeurs
 
 Avancée — Les dix-huit routes et neuf services actifs ou bêta utilisent les contrats versionnés.
