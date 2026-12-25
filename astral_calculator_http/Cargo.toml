@@ -32,6 +32,11 @@ name = "calculation_windows_long_tests"
 path = "../tests/calculation_windows_long_tests.rs"
 harness = true
 
+[[test]]
+name = "calculation_windows_benchmark"
+path = "../tests/calculation_windows_benchmark.rs"
+harness = true
+
 [features]
 default = ["swisseph-engine"]
 swisseph-engine = ["astral_calculator/swisseph-engine"]

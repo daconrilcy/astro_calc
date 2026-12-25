@@ -1,9 +1,40 @@
 services:
+  ephemeris_sync:
+    image: postgres:18-alpine
+    network_mode: none
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        cd /data
+        for file in /source/*.se1; do
+          test -f "$$file" && test -s "$$file" && test ! -L "$$file" || exit 1
+        done
+        test -z "$$(find /source -type l -print -quit)"
+        if test -L se-2026a && diff -qr /source se-2026a >/dev/null; then exit 0; fi
+        stage=$$(mktemp -d snapshot.XXXXXXXX)
+        cp -R /source/. "$$stage/"
+        diff -qr /source "$$stage"
+        ln -s "$$stage" "$$stage.link"
+        mv -Tf "$$stage.link" se-2026a
+        diff -qr /source se-2026a
+    volumes:
+      - ./ephe/se-2026a:/source:ro
+      - calculator_ephemeris:/data
+    tmpfs:
+      - /var/lib/postgresql
   astral_calculator_http:
     ports: !override ["127.0.0.1:8080:8080"]
+    volumes:
+      - calculator_ephemeris:/app/ephe:ro
+    depends_on:
+      ephemeris_sync:
+        condition: service_completed_successfully
   astral_llm_api:
     ports: !override ["127.0.0.1:8081:8081"]
   astral_gateway:
     ports: !override ["127.0.0.1:8082:8082"]
   mercure:
     ports: !override ["127.0.0.1:3000:80"]
+
+volumes:
+  calculator_ephemeris:

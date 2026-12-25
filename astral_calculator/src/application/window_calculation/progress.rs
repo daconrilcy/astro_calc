@@ -64,9 +64,7 @@ pub(super) fn restore_progress(
     local: bool,
 ) -> Result<Progress, WindowError> {
     let progress = match snapshot.aggregate.as_ref() {
-        Some(value) => {
-            serde_json::from_value::<Progress>(value.clone()).map_err(|_| invariant())?
-        }
+        Some(value) => Progress::deserialize(value).map_err(|_| invariant())?,
         None if snapshot.cursor == 0 && snapshot.state == WindowState::Received => Progress {
             window: window.clone(),
             accumulator: WindowAccumulator::default(),
@@ -107,7 +105,9 @@ fn expected_spans(window: &UtcSecondWindow, mut count: u64) -> Vec<(i64, i64)> {
     spans
 }
 
-pub(super) fn observe_block<E: EphemerisEngine>(
+mod parallel;
+
+pub(super) fn observe_block<E: EphemerisEngine + Sync>(
     mut progress: Progress,
     prepared: &WindowPrepared,
     engine: &E,
@@ -119,23 +119,40 @@ pub(super) fn observe_block<E: EphemerisEngine>(
 ) -> Result<Progress, WindowError> {
     let start = progress.accumulator.observed_seconds();
     let total = progress.window.total_seconds();
-    while progress.accumulator.observed_seconds() < total {
-        if cancelled.load(Ordering::Acquire) || closed.load(Ordering::Acquire) {
-            return Err(WindowError::Closed);
+    if engine.parallel_window_observations() {
+        parallel::observe(
+            &mut progress.accumulator,
+            prepared,
+            engine,
+            parallel::Limits {
+                cancelled,
+                closed,
+                deadline,
+                block_deadline,
+                start,
+            },
+            max_block_seconds,
+            total,
+        )?;
+    } else {
+        while progress.accumulator.observed_seconds() < total {
+            if cancelled.load(Ordering::Acquire) || closed.load(Ordering::Acquire) {
+                return Err(WindowError::Closed);
+            }
+            if Instant::now() >= deadline {
+                return Err(WindowError::Timeout);
+            }
+            let cursor = progress.accumulator.observed_seconds();
+            if cursor - start >= max_block_seconds
+                || (cursor > start && Instant::now() >= block_deadline)
+            {
+                break;
+            }
+            prepared
+                .calculation
+                .observe_second(engine, cursor, &mut progress.accumulator)
+                .map_err(classify_runtime)?;
         }
-        if Instant::now() >= deadline {
-            return Err(WindowError::Timeout);
-        }
-        let cursor = progress.accumulator.observed_seconds();
-        if cursor - start >= max_block_seconds
-            || (cursor > start && Instant::now() >= block_deadline)
-        {
-            break;
-        }
-        prepared
-            .calculation
-            .observe_second(engine, cursor, &mut progress.accumulator)
-            .map_err(classify_runtime)?;
     }
     if progress.accumulator.observed_seconds() == start {
         return Err(invariant());

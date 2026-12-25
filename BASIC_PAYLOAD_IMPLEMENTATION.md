@@ -1,3 +1,11 @@
+## Fenêtres natales · Calcul à la seconde
+
+Avancée — Calcul Swiss borné à deux fils, reprise immédiate côté interface et conservation du format des fenêtres.
+Blocage — Aucun sur les 300 s. Les six journées simplifiées dépassent le maximum proposé de 120 s.
+Décision — Conserver le verrou Swiss, la limite de 900 instants et les deux contrôles de provenance par bloc.
+
+Voir [la réalisation et ses mesures](docs/BASIC_PAYLOAD_IMPLEMENTATION.md#fenêtres-natales--optimisation).
+
 ## Calcul astrologique · P10 · Qualification intégrée
 
 Avancée — Les dix lots sont validés sur le périmètre du plan.

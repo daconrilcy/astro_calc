@@ -212,7 +212,10 @@ ASTRAL_CALCULATOR_API_KEY=ma-cle-calculateur-secrete
 ASTRAL_EPHEMERIS_PATH=ephe/se-2026a  # chemin relatif à la racine du dépôt
 ```
 
-Dans Docker, le chemin interne est `/app/ephe/se-2026a` (volume monté depuis `./ephe`).
+Dans Docker, le chemin interne est `/app/ephe/se-2026a`. Avec la surcharge locale
+`docker-compose.override.yml`, le calculateur lit le volume Linux
+`calculator_ephemeris` en lecture seule. La configuration de base utilisée seule
+monte directement `./ephe`.
 
 ### Gateway LLM
 
@@ -289,11 +292,20 @@ ephe/
 
 1. Téléchargez les éphémérides depuis [Astrodienst Swiss Ephemeris](https://www.astro.com/swisseph/swephinfo_e.htm) (fichiers pour la durée de validité souhaitée, ex. `se-2026a`).
 2. Placez-les dans `ephe/se-2026a/` à la racine du dépôt.
-3. Redémarrez le calculateur :
+3. Après chaque mise à jour des fichiers, synchronisez la copie Linux puis recréez le calculateur local.
 
 ```powershell
-docker compose restart astral_calculator_http
+docker compose run --rm --no-deps ephemeris_sync
+if ($LASTEXITCODE -ne 0) { throw "Copie des éphémérides non vérifiée" }
+docker compose up -d --wait --force-recreate --no-deps astral_calculator_http
 ```
+
+Le service de synchronisation compare les répertoires octet par octet. Il réutilise
+une copie identique, sinon il prépare une nouvelle copie avant de basculer le lien
+vers celle-ci. Une copie antérieure reste disponible pour les lectures en cours.
+Le démarrage normal avec `docker compose up` lance aussi cette vérification.
+Un simple `restart` ne relance pas la synchronisation. La comparaison vérifie
+la copie. La couverture des dates reste contrôlée par le moteur.
 
 ### Vérification
 
@@ -735,7 +747,7 @@ docker compose up -d postgres
 
 **Cause** : dossier `ephe/se-2026a/` absent ou sans fichiers `.se1`.
 
-**Action** : installer Swiss Ephemeris (section 6), puis `docker compose restart astral_calculator_http`.
+**Action** — Installer les fichiers Swiss Ephemeris et suivre la synchronisation et la vérification de la section 6.
 
 ### `astral_llm_api /health/ready` indisponible
 

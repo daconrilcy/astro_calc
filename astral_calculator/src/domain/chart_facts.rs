@@ -110,21 +110,27 @@ pub struct ObjectPositionFact {
 }
 
 impl ObjectPositionFact {
+    pub(crate) fn context_field<T: serde::de::DeserializeOwned>(&self, key: &str) -> Option<T> {
+        self.facts_json
+            .as_ref()?
+            .get(key)
+            .and_then(|value| T::deserialize(value).ok())
+    }
+
     pub fn context(&self) -> Option<PositionFactContext> {
         PositionFactContext::from_facts_json(self.facts_json.as_ref())
     }
 
     pub fn object_context(&self) -> Option<ObjectContext> {
-        self.context().and_then(|context| context.object_context)
+        self.context_field("object_context")
     }
 
     pub fn angle_context(&self) -> Option<AngleContext> {
-        self.context().and_then(|context| context.angle_context)
+        self.context_field("angle_context")
     }
 
     pub fn visibility_context(&self) -> Option<PositionVisibilityContext> {
-        self.context()
-            .and_then(|context| context.visibility_context)
+        self.context_field("visibility_context")
     }
 }
 
@@ -171,32 +177,25 @@ impl PositionFactContext {
         let facts = facts_json?;
         let sign_context = facts
             .get("sign_context")
-            .cloned()
-            .and_then(|value| serde_json::from_value(value).ok());
+            .and_then(|value| Deserialize::deserialize(value).ok());
         let house_context = facts
             .get("house_context")
-            .cloned()
-            .and_then(|value| serde_json::from_value(value).ok());
+            .and_then(|value| Deserialize::deserialize(value).ok());
         let house_modality = facts
             .get("house_modality")
-            .cloned()
-            .and_then(|value| serde_json::from_value(value).ok());
+            .and_then(|value| Deserialize::deserialize(value).ok());
         let object_context = facts
             .get("object_context")
-            .cloned()
-            .and_then(|value| serde_json::from_value(value).ok());
+            .and_then(|value| Deserialize::deserialize(value).ok());
         let motion_context = facts
             .get("motion_context")
-            .cloned()
-            .and_then(|value| serde_json::from_value(value).ok());
+            .and_then(|value| Deserialize::deserialize(value).ok());
         let angle_context = facts
             .get("angle_context")
-            .cloned()
-            .and_then(|value| serde_json::from_value(value).ok());
+            .and_then(|value| Deserialize::deserialize(value).ok());
         let visibility_context = facts
             .get("visibility_context")
-            .cloned()
-            .and_then(|value| serde_json::from_value(value).ok());
+            .and_then(|value| Deserialize::deserialize(value).ok());
 
         if sign_context.is_none()
             && house_context.is_none()

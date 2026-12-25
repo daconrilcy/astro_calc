@@ -1,3 +1,48 @@
+## Fenêtres natales · Optimisation
+
+Avancée — Le moteur prépare deux segments de 32 secondes au maximum en parallèle et fusionne les observations dans l’ordre UTC.
+Blocage — Aucun sur les 300 s. Les six journées simplifiées dépassent le maximum proposé de 120 s.
+Décision — Conserver chaque seconde, la version de stockage et les faits complets des deux produits.
+
+Le [plan](cadrage/plan-optimisation-fenetres-natales.md) est appliqué sur le moteur de base 7123a18. Le porteur a également autorisé la reprise immédiate dans calculation_interface et le volume Linux local avec synchronisation vérifiée. Les profils, le référentiel 009 et les éphémérides se-2026a sont inchangés.
+
+**T1 à T3.** Dans la recette Docker Desktop, le même appel HTTP moderne de 120 secondes a pris 3,686 s avec le montage Windows et 0,957 s avec la copie Linux. Résultats identiques. La référence complète du 12 mars 1990 à Lyon a confirmé les 86 400 secondes en 96 blocs en 416,084 s hors pauses HTTP sur la copie Linux. L’interface de base a expiré après 46 800 secondes confirmées. Sous Windows, le banc séquentiel hors HTTP a pris 849,650 s. Ces observations isolées incluent de la concurrence avec des compilations. Elles ne constituent pas une distribution à froid et à chaud.
+
+Sur 120 instants modernes sous Windows, la résolution des chemins prenait 607 ms sur 1 197 ms. Une session unique par instant au lieu de deux a donné 1 208 ms contre 1 209 ms sur un essai. La mémorisation des chemins a été écartée après reproduction d’une suppression pendant une session ouverte. Sur Linux, la résolution prend 4,3 ms sur 374 ms. Le moteur conserve la vérification à chaque appel natif, les sessions sur le même fil et le verrou global. La [procédure Docker](GUIDE_DEBUTANT_DOCKER.md#6-éphémérides-swiss-ephemeris) vérifie la copie Linux en lecture seule pour le calculateur. Un changement des fichiers hôtes doit être synchronisé.
+
+Le client attend la réponse avant la reprise suivante. Le serveur refuse le chevauchement. Un 202 exige un jeton stable, un total stable et un curseur strictement croissant de 900 secondes au plus. Les pauses normales sont supprimées. Seule une reprise refusée pour saturation explicite peut attendre 0,5 puis 1, 2 et 4 s, dans le délai global de 300 s.
+
+**T4 à T6.** Les positions lisent les champs typés demandés directement dans le JSON emprunté. L’index des orbes n’a pas justifié sa complexité. Les positions, la géométrie, les aspects et les mouvements restent dynamiques. Le simplifié ajoute signes, alternatives et avertissements aux mêmes faits complets. La restauration emprunte la valeur JSON et la lecture PostgreSQL transfère les valeurs au lieu de les cloner. Le digest, les versions et la transaction de confirmation restent inchangés. Le prototype de séries temporaires sans vecteur par clé a donné 1 098 ms contre 1 119 ms en médiane sur trois paires, écart comparable à la dispersion. Il est écarté.
+
+**T7.** Sur 900 secondes, trois essais Linux par variante ont donné des médianes de 1 743, 912 et 730 ms pour un, deux et quatre fils. Sous Windows, deux fils ont donné 2 306 ms et quatre 2 416 ms. Le moteur Swiss utilise deux fils au maximum par calcul admis. Le verrou protège toujours les appels natifs. Un préfixe incomplet interrompt la fusion. Le bloc reste borné par 900 secondes et le quart du délai moteur. Les autres moteurs restent séquentiels par défaut.
+
+**T8.** Sur une base isolée dont le nom respecte le garde p<chiffres>_suffixe, définir DATABASE_URL, ASTRAL_CALCULATION_TEST_DATABASE et ASTRAL_EPHEMERIS_PATH puis exécuter les contrôles suivants.
+
+```powershell
+cargo test --locked --release -p astral_calculator_http --test calculation_windows_tests --test calculation_windows_long_tests
+cargo test --locked --release -p astral_calculator_http --test calculation_windows_benchmark benchmark_first_120_seconds -- --ignored --nocapture
+cargo test --locked --release -p astral_calculator_http --test calculation_windows_benchmark benchmark_exhaustive_day -- --ignored --nocapture
+```
+
+Le banc accepte WINDOW_BENCH_DATE, WINDOW_BENCH_PROFILE, WINDOW_BENCH_PRODUCT, WINDOW_BENCH_BLOCK et les chemins WINDOW_BENCH_OUTPUT ou WINDOW_BENCH_COMPARE. Les sorties de recette restent locales. Utiliser les mêmes données et la même plateforme pour la comparaison exacte. Dans l’interface, ASTRAL_WINDOWS=1 active les douze cas de tests/windows.spec.ts sur le port 13102. Voir les revues du [calcul](reviews/astral_calculator_refactor/REV-FENETRES.md) et des [frontières](reviews/astral_calculator_refactor_feature_boundaries/REV-FENETRES.md).
+
+### Bilan T8
+
+Moteur 20cc1df6 (mêmes sources exécutables que l’image 6448b464), interface c5726f4, Chrome et Docker Desktop, calculateur limité à quatre CPU et 4 Gio, volume Linux vérifié. Chaque cellule indique un essai du clic au tableau visible, en secondes. Les colonnes suivent les dates du 12 mars 1990, du 29 mars 2026 et du 25 octobre 2026, fuseau Europe/Paris.
+
+| Produit et profil | 24 h | 23 h | 25 h |
+| --- | ---: | ---: | ---: |
+| Complet moderne | 191,199 | 161,691 | 170,115 |
+| Complet traditionnel | 146,987 | 139,042 | 148,172 |
+| Simplifié moderne | 143,031 | 132,789 | 145,674 |
+| Simplifié traditionnel | 139,536 | 133,411 | 145,072 |
+
+Sur six cas distincts par produit, médiane et maximum de 154,931 et 191,199 s en complet, 141,284 et 145,674 s en simplifié. Zéro expiration sur douze. Le complet respecte les propositions de 180 s en médiane et 240 s au maximum. Le simplifié dépasse les propositions de 60 et 120 s. Les 1 140 réponses 202 ont été suivies sans temporisation programmée. Aucun refus ni recul de saturation observé. Les douze réponses finales couvrent chacune 82 800, 86 400 ou 90 000 secondes selon la date. Pour reproduire la comparaison, produire les six références exhaustives sur 7123a18 avec le banc du candidat, puis comparer en profondeur result.facts et, en simplifié, result.simplified au JSON de référence de la date et du profil. Aucune différence observée. Les onglets n’ont déclenché aucun recalcul.
+
+Un essai navigateur moderne par produit et par précision, sans expiration, a donné en complet puis simplifié 1,381 et 0,854 s en exact, 1,369 et 1,375 s à ±1 min, 3,421 et 2,915 s à ±15 min, 11,112 et 11,136 s à ±1 h. L’exact complet dépasse la cible de 1 s et reste sous les 3 s proposés. Cinq appels exacts concurrents d’une fenêtre longue ont abouti côté moteur en 0,839 s de médiane et 0,901 s au maximum. La campagne ne mesure pas séparément toutes les allocations ni l’attente du verrou face à la base. Les séries alternées de trois démarrages à froid et cinq essais à chaud par cas et version restent à réaliser pour qualifier la dispersion.
+
+Les 36 tests de fenêtres, dont 50 h sans lieu, les 84 tests ciblés du calculateur, 3 d’exactitude, 25 de faits, 12 de prévisions et 20 de jobs ont réussi. Côté interface, les 23 tests Vitest, les parcours clavier, les dix variantes de calcul et les témoins d’arrêt et d’expiration forcée ont réussi. Format contrôlé sur les fichiers Rust modifiés, aucun nouvel avertissement Clippy sur les cibles comparées. Revues indépendantes CLEAN après une correction sur chaque dépôt.
+
 ## Calcul astrologique · P10 · Exactitude et retour de génération
 
 Avancée — Les dix lots sont validés sur le périmètre du plan.

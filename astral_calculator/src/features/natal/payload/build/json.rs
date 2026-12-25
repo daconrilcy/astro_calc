@@ -58,29 +58,26 @@ pub(super) fn position_context(
     position: &ObjectPositionFact,
     key: &str,
 ) -> Option<serde_json::Value> {
-    let context = position.context()?;
+    use crate::domain::{
+        AngleContext, HouseContext, HouseModalityContext, MotionContext, ObjectContext,
+        PositionVisibilityContext, SignContext,
+    };
+    fn field<T: serde::de::DeserializeOwned + serde::Serialize>(
+        position: &ObjectPositionFact,
+        key: &str,
+    ) -> Option<serde_json::Value> {
+        position
+            .context_field::<T>(key)
+            .and_then(|value| serde_json::to_value(value).ok())
+    }
     match key {
-        "sign_context" => context
-            .sign_context
-            .and_then(|value| serde_json::to_value(value).ok()),
-        "house_context" => context
-            .house_context
-            .and_then(|value| serde_json::to_value(value).ok()),
-        "house_modality" => context
-            .house_modality
-            .and_then(|value| serde_json::to_value(value).ok()),
-        "object_context" => context
-            .object_context
-            .and_then(|value| serde_json::to_value(value).ok()),
-        "motion_context" => context
-            .motion_context
-            .and_then(|value| serde_json::to_value(value).ok()),
-        "angle_context" => context
-            .angle_context
-            .and_then(|value| serde_json::to_value(value).ok()),
-        "visibility_context" => context
-            .visibility_context
-            .and_then(|value| serde_json::to_value(value).ok()),
+        "sign_context" => field::<SignContext>(position, key),
+        "house_context" => field::<HouseContext>(position, key),
+        "house_modality" => field::<HouseModalityContext>(position, key),
+        "object_context" => field::<ObjectContext>(position, key),
+        "motion_context" => field::<MotionContext>(position, key),
+        "angle_context" => field::<AngleContext>(position, key),
+        "visibility_context" => field::<PositionVisibilityContext>(position, key),
         _ => None,
     }
 }

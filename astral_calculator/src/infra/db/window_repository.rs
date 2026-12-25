@@ -54,7 +54,7 @@ struct Row {
 }
 
 impl Row {
-    fn snapshot(&self) -> Result<WindowSnapshot> {
+    fn into_snapshot(self) -> Result<WindowSnapshot> {
         let state = match self.state.as_str() {
             "received" => WindowState::Received,
             "running" => WindowState::Running,
@@ -70,14 +70,13 @@ impl Row {
             state,
             identity: self
                 .versions_json
-                .as_ref()
-                .zip(self.provenance_json.as_ref())
+                .zip(self.provenance_json)
                 .map(|(versions, provenance)| WindowIdentity {
-                    identity_hash: self.identity_hash.clone(),
-                    versions: versions.clone(),
-                    provenance: provenance.clone(),
+                    identity_hash: self.identity_hash,
+                    versions,
+                    provenance,
                 }),
-            aggregate: self.aggregate_json.clone(),
+            aggregate: self.aggregate_json,
             expires_at: self.expires_at,
         })
     }
@@ -323,7 +322,7 @@ impl WindowStore for WindowRepository {
                 row = None;
             }
         }
-        let snapshot = row.as_ref().map(Row::snapshot).transpose()?;
+        let snapshot = row.map(Row::into_snapshot).transpose()?;
         tx.commit().await?;
         Ok(snapshot)
     }
@@ -363,7 +362,7 @@ impl WindowStore for WindowRepository {
                 tx.commit().await?;
                 return Err(WindowStoreError::VersionChanged);
             }
-            let snapshot = row.snapshot()?;
+            let snapshot = row.into_snapshot()?;
             tx.commit().await?;
             return Ok(WindowReservation::Existing(snapshot));
         }
@@ -434,7 +433,7 @@ impl WindowStore for WindowRepository {
             || row.state == "expired"
             || row.state == "invalidated"
         {
-            let snapshot = row.snapshot()?;
+            let snapshot = row.into_snapshot()?;
             tx.commit().await?;
             return Ok(snapshot);
         }
@@ -510,7 +509,7 @@ impl WindowStore for WindowRepository {
         if row.state != "expired" && row.state != "invalidated" {
             scrub(&mut tx, &mut row, "invalidated", now, purge).await?;
         }
-        let snapshot = row.snapshot()?;
+        let snapshot = row.into_snapshot()?;
         tx.commit().await?;
         Ok(snapshot)
     }

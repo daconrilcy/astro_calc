@@ -118,6 +118,58 @@ pub fn run_blocks(setup: &Setup, context: &PreparedCalculationWindow, size: u64)
 }
 
 #[tokio::test]
+async fn source_loss_and_replacement_are_detected_at_the_last_second() {
+    let setup = Setup::new().await;
+    let context = setup
+        .prepare(setup.request(
+            "1990-03-12",
+            true,
+            json!({"precision":"unknown","timezone":"Europe/Paris"}),
+        ))
+        .await;
+    let source = std::path::PathBuf::from(std::env::var_os("ASTRAL_EPHEMERIS_PATH").unwrap());
+    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("tmp_target")
+        .join(format!("astral-window-source-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(source).unwrap() {
+        let entry = entry.unwrap();
+        if entry.path().extension().is_some_and(|ext| ext == "se1") {
+            let destination = directory.join(entry.file_name());
+            std::fs::copy(entry.path(), &destination).unwrap();
+            files.push(destination);
+        }
+    }
+    let engine = SwissEphemerisEngine::new(&directory);
+    let last = context.window().total_seconds() - 1;
+    context
+        .observe_second(&engine, last, &mut WindowAccumulator::default())
+        .unwrap();
+    let moon = directory.join("semo_18.se1");
+    // Keep the original file open across both checks, as with a native cached file.
+    let open_original = std::fs::File::open(&moon).unwrap();
+    let original = std::fs::read(&moon).unwrap();
+    std::fs::remove_file(&moon).unwrap();
+    let missing = context.observe_second(&engine, last, &mut WindowAccumulator::default());
+    std::fs::write(&moon, b"invalid ephemeris").unwrap();
+    let replaced = context.observe_second(&engine, last, &mut WindowAccumulator::default());
+    drop(open_original);
+    std::fs::write(&moon, original).unwrap();
+    for file in files {
+        std::fs::remove_file(file).unwrap();
+    }
+    std::fs::remove_dir(directory).unwrap();
+    assert!(missing.is_err(), "missing source accepted on final second");
+    assert!(
+        replaced.is_err(),
+        "replaced source accepted on final second"
+    );
+}
+
+#[tokio::test]
 async fn local_geometry_survives_blocks_and_json() {
     let setup = Setup::new().await;
     let request = setup.request(

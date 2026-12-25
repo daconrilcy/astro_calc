@@ -187,6 +187,78 @@ fn ephe() -> std::path::PathBuf {
     ephemeris_path_from_env()
 }
 
+#[tokio::test]
+async fn persisted_windows_restore_or_invalidate_before_reading_incompatible_progress() {
+    let setup = Setup::new(policy(), ephe()).await;
+    for (path, label) in [(NATAL, "natal"), (SIMPLIFIED, "simplified")] {
+        let running = format!("{label}-running");
+        let completed = format!("{label}-completed");
+        let (status, body) = setup
+            .post(path, &running, SECRET, false, setup.request(5))
+            .await;
+        assert_progress(status, &body, 0);
+        let (status, body) = setup
+            .post(path, &completed, SECRET, false, setup.request(1))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let completed_result = body;
+
+        // A newly constructed service reads the same persisted rows and credentials.
+        let mut config = AppConfig::from_env();
+        config.api_key = Some(setup.api_key.clone());
+        config.request_timeout_ms = 60_000;
+        let restarted = Arc::new(build_window_service(
+            setup.pool.clone(),
+            CountingSwiss {
+                swiss: SwissEphemerisEngine::new(ephe()),
+                calls: setup.calls.clone(),
+            },
+            runtime_options_from_env(),
+            policy(),
+        ));
+        let app = build_window_app(WindowHttpState {
+            config,
+            service: restarted,
+        });
+        let post = |key: String, request: Value| {
+            let app = app.clone();
+            let api_key = setup.api_key.clone();
+            let path = path.to_owned();
+            async move {
+                let request = Request::post(path)
+                    .header("content-type", "application/json")
+                    .header("x-api-key", api_key)
+                    .header("idempotency-key", key)
+                    .header("x-window-resume-secret", SECRET)
+                    .header("x-window-resume", "true")
+                    .body(Body::from(request.to_string()))
+                    .unwrap();
+                let response = app.oneshot(request).await.unwrap();
+                let status = response.status();
+                let bytes = response.into_body().collect().await.unwrap().to_bytes();
+                (status, serde_json::from_slice::<Value>(&bytes).unwrap())
+            }
+        };
+        let (status, body) = post(completed.clone(), setup.request(1)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body, completed_result);
+        let (status, body) = post(running.clone(), setup.request(5)).await;
+        assert_progress(status, &body, 2);
+
+        for key in [running, completed] {
+            let key_hash = hash_window_credential("idempotency-key", &key);
+            sqlx::query("UPDATE astral_calculation_windows SET versions_json=jsonb_set(versions_json,'{aggregation}','\"old-format\"'), aggregate_json='{\"window\":\"incompatible\"}'::jsonb WHERE scope_hash=$1 AND key_hash=$2")
+                .bind(&setup.scope).bind(key_hash).execute(&setup.pool).await.unwrap();
+            let seconds = if key.ends_with("running") { 5 } else { 1 };
+            let (status, body) = post(key, setup.request(seconds)).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert_eq!(body["error"]["code"], "WINDOW_VERSION_CHANGED");
+            assert!(body.get("result").is_none());
+        }
+    }
+    setup.cleanup().await;
+}
+
 fn assert_progress(status: StatusCode, body: &Value, previous: u64) -> u64 {
     assert_eq!(status, StatusCode::ACCEPTED, "{body}");
     assert_eq!(body["status"], "progress");
@@ -485,3 +557,5 @@ fn process_memory_bytes() -> Option<u64> {
     None
 }
 mod corrections;
+
+mod parallel;

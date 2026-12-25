@@ -353,7 +353,9 @@ fn angle_identity_code(position: &ObjectPositionFact) -> String {
 
 /// Lit une chaîne du bloc `angle_context` si ce contexte a été injecté.
 fn angle_context_str(position: &ObjectPositionFact, key: &str) -> Option<String> {
-    let context = position.context()?.angle_context?;
+    use serde::Deserialize;
+    let value = position.facts_json.as_ref()?.get("angle_context")?;
+    let context = crate::domain::AngleContext::deserialize(value).ok()?;
     match key {
         "angle_point_code" => context.angle_point_code,
         "short_label" => context.short_label,
