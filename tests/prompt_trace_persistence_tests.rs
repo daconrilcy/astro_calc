@@ -393,6 +393,21 @@ async fn horoscope_retries_store_multiple_prompt_attempts() {
         .expect("audit query")
         .expect("run audit");
     assert_eq!(daily_audit.prompt_traces.len(), 2);
+    for (step, attempt) in [
+        ("horoscope_daily_writer", "primary"),
+        ("horoscope_daily_json_repair", "repair"),
+    ] {
+        assert_eq!(
+            daily_audit
+                .prompt_traces
+                .iter()
+                .filter(|trace| trace.step_type.as_deref() == Some(step)
+                    && trace.attempt.as_deref() == Some(attempt))
+                .count(),
+            1,
+            "{step} must persist exactly one {attempt} attempt"
+        );
+    }
 
     let public = validate_period_public_request(&json!({
         "anchor_date": "2026-06-07",
@@ -452,4 +467,20 @@ async fn horoscope_retries_store_multiple_prompt_attempts() {
         .prompt_traces
         .iter()
         .any(|trace| { trace.step_type.as_deref() == Some("horoscope_period_quality_retry") }));
+    assert_eq!(period_audit.prompt_traces.len(), 2);
+    for (step, attempt) in [
+        ("horoscope_period_writer", "primary"),
+        ("horoscope_period_quality_retry", "repair"),
+    ] {
+        assert_eq!(
+            period_audit
+                .prompt_traces
+                .iter()
+                .filter(|trace| trace.step_type.as_deref() == Some(step)
+                    && trace.attempt.as_deref() == Some(attempt))
+                .count(),
+            1,
+            "{step} must persist exactly one {attempt} attempt"
+        );
+    }
 }
