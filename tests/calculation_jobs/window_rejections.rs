@@ -7,11 +7,8 @@ use astral_llm_infra::{
 use astral_llm_worker::Worker;
 use serde_json::json;
 
-async fn verify_reclaimable(run: uuid::Uuid) {
-    use sqlx::Connection;
-    let mut observer = sqlx::PgConnection::connect(&std::env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
+async fn verify_reclaimable(h: &Harness, run: uuid::Uuid) {
+    let mut observer = h.observer().await;
     let state: (String, Option<serde_json::Value>, bool, bool) = sqlx::query_as(
         "SELECT status, progress_json, retry_after IS NULL, result_json IS NULL \
          FROM llm_jobs WHERE run_id=$1 FOR UPDATE NOWAIT",
@@ -116,7 +113,7 @@ async fn window_rejections_reach_owner_without_generation() {
         };
         assert_eq!(result.rows_affected(), 1);
         if crash {
-            verify_reclaimable(run).await;
+            verify_reclaimable(&h, run).await;
         }
         assert!(worker().tick().await.unwrap());
         assert_eq!(proxy.statuses.lock().unwrap()[before + 1], status);

@@ -2,20 +2,20 @@ use std::sync::{Arc, Mutex};
 
 use astral_llm_api::{auth::require_api_key, routes, state::AppState};
 use astral_llm_application::{
-    build_provider_map, GenerateReadingUseCase, IntegrationJobValidator, ModelCapabilityRegistry,
-    PromptCompiler, ProviderCircuitBreaker, ProviderRouter, ResponseValidator, SchemaRegistry,
+    GenerateReadingUseCase, IntegrationJobValidator, ModelCapabilityRegistry, PromptCompiler,
+    ProviderCircuitBreaker, ProviderRouter, ResponseValidator, SchemaRegistry, build_provider_map,
 };
 use astral_llm_domain::{
     EngineDefaults, FallbackPolicy, PrivacyPolicy, ProviderKind, ServiceLimits,
 };
 use astral_llm_infra::{
-    integration_services_map, load_integration_services, AppConfig, CanonicalCatalog,
-    JobPersistence, RunPersistence,
+    AppConfig, CanonicalCatalog, JobPersistence, RunPersistence, integration_services_map,
+    load_integration_services,
 };
 use astral_llm_providers::FakeProvider;
-use axum::{body::Body, http::Request, middleware, Router};
+use axum::{Router, body::Body, http::Request, middleware};
 use serde_json::Value;
-use sqlx::{postgres::PgPoolOptions, PgPool};
+use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -29,6 +29,7 @@ pub struct Harness {
     pub state: AppState,
     pub catalog: Arc<CanonicalCatalog>,
     owned: Mutex<Vec<Uuid>>,
+    queue: super::queue::Queue,
 }
 
 impl Harness {
@@ -36,41 +37,12 @@ impl Harness {
         let url = std::env::var("DATABASE_URL").expect("isolated DATABASE_URL required");
         let expected =
             std::env::var("ASTRAL_CALCULATION_TEST_DATABASE").expect("recipe database required");
-        let (prefix, suffix) = expected.split_once('_').expect("recipe database name");
-        assert!(
-            prefix.starts_with('p')
-                && prefix.len() > 1
-                && prefix[1..].bytes().all(|c| c.is_ascii_digit())
-        );
-        assert!(
-            !suffix.is_empty()
-                && suffix
-                    .bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || c == b'_')
-        );
-        let parsed = reqwest::Url::parse(&url).unwrap();
-        assert!(matches!(parsed.scheme(), "postgres" | "postgresql"));
-        assert!(
-            matches!(
-                parsed.host_str(),
-                Some("localhost" | "127.0.0.1" | "postgres")
-            ) || parsed
-                .host_str()
-                .is_some_and(|host| host.starts_with("p9_") || host.starts_with("p10_"))
-        );
-        assert_eq!(parsed.path().trim_start_matches('/'), expected);
+        let queue = super::queue::Queue::create(&url, &expected).await;
         let pool = PgPoolOptions::new()
             .max_connections(12)
-            .connect(&url)
+            .connect_with(queue.options())
             .await
             .unwrap();
-        let identity: (String, String) =
-            sqlx::query_as("SELECT current_database(), current_schema()")
-                .fetch_one(&pool)
-                .await
-                .unwrap();
-        assert_eq!(identity, (expected, "public".into()));
-        ensure_audit_prerequisites(&pool).await;
         let services = load_integration_services(&pool).await;
         let catalog = Arc::new(CanonicalCatalog {
             integration_services: integration_services_map(&services),
@@ -129,7 +101,12 @@ impl Harness {
             state,
             catalog,
             owned: Mutex::default(),
+            queue,
         }
+    }
+
+    pub async fn observer(&self) -> sqlx::PgConnection {
+        self.queue.observer().await
     }
 
     pub fn example(&self, code: &str) -> Value {
@@ -240,28 +217,6 @@ impl Harness {
         ).bind(run).bind(status).bind(result).bind(error).execute(&self.pool).await.unwrap();
         assert_eq!(rows.rows_affected(), 1);
     }
-}
-
-async fn ensure_audit_prerequisites(pool: &PgPool) {
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::query("SELECT pg_advisory_xact_lock(78190343)")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    let exists: bool =
-        sqlx::query_scalar("SELECT to_regclass('public.llm_generation_steps') IS NOT NULL")
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-    if !exists {
-        sqlx::raw_sql(include_str!(
-            "../../astral_llm/crates/astral_llm_infra/sql/llm_audit_extensions.sql"
-        ))
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    }
-    tx.commit().await.unwrap();
 }
 
 pub fn id(body: &Value) -> Uuid {

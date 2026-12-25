@@ -9,7 +9,7 @@ use astral_llm_infra::{
     JobPersistence, NatalExplanationCacheKey, NatalExplanationCacheRecord, RunPersistence,
 };
 use axum::middleware;
-use sqlx::{postgres::PgPoolOptions, Connection, PgConnection};
+use sqlx::{postgres::PgPoolOptions, PgConnection};
 use tokio::time::{sleep, timeout};
 
 use super::harness::{id, unique, Harness, SECRET_A};
@@ -53,14 +53,13 @@ async fn observe_begin(observer: &mut PgConnection, pid: i32) {
 #[tokio::test]
 async fn cache_begin_cancellation_cannot_poison_job_pool() {
     let mut h = Harness::new().await;
-    let url = std::env::var("DATABASE_URL").unwrap();
     let pool = PgPoolOptions::new()
         .max_connections(1)
         .test_before_acquire(false)
-        .connect(&url)
+        .connect_with((*h.pool.connect_options()).clone())
         .await
         .unwrap();
-    let mut observer = PgConnection::connect(&url).await.unwrap();
+    let mut observer = h.observer().await;
     let jobs = std::sync::Arc::new(JobPersistence::new(pool.clone()));
     let cache = RunPersistence::new(pool.clone());
     h.state.job_persistence = Some(jobs.clone());

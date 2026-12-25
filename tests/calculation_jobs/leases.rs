@@ -481,7 +481,7 @@ async fn lease_expiring_while_waiting_for_row_lock_rejects_mutation() {
     timeout(Duration::from_secs(5), async {
         loop {
             let waiting: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%llm_jobs%')"
+                "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND application_name=current_setting('application_name') AND wait_event_type='Lock' AND query LIKE '%llm_jobs%')"
             ).fetch_one(&h.pool).await.unwrap();
             if waiting { break; }
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -531,9 +531,7 @@ async fn cancelled_mutation_does_not_poison_pool() {
         .unwrap()
         .unwrap();
     assert_eq!(job.run_id, run);
-    let mut observer = sqlx::PgConnection::connect(&std::env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
+    let mut observer = h.observer().await;
     let mut blocker = observer.begin().await.unwrap();
     sqlx::query("SELECT job_id FROM llm_jobs WHERE run_id=$1 FOR UPDATE")
         .bind(run)
@@ -550,7 +548,7 @@ async fn cancelled_mutation_does_not_poison_pool() {
     timeout(Duration::from_secs(5), async {
         loop {
             let waiting: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%llm_jobs%')"
+                "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND application_name=current_setting('application_name') AND wait_event_type='Lock' AND query LIKE '%llm_jobs%')"
             ).fetch_one(&h.pool).await.unwrap();
             if waiting { break; }
             tokio::time::sleep(Duration::from_millis(10)).await;

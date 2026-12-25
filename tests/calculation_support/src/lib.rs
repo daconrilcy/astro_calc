@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use astral_calculator::application::window_calculation::{hash_window_credential, WindowPolicy};
+use astral_calculator::application::window_calculation::{WindowPolicy, hash_window_credential};
 use astral_calculator::astrology::ephemeris::SwissEphemerisEngine;
 use astral_calculator::domain::RuntimeOptions;
 use astral_calculator::runtime::build_runtime_service;
@@ -72,11 +72,19 @@ async fn assert_recipe_database(pool: &PgPool) {
         .fetch_one(pool)
         .await
         .unwrap();
-    assert_eq!(identity, (expected, "public".into()));
+    let actual = &identity.0;
+    let private_copy = actual
+        .strip_prefix(&format!("{expected}_q_"))
+        .is_some_and(|suffix| suffix.len() == 32 && suffix.bytes().all(|c| c.is_ascii_hexdigit()));
+    assert!(
+        actual == &expected || private_copy,
+        "unexpected recipe database: {actual}"
+    );
+    assert_eq!(identity.1, "public");
 }
 
 mod horoscope;
-pub use horoscope::{start_horoscope_llm, HoroscopeLlmProbe};
+pub use horoscope::{HoroscopeLlmProbe, start_horoscope_llm};
 
 pub mod natal_identity;
 

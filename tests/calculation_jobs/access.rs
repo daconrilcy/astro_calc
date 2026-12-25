@@ -525,7 +525,7 @@ async fn audit_visibility_uses_one_snapshot_during_protected_creation() {
     let waiting = tokio::time::timeout(std::time::Duration::from_secs(10), async {
         loop {
             let waiting: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%FROM llm_generation_runs%')"
+                "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND application_name=current_setting('application_name') AND wait_event_type='Lock' AND query LIKE '%FROM llm_generation_runs%')"
             ).fetch_one(&h.pool).await.unwrap();
             if waiting { break; }
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;

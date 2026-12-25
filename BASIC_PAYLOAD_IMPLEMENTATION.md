@@ -1,3 +1,41 @@
+## Isolation des files de calcul en tests parallèles
+
+Avancée — Les 25 tests passent avec le parallélisme par défaut et à huit threads sur PostgreSQL 17.12 et 18.7.
+Blocage — Aucun conflit de file observé avec les bases privées.
+Décision — Conserver les requêtes de production et isoler les données de chaque scénario.
+
+Sur la révision 9564569, les mêmes neuf tests sur vingt échouaient sur les deux versions. Un worker pouvait prendre la tâche soumise par un autre scénario. Chaque scénario de `calculation_jobs_tests` qui utilise PostgreSQL crée désormais sa propre base à partir d’un modèle de recette déjà initialisé en révision 009. Les connexions de l’API, du calculateur, des workers et des observateurs utilisent le même clone par scénario. Cette séparation conserve le schéma `public`, ses clés étrangères et les verrous réellement exercés. La première approche, limitée à une table par schéma, laissait des verrous entre scénarios et a été écartée.
+
+### Rejouer la suite
+
+Utiliser exclusivement un serveur de recette isolé. Le rôle de test doit pouvoir se connecter à la base administrative `postgres`, posséder le modèle et disposer de `CREATEDB`. Préparer une base de recette dédiée de 256 Mio maximum sans autre connexion ouverte. Son nom doit suivre le format `p<chiffres>_<suffixe>` avec un suffixe alphanumérique ASCII ou des tirets bas, sur 28 caractères au total au maximum. Les clones ajoutent `_q_` et 32 caractères hexadécimaux. Prévoir de la place pour les copies simultanées.
+
+Définir `DATABASE_URL` sur ce modèle et `ASTRAL_CALCULATION_TEST_DATABASE` sur son nom exact. Fournir l’hôte et le port directement dans l’URL, sans paramètres de requête ni fragment. Le banc contrôle la destination effective avant toute connexion administrative. Il vide la file uniquement dans la copie privée et la supprime en fin de scénario, y compris si l’appelant abandonne son initialisation.
+
+Utiliser les schémas de calcul, les éphémérides et le hub Mercure de recette décrits dans la section suivante, avec le port de cette campagne. Depuis la racine Astral, après l’import, exécuter les commandes suivantes.
+
+```powershell
+Remove-Item Env:RUST_TEST_THREADS -ErrorAction SilentlyContinue
+cargo test --locked -p astral_llm_api --test calculation_jobs_tests
+cargo test --locked -p astral_llm_api --test calculation_jobs_tests -- --test-threads=8
+```
+
+### Résultats et ressources de recette
+
+Sur `p1798232005_i1`, chaque version a passé la suite au parallélisme par défaut, puis deux fois à huit threads. Après chaque passage, la vérification 009 réussit, la file source reste vide et aucun clone ne subsiste. Les tests couvrent deux files simultanées, l’absence de repli quand une file manque, le refus des redirections de connexion et le nettoyage après panique ou annulation de l’initialisation.
+
+Sur `p1798232006_i1`, une quatrième exécution à huit threads réussit sur chaque version. Le travail témoin de la file source reste en attente avec zéro tentative. Sur `p1798232007_i1`, les 30 tests de `cargo test --locked -p astral_gateway` réussissent sur chaque version. La vérification 009 reste valide. Le contrôle Clippy ciblé de complexité cognitive réussit pour les cibles API et passerelle, avec des avertissements existants.
+
+Recette `llm-parallel-1798232000`, réseau dédié `edcd0446c1d8`, base initiale `p1798232000_i1` sur chaque serveur. La reproduction utilise `p1798232001_i1`. Une autre base `p1798232002_i1` contient une tâche publique réservée en attente pour détecter toute prise en charge hors scénario. Images locales préexistantes, données PostgreSQL en mémoire et ports limités à la boucle locale.
+
+| Conteneur | Image | Port | Stockage |
+|---|---|---|---|
+| llm-parallel-1798232000-pg17 (4c1124efb58b) | postgres:17-bookworm | 26460 | tmpfs /var/lib/postgresql/data |
+| llm-parallel-1798232000-pg18 (cc6e7eae2225) | postgres:18-alpine | 26459 | tmpfs /var/lib/postgresql |
+| llm-parallel-1798232000-mercure (4fa8e989e262) | dunglas/mercure:v0.16 | 26461 | aucun volume |
+
+Pendant la validation intermédiaire, le premier essai par schéma a laissé sept schémas privés dans la base de recette 2002 sous PostgreSQL 18. Le premier essai par base a utilisé également `p1798232004_i1` et une copie du binaire de test dans `tmp_target/llm-parallel-1798232000-candidate1.exe`. Tous ces éléments sont exclusivement dédiés à la recette.
+
 ## Vérification du schéma Astral sur PostgreSQL 17 et 18.7
 
 Avancée — La vérification 009 réussit après les tests de calcul sur PostgreSQL 17.12 et 18.7.
@@ -14,7 +52,7 @@ La migration du catalogue réserve aussi les identifiants historiques. Le test r
 
 Sur les deux versions, les deux calculs historiques observés ont chacun leur réservation et les deux colonnes à NULL. Une insertion volontairement orpheline en transaction fait passer l’admission de vrai à faux. Après annulation, l’admission redevient vraie et aucun orphelin ne subsiste.
 
-**Limite du parallélisme.** Sur les bases supplémentaires `p1798231004_i1`, plusieurs tests parallèles de prise en charge des tâches échouent sur les deux versions. Ils interrogent la même file globale en attendant chacun un identifiant précis. La vérification 009 reste valide. Sur PostgreSQL 17, la même concurrence se reproduit sur `p1798231005_i1` en excluant le scénario corrigé. Exécuter cette suite en série quand elle partage une base.
+**Observation sur la révision 9564569.** Sur les bases supplémentaires `p1798231004_i1`, plusieurs tests parallèles de prise en charge des tâches échouaient sur les deux versions. Sur PostgreSQL 17, la concurrence se reproduisait sur `p1798231005_i1` en excluant le scénario historique corrigé. La vérification 009 restait valide. La section sur l’isolation des files décrit la correction ultérieure.
 
 Recette locale `llm-schema-1798231000` sur réseau dédié 6313f7270a4c. Les conteneurs utilisent les images locales existantes et des données en mémoire, sans volume persistant. Le premier candidat a utilisé une base intermédiaire `p1798231002_i1` dont les résultats partiels sont exclus du bilan.
 
