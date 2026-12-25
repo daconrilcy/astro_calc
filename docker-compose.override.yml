@@ -1,0 +1,9 @@
+services:
+  astral_calculator_http:
+    ports: !override ["127.0.0.1:8080:8080"]
+  astral_llm_api:
+    ports: !override ["127.0.0.1:8081:8081"]
+  astral_gateway:
+    ports: !override ["127.0.0.1:8082:8082"]
+  mercure:
+    ports: !override ["127.0.0.1:3000:80"]
